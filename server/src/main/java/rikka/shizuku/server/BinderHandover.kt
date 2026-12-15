@@ -15,6 +15,28 @@ import rikka.hidden.compat.DeviceIdleControllerApis
 import rikka.shizuku.protocol.deliveryBundle
 import rikka.shizuku.server.util.Android17Compat
 
+/** Action after the first binder hand-over to the manager did not return [Handover.TAKEN]. */
+enum class ManagerHandoverAction {
+    DONE,
+    FORCE_STOP_AND_RETRY,
+}
+
+/**
+ * Only [BinderTrigger.START] may force-stop a wedged manager and retry. Force-stopping on [BinderTrigger.APP_STARTED]
+ * kills the app the user just opened and causes an infinite kill/restart loop when the retry's cold start re-triggers
+ * the process and uid observers.
+ */
+fun decideManagerRetry(
+    trigger: BinderTrigger,
+    firstAttempt: Handover,
+    managerAlreadyAttached: Boolean,
+): ManagerHandoverAction =
+    if (firstAttempt == Handover.TAKEN || managerAlreadyAttached || trigger != BinderTrigger.START) {
+        ManagerHandoverAction.DONE
+    } else {
+        ManagerHandoverAction.FORCE_STOP_AND_RETRY
+    }
+
 /**
  * Hands the server's [binder] to the manager and to apps, through their providers; each hand-over is one record. Apps
  * in a user [servesUser] turns away get none.
@@ -24,25 +46,34 @@ class BinderHandover(
     private val manager: String,
     val servesUser: (userId: Int) -> Boolean,
     private val verifyManager: () -> Boolean,
+    private val isManagerAttached: (userId: Int) -> Boolean = { false },
 ) {
 
-    fun toManager(userId: Int, trigger: BinderTrigger) {
-        if (!verifyManager()) return
-        if (toApp(manager, userId, MANAGER, trigger, attempt = 1) == TAKEN) return
-        // The retry force stops the manager: pointless, and costly, in a work profile it is not installed in.
-        if (!managerMayBeInstalled(userId)) {
-            Log.event(ServerEvent.ManagerRetrySkipped(userId))
-            return
-        }
+    // Serializes concurrent START / ProcessObserver / UidObserver hand-overs so they do not race on
+    // getContentProviderExternal / removeContentProviderExternal with a null token.
+    private val managerLock = Any()
 
-        // Sometimes fails for unknown reasons; a force stop and retry works.
-        ActivityManagerApis.forceStopPackageNoThrow(manager, userId)
-        try {
-            Thread.sleep(MANAGER_RESTART_WAIT_MS)
-        } catch (_: InterruptedException) {
-            // Only a shorter wait before the retry.
+    fun toManager(userId: Int, trigger: BinderTrigger) {
+        synchronized(managerLock) {
+            if (trigger == BinderTrigger.APP_STARTED && isManagerAttached(userId)) return
+            if (!verifyManager()) return
+            val first = toApp(manager, userId, MANAGER, trigger, attempt = 1)
+            if (decideManagerRetry(trigger, first, isManagerAttached(userId)) == ManagerHandoverAction.DONE) return
+            // The retry force stops the manager: pointless, and costly, in a work profile it is not installed in.
+            if (!managerMayBeInstalled(userId)) {
+                Log.event(ServerEvent.ManagerRetrySkipped(userId))
+                return
+            }
+
+            // Sometimes fails for unknown reasons; a force stop and retry works.
+            ActivityManagerApis.forceStopPackageNoThrow(manager, userId)
+            try {
+                Thread.sleep(MANAGER_RESTART_WAIT_MS)
+            } catch (_: InterruptedException) {
+                // Only a shorter wait before the retry.
+            }
+            val _ = toApp(manager, userId, MANAGER, trigger, attempt = 2)
         }
-        val _ = toApp(manager, userId, MANAGER, trigger, attempt = 2)
     }
 
     private fun managerMayBeInstalled(userId: Int): Boolean =
