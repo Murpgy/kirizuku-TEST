@@ -44,6 +44,19 @@ android {
         // odd android.jar stub that gets touched from throwing instead of answering.
         unitTests.returnDefaultValues = true
     }
+    signingConfigs {
+        def signingPropsFile = rootProject.file("signing.properties")
+        if (signingPropsFile.exists()) {
+            def signingProps = new Properties()
+            signingPropsFile.withInputStream { signingProps.load(it) }
+            release {
+                storeFile = file(signingProps.getProperty("KEYSTORE_FILE"))
+                storePassword = signingProps.getProperty("KEYSTORE_PASSWORD")
+                keyAlias = signingProps.getProperty("KEYSTORE_ALIAS")
+                keyPassword = signingProps.getProperty("KEYSTORE_ALIAS_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         debug {
             // Local dev builds only need the device's ABI; release still builds all 4 ABIs.
@@ -52,8 +65,7 @@ android {
             }
         }
         release {
-            // Signed with the debug key so it installs as built; releases are re-signed with apksigner.
-            signingConfig = signingConfigs.debug
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.debug
             minifyEnabled = true
             shrinkResources = true
             vcsInfo.include = false
