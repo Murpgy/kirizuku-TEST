@@ -1,0 +1,100 @@
+package moe.shizuku.manager.start
+
+import moe.shizuku.manager.start.StartConfigPolicy.Config
+import moe.shizuku.manager.start.StartConfigPolicy.ServerKind
+import moe.shizuku.manager.start.StartConfigPolicy.TransportMethod
+import moe.shizuku.manager.start.StartConfigPolicy.UsbAfterStart
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PostStartTogglesTest {
+
+    private fun baseInput(
+        config: Config =
+            Config(
+                method = TransportMethod.WIRELESS,
+                tcpMode = false,
+                autoDisableUsb = true,
+                autoDisableUsbAfterStart = true,
+            ),
+        environment: AdbEnvironment =
+            AdbEnvironment(
+                usbDebugging = false,
+                wirelessDebugging = true,
+                tcpPort = AdbEnvironment.TcpPort.Unset,
+                server = ServerKind.ADB,
+            ),
+        userUnlocked: Boolean = true,
+        developerOptionsPreference: DeveloperOptionsPreference = DeveloperOptionsPreference.UNSET,
+        hideDeveloperOptionsAfterStart: Boolean = true,
+    ) =
+        PostStartInput(
+            config = config,
+            environment = environment,
+            userUnlocked = userUnlocked,
+            developerOptionsPreference = developerOptionsPreference,
+            hideDeveloperOptionsAfterStart = hideDeveloperOptionsAfterStart,
+        )
+
+    @Test
+    fun `first start auto-enables and hides Developer options by default`() {
+        val plan = planPostStartToggles(baseInput())
+        assertTrue(plan.autoEnableDeveloperOptionsHiding)
+        assertTrue(plan.hideDeveloperOptions)
+    }
+
+    @Test
+    fun `explicitly enabled Developer options hiding does not re-enable preference`() {
+        val plan =
+            planPostStartToggles(
+                baseInput(
+                    developerOptionsPreference = DeveloperOptionsPreference.ENABLED,
+                    hideDeveloperOptionsAfterStart = true,
+                )
+            )
+        assertFalse(plan.autoEnableDeveloperOptionsHiding)
+        assertTrue(plan.hideDeveloperOptions)
+    }
+
+    @Test
+    fun `explicitly disabled Developer options hiding stays off`() {
+        val plan =
+            planPostStartToggles(
+                baseInput(
+                    developerOptionsPreference = DeveloperOptionsPreference.DISABLED,
+                )
+            )
+        assertFalse(plan.autoEnableDeveloperOptionsHiding)
+        assertFalse(plan.hideDeveloperOptions)
+    }
+
+    @Test
+    fun `wireless with TCP mode honours auto-disable wireless and blocks USB auto-disable`() {
+        val plan =
+            planPostStartToggles(
+                baseInput(
+                    config =
+                        Config(
+                            method = TransportMethod.WIRELESS,
+                            tcpMode = true,
+                            autoDisableUsb = true,
+                            autoDisableUsbAfterStart = true,
+                            autoDisableWireless = true,
+                            autoDisableWirelessAfterStart = true,
+                        ),
+                    environment =
+                        AdbEnvironment(
+                            usbDebugging = true,
+                            wirelessDebugging = true,
+                            tcpPort = AdbEnvironment.TcpPort.Unset,
+                            server = ServerKind.ADB,
+                        ),
+                    developerOptionsPreference = DeveloperOptionsPreference.DISABLED,
+                )
+            )
+        assertEquals(UsbAfterStart.LEAVE, plan.usbAction)
+        assertTrue(plan.disableWireless)
+    }
+}

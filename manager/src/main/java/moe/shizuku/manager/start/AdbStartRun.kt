@@ -180,7 +180,7 @@ class AdbStartRun(
 
         applicationContext.notificationManager.cancel(ShizukuReceiverStarter.NOTIFICATION_ID)
         StartStatusReporter.succeeded()
-        reconcilePortLater()
+        reconcileAndApplyTogglesLater()
         checkServerStayed(started, usb)
         WatchdogGuard.startSettled()
         record.outcome = STARTED
@@ -451,7 +451,8 @@ class AdbStartRun(
         } ?: choice
     }
 
-    private fun reconcilePortLater() {
+    /** Runs port reconciliation and post-start toggle writes once the server has settled past [START_SETTLE_MS]. */
+    private fun reconcileAndApplyTogglesLater() {
         settleScope.launch {
             delay(START_SETTLE_MS + SETTLE_RECHECK_MS)
             if (!Shizuku.pingBinder()) return@launch
@@ -462,6 +463,7 @@ class AdbStartRun(
                     if (it is CancellationException) throw it
                     Log.event(AdbPortEvent(RECONCILE_FAILED, error = ErrorClass.of(it)))
                 }
+            if (Shizuku.pingBinder()) applyPostStartToggles(applicationContext)
         }
     }
 
@@ -490,6 +492,7 @@ class AdbStartRun(
                     Starter.waitForBinder()
                     AdbStarter.recordStartedPids(again)
                     again.outcome = STARTED
+                    reconcileAndApplyTogglesLater()
                 }
             }
         }
@@ -512,6 +515,7 @@ class AdbStartRun(
             // Not a failure after all: the server is up.
             record.outcome = ALREADY_RUNNING
             record.error = null
+            reconcileAndApplyTogglesLater()
         } else {
             record.outcome = if (lastAttempt) FAILED else FAILED_WILL_RETRY
             notify(AWAITING_RETRY)

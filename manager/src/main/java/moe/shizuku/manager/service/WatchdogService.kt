@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.shizuku.manager.MainActivity
 import moe.shizuku.manager.R
@@ -47,6 +48,7 @@ import moe.shizuku.manager.receiver.StartNowDecision
 import moe.shizuku.manager.receiver.WatchdogAlarmReceiver
 import moe.shizuku.manager.receiver.decideStartNow
 import moe.shizuku.manager.start.AdbStartRun
+import moe.shizuku.manager.start.applyPostStartToggles
 import moe.shizuku.manager.start.runningAsLabel
 import moe.shizuku.manager.start.runningAsSuffix
 import moe.shizuku.manager.starter.Starter
@@ -310,6 +312,7 @@ class WatchdogService : Service() {
                     Starter.waitForBinder()
                     AdbStarter.recordStartedPids(start)
                     start.outcome = STARTED
+                    withContext(Dispatchers.IO) { applyPostStartToggles(applicationContext) }
                 }
             } else {
                 pendingRestart = true
