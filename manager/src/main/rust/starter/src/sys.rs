@@ -152,7 +152,7 @@ pub fn try_lock_exclusive(path: &CStr) -> Result<Option<Fd>, Errno> {
     let mut stat: libc::stat = unsafe { core::mem::zeroed() };
     // SAFETY: `file.0` is an open descriptor owned by `file` and `stat` is writable.
     check(unsafe { libc::fstat(file.0, &raw mut stat) })?;
-    if (stat.st_mode & libc::S_IFMT) != libc::S_IFREG || stat.st_uid != uid() {
+    if (stat.st_mode & u32::from(libc::S_IFMT)) != u32::from(libc::S_IFREG) || stat.st_uid != uid() {
         return Err(Errno(libc::EPERM));
     }
     // SAFETY: `file.0` is an open descriptor owned by `file`.
