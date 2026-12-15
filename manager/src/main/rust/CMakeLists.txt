@@ -7,6 +7,12 @@ project(shizuku LANGUAGES C)
 # From the dev shell (Corrosion_ROOT), which is the host's, so the NDK's re-rooting of package searches is off for it.
 find_package(Corrosion REQUIRED NO_CMAKE_FIND_ROOT_PATH)
 corrosion_import_crate(MANIFEST_PATH Cargo.toml CRATES starter pairing LOCKED NO_STD)
+# The version is written by Gradle (writeNativeVersion) into a generated file rather than passed as -D arguments
+# on CMake's command line, so AGP's .cxx/<hash> cache (Rust crates + BoringSSL) survives commits and version bumps.
+set(KIRIZUKU_VERSION_FILE "${CMAKE_CURRENT_LIST_DIR}/../../../build/generated/nativeVersion/version.cmake")
+if (NOT DEFINED KIRIZUKU_VERSION_NAME AND EXISTS "${KIRIZUKU_VERSION_FILE}")
+    include("${KIRIZUKU_VERSION_FILE}")
+endif ()
 # The version goes into both crates' records.
 corrosion_set_env_vars(starter
         "KIRIZUKU_VERSION_NAME=${KIRIZUKU_VERSION_NAME}" "KIRIZUKU_VERSION_CODE=${KIRIZUKU_VERSION_CODE}")

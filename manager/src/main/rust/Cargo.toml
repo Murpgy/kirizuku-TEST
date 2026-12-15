@@ -53,6 +53,11 @@ lto = "thin"
 panic = "abort"
 debug = "line-tables-only"
 
+# Build scripts and proc-macros (bindgen, syn, cmake) run on the host only and never ship in the APK.
+[profile.release.build-override]
+opt-level = 0
+debug = false
+
 [profile.profiling]
 inherits = "release"
 debug = true

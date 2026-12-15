@@ -19,15 +19,6 @@ android {
         applicationId = "moe.shizuku.privileged.api"
         versionCode = rootProject.ext.versionCode
         versionName = rootProject.ext.versionName
-        externalNativeBuild {
-            cmake {
-                // The version goes into the starter's records (CMakeLists.txt).
-                arguments = [
-                    "-DKIRIZUKU_VERSION_NAME=${rootProject.ext.versionName}",
-                    "-DKIRIZUKU_VERSION_CODE=${rootProject.ext.versionCode}",
-                ]
-            }
-        }
     }
     buildFeatures {
         buildConfig = true
@@ -192,9 +183,43 @@ def moduleDex(String task, String module, String asset) {
 def stubDex = moduleDex("stubDex", ":stub", "stub_shizuku.dex")
 def kishDex = moduleDex("kishDex", ":kish-loader", "kish.dex")
 
-abstract class WriteServerHash extends DefaultTask {
+abstract class WriteNativeVersion extends DefaultTask {
     @Input
-    abstract Property<String> getHash()
+    abstract Property<String> getVersionName()
+
+    @Input
+    abstract Property<Integer> getVersionCode()
+
+    @OutputFile
+    abstract RegularFileProperty getOutputFile()
+
+    @TaskAction
+    void write() {
+        def file = outputFile.get().asFile
+        file.parentFile.mkdirs()
+        def content = "set(KIRIZUKU_VERSION_NAME \"${versionName.get()}\")\nset(KIRIZUKU_VERSION_CODE \"${versionCode.get()}\")\n"
+        if (!file.exists() || file.text != content) {
+            file.text = content
+        }
+    }
+}
+
+def writeNativeVersion = tasks.register("writeNativeVersion", WriteNativeVersion) {
+    versionName = rootProject.ext.versionName
+    versionCode = rootProject.ext.versionCode
+    outputFile = layout.buildDirectory.file("generated/nativeVersion/version.cmake")
+}
+
+tasks.configureEach { task ->
+    if (task.name.startsWith("configureCMake") || task.name.startsWith("buildCMake")) {
+        task.dependsOn(writeNativeVersion)
+    }
+}
+
+abstract class WriteServerHash extends DefaultTask {
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getHashFile()
 
     @OutputDirectory
     abstract DirectoryProperty getOutputDir()
@@ -203,12 +228,12 @@ abstract class WriteServerHash extends DefaultTask {
     void write() {
         def dir = outputDir.get().asFile
         dir.mkdirs()
-        new File(dir, "server.sha256").text = hash.get() + "\n"
+        new File(dir, "server.sha256").text = hashFile.get().asFile.text
     }
 }
 
 def serverHashAsset = tasks.register("serverHashAsset", WriteServerHash) {
-    hash = rootProject.ext.serverHash
+    hashFile = rootProject.tasks.named("computeServerHash").flatMap { it.outputFile }
     outputDir = layout.buildDirectory.dir("generated/serverHashAsset")
 }
 

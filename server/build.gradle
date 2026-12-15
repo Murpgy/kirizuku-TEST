@@ -1,3 +1,5 @@
+import com.android.build.api.variant.BuildConfigField
+
 plugins {
     id "com.android.library"
     id "dev.rikka.tools.refine"
@@ -12,7 +14,18 @@ android {
         // The server runs from kirizuku's APK, so its records carry kirizuku's version.
         buildConfigField "String", "VERSION_NAME", "\"${rootProject.ext.versionName}\""
         buildConfigField "long", "VERSION_CODE", "${rootProject.ext.versionCode}L"
-        buildConfigField "String", "SERVER_HASH", "\"${rootProject.ext.serverHash}\""
+    }
+}
+
+def serverHashFile = rootProject.tasks.named("computeServerHash").flatMap { it.outputFile }
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.buildConfigFields.put(
+            "SERVER_HASH",
+            serverHashFile.map { file ->
+                new BuildConfigField("String", "\"${file.asFile.text.trim()}\"", null)
+            }
+        )
     }
 }
 
