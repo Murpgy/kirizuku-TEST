@@ -67,7 +67,7 @@ import moe.shizuku.manager.utils.createChannelCompat
 import moe.shizuku.manager.utils.notificationManager
 import moe.shizuku.manager.utils.pendingActivity
 import moe.shizuku.manager.utils.pendingBroadcast
-import moe.shizuku.manager.utils.startForegroundSpecialUse
+import moe.shizuku.manager.utils.tryStartForegroundSpecialUse
 
 /**
  * Holds the hiding lists while their app is in front and through its grace, and force dark and forced rotation for
@@ -184,7 +184,13 @@ class HidingWatchService : Service() {
         scope.launch { HidingGrants.ensureQuietly() }
 
         val first = if (HidingLists.isPaused()) WatchNotice.Paused else WatchNotice.Watching(ForceDarkHold.isApplied())
-        startForegroundSpecialUse(NOTIFICATION_ID, notification(first))
+        if (
+            !tryStartForegroundSpecialUse(NOTIFICATION_ID, notification(first)) {
+                Log.event(HidingEvent(WATCH_START_FAILED, error = ErrorClass.of(it)))
+            }
+        ) {
+            return
+        }
 
         scope.launch { watch() }
     }

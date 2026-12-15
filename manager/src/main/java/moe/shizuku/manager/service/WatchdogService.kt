@@ -59,7 +59,7 @@ import moe.shizuku.manager.utils.logged
 import moe.shizuku.manager.utils.notificationManager
 import moe.shizuku.manager.utils.pendingActivity
 import moe.shizuku.manager.utils.pendingService
-import moe.shizuku.manager.utils.startForegroundSpecialUse
+import moe.shizuku.manager.utils.tryStartForegroundSpecialUse
 import moe.shizuku.manager.worker.AdbStartWorker
 
 class WatchdogService : Service() {
@@ -416,7 +416,13 @@ class WatchdogService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        startForegroundSpecialUse(NOTIFICATION_ID_WATCHDOG, buildNotification())
+        if (
+            !tryStartForegroundSpecialUse(NOTIFICATION_ID_WATCHDOG, buildNotification()) {
+                Log.event(WatchdogServiceEvent(START_REFUSED, ErrorClass.of(it)))
+            }
+        ) {
+            return START_NOT_STICKY
+        }
         checkServerAndRestartIfDead(SERVICE_COMMAND)
         return START_STICKY
     }
