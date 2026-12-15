@@ -60,7 +60,8 @@ private constructor(
 
     private val server = ShizukuServer(this, UserServiceRegistry(ShizukuUserServiceManager(manager), mainHandler))
     private val clients = server.clients
-    private val handover = BinderHandover(server, manager, ::servesUser, ::verifyManagerSignerOrExit)
+    private val handover =
+        BinderHandover(server, manager, ::servesUser, ::verifyManagerSignerOrExit, ::isManagerAttached)
 
     /** Each user's kind, read once: [accessFor] asks on every call an app makes. A user added later is read then. */
     private val userKinds = ConcurrentHashMap<Int, UserKind>()
@@ -79,6 +80,9 @@ private constructor(
         }
 
     private fun servesUser(userId: Int): Boolean = configManager.accessPolicy.serves(kindOf(userId))
+
+    private fun isManagerAttached(userId: Int): Boolean =
+        clients.ofUid(userId * PER_USER_UID_RANGE + managerAppId).isNotEmpty()
 
     /** Re-read whenever the manager may have been reinstalled under a new uid. */
     @Volatile private var managerAppId = Uids.appId(managerApp.uid)
@@ -857,6 +861,8 @@ private constructor(
                 Log.event(ServerEvent.StarterLinkFailed(e))
             }
         }
+
+        private const val PER_USER_UID_RANGE = 100_000
 
         /** Null writes an empty list: only the manager may see these. */
         internal fun writeList(reply: Parcel?, result: ParcelableListSlice<*>?) {

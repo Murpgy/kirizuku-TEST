@@ -14,14 +14,14 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.work.WorkManager
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.shizuku.manager.MainActivity
 import moe.shizuku.manager.R
@@ -48,6 +48,7 @@ import moe.shizuku.manager.receiver.StartNowDecision
 import moe.shizuku.manager.receiver.WatchdogAlarmReceiver
 import moe.shizuku.manager.receiver.decideStartNow
 import moe.shizuku.manager.start.AdbStartRun
+import moe.shizuku.manager.start.applyPostStartToggles
 import moe.shizuku.manager.start.runningAsLabel
 import moe.shizuku.manager.start.runningAsSuffix
 import moe.shizuku.manager.starter.Starter
@@ -55,17 +56,17 @@ import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.SettingsPage
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.utils.createChannelCompat
+import moe.shizuku.manager.utils.guardedScope
 import moe.shizuku.manager.utils.logged
 import moe.shizuku.manager.utils.notificationManager
 import moe.shizuku.manager.utils.pendingActivity
 import moe.shizuku.manager.utils.pendingService
-import moe.shizuku.manager.utils.startForegroundSpecialUse
+import moe.shizuku.manager.utils.tryStartForegroundSpecialUse
 import moe.shizuku.manager.worker.AdbStartWorker
 
 class WatchdogService : Service() {
 
-    private val serviceJob = SupervisorJob()
-    private val serviceScope = CoroutineScope(serviceJob + Dispatchers.Main)
+    private val serviceScope = guardedScope(Dispatchers.Main)
     private var recoveryJob: Job? = null
     private var pendingRestart = false
 
@@ -311,6 +312,7 @@ class WatchdogService : Service() {
                     Starter.waitForBinder()
                     AdbStarter.recordStartedPids(start)
                     start.outcome = STARTED
+                    withContext(Dispatchers.IO) { applyPostStartToggles(applicationContext) }
                 }
             } else {
                 pendingRestart = true
@@ -417,13 +419,19 @@ class WatchdogService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        startForegroundSpecialUse(NOTIFICATION_ID_WATCHDOG, buildNotification())
+        if (
+            !tryStartForegroundSpecialUse(NOTIFICATION_ID_WATCHDOG, buildNotification()) {
+                Log.event(WatchdogServiceEvent(START_REFUSED, ErrorClass.of(it)))
+            }
+        ) {
+            return START_NOT_STICKY
+        }
         checkServerAndRestartIfDead(SERVICE_COMMAND)
         return START_STICKY
     }
 
     override fun onDestroy() {
-        serviceJob.cancel()
+        serviceScope.cancel()
         pendingRestart = false
         ShizukuStateMachine.removeListener(stateListener)
         val _ = runCatching { unregisterReceiver(screenOnReceiver) }

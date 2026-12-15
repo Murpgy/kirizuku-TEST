@@ -14,6 +14,7 @@ import moe.shizuku.manager.control.encodeAllowlist
 import moe.shizuku.manager.receiver.BootCompleteReceiver
 import moe.shizuku.manager.receiver.WatchdogAlarmReceiver
 import moe.shizuku.manager.service.WatchdogService
+import moe.shizuku.manager.start.DeveloperOptionsPreference
 import moe.shizuku.manager.utils.EmptySharedPreferencesImpl
 import moe.shizuku.manager.utils.EnvironmentUtils
 
@@ -251,11 +252,16 @@ object ShizukuSettings {
         updateBootReceiver(context)
     }
 
-    /** Off until the first start ([adbWithoutDeveloperOptionsUnset]): on, it blocks the pairing screens. */
+    /** Off until the first start ([getDeveloperOptionsHidingPreference]): on, it blocks the pairing screens. */
     fun getAdbWithoutDeveloperOptions(): Boolean = bool(Keys.KEY_ADB_WITHOUT_DEVELOPER_OPTIONS, false)
 
-    /** Never set either way: the first start turns it on. */
-    fun adbWithoutDeveloperOptionsUnset(): Boolean = !preferences.contains(Keys.KEY_ADB_WITHOUT_DEVELOPER_OPTIONS)
+    /** Stored state of Developer options hiding: unset, enabled, or disabled. */
+    fun getDeveloperOptionsHidingPreference(): DeveloperOptionsPreference =
+        when {
+            !preferences.contains(Keys.KEY_ADB_WITHOUT_DEVELOPER_OPTIONS) -> DeveloperOptionsPreference.UNSET
+            getAdbWithoutDeveloperOptions() -> DeveloperOptionsPreference.ENABLED
+            else -> DeveloperOptionsPreference.DISABLED
+        }
 
     fun getAdbWithoutDeveloperOptionsAfterStart(): Boolean =
         bool(Keys.KEY_ADB_WITHOUT_DEVELOPER_OPTIONS_AFTER_START, true)

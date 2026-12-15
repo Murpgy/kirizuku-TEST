@@ -45,3 +45,22 @@ fun Service.startForegroundSpecialUse(id: Int, notification: Notification) {
         startForeground(id, notification)
     }
 }
+
+/** False when the platform refused foreground promotion, calling [onRefused] and stopping the service instead of crashing. */
+fun Service.tryStartForegroundSpecialUse(
+    id: Int,
+    notification: Notification,
+    onRefused: (Exception) -> Unit,
+): Boolean =
+    try {
+        startForegroundSpecialUse(id, notification)
+        true
+    } catch (e: IllegalStateException) {
+        onRefused(e)
+        stopSelf()
+        false
+    } catch (e: SecurityException) {
+        onRefused(e)
+        stopSelf()
+        false
+    }

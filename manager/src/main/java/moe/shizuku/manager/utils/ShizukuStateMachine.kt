@@ -7,16 +7,12 @@ import android.os.SystemClock
 import android.provider.Settings
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.ktx.isUserUnlockedCompat
 import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.ServerState
@@ -27,12 +23,8 @@ import moe.shizuku.manager.manage.HidingGrants
 import moe.shizuku.manager.manage.HidingLists
 import moe.shizuku.manager.manage.LabsReapply
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
-import moe.shizuku.manager.start.StartConfigPolicy
-import moe.shizuku.manager.start.applyAdbWithoutDeveloperOptions
 import moe.shizuku.manager.start.grantLocalHotspotPermissionIfNeeded
 import moe.shizuku.manager.start.grantWriteSecureSettingsIfNeeded
-import moe.shizuku.manager.start.liveAdbEnvironment
-import moe.shizuku.manager.start.writeGlobalSetting
 import rikka.shizuku.Shizuku
 
 private val appContext = ShizukuApplication.appContext
@@ -46,7 +38,7 @@ fun ShizukuStateMachine.State.logged(): ServerState =
         ShizukuStateMachine.State.CRASHED -> ServerState.CRASHED
     }
 
-private val afterStartScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+private val afterStartScope = guardedScope()
 
 object ShizukuStateMachine {
 
@@ -98,10 +90,6 @@ object ShizukuStateMachine {
                 afterStartScope.launch { collectSpooledRecords() }
                 runCatching { ShizukuReceiverStarter.onServerRunning(appContext) }
                     .onFailure { noteFailure(QUEUED_START_DROP_FAILED, it) }
-                // Not for a server already up at process start: that would keep undoing the user's changes.
-                if (oldState == STARTING) {
-                    disableDebuggingTogglesAfterStartIfAsked()
-                }
             }
             if (oldState == STOPPING && newState == STOPPED) {
                 disableDebuggingTogglesIfAsked()
@@ -161,67 +149,6 @@ object ShizukuStateMachine {
                 Settings.Global.putInt(appContext.contentResolver, "adb_wifi_enabled", 0)
             }
         } catch (e: SecurityException) {
-            noteFailure(TOGGLES_OFF_FAILED, e)
-        }
-    }
-
-    /** Off the main thread: writes may fall back to the server, which blocks. */
-    private fun disableDebuggingTogglesAfterStartIfAsked() {
-        // Its default, held back until a start shows pairing no longer needs Developer options.
-        if (ShizukuSettings.adbWithoutDeveloperOptionsUnset()) {
-            ShizukuSettings.setAdbWithoutDeveloperOptions(appContext, true)
-        }
-        val norm =
-            StartConfigPolicy.normalize(
-                StartConfigPolicy.Config(
-                    method = StartConfigPolicy.TransportMethod.of(ShizukuSettings.getStartMethod()),
-                    tcpMode = ShizukuSettings.getTcpMode(),
-                    autoDisableUsb = ShizukuSettings.getAutoDisableUsbDebugging(),
-                    autoDisableUsbAfterStart = ShizukuSettings.getAutoDisableUsbDebuggingAfterStart(),
-                    autoDisableWireless = ShizukuSettings.getAutoDisableWirelessDebugging(),
-                    autoDisableWirelessAfterStart = ShizukuSettings.getAutoDisableWirelessDebuggingAfterStart(),
-                )
-            )
-        val usb = usbOffAfterStart(norm)
-        val wireless = norm.autoDisableWireless && norm.autoDisableWirelessAfterStart
-        val developer =
-            ShizukuSettings.getAdbWithoutDeveloperOptions() && ShizukuSettings.getAdbWithoutDeveloperOptionsAfterStart()
-        if (!usb && !wireless && !developer) return
-
-        afterStartScope.launch { disableDebuggingToggles(usb = usb, wireless = wireless, developer = developer) }
-    }
-
-    private fun usbOffAfterStart(norm: StartConfigPolicy.Config): Boolean =
-        when (
-            StartConfigPolicy.usbAfterStart(norm, appContext.liveAdbEnvironment(), appContext.isUserUnlockedCompat())
-        ) {
-            LEAVE -> false
-            TURN_OFF -> true
-            KEEP_ONLY_SWITCH -> {
-                Log.event(StateMachineEvent(USB_LEFT_ON_ONLY_SWITCH))
-                false
-            }
-            KEEP_UNTIL_UNLOCK -> {
-                Log.event(StateMachineEvent(USB_LEFT_ON_UNTIL_UNLOCK))
-                false
-            }
-        }
-
-    // Server binder calls rethrow anything, and the scope has no handler.
-    @Suppress("TooGenericExceptionCaught")
-    private fun disableDebuggingToggles(usb: Boolean, wireless: Boolean, developer: Boolean) {
-        try {
-            // Developer options first: that keeps the active transports on for the two below to judge.
-            if (developer && !applyAdbWithoutDeveloperOptions(appContext)) {
-                Log.event(StateMachineEvent(DEVELOPER_OPTIONS_HIDE_FAILED))
-            }
-            if (usb && !appContext.writeGlobalSetting(Settings.Global.ADB_ENABLED, 0)) {
-                Log.event(StateMachineEvent(USB_OFF_FAILED))
-            }
-            if (wireless && !appContext.writeGlobalSetting("adb_wifi_enabled", 0)) {
-                Log.event(StateMachineEvent(WIRELESS_OFF_FAILED))
-            }
-        } catch (e: Exception) {
             noteFailure(TOGGLES_OFF_FAILED, e)
         }
     }

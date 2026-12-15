@@ -31,7 +31,7 @@ import moe.shizuku.manager.manage.RingerLock
 import moe.shizuku.manager.utils.createChannelCompat
 import moe.shizuku.manager.utils.notificationManager
 import moe.shizuku.manager.utils.pendingActivity
-import moe.shizuku.manager.utils.startForegroundSpecialUse
+import moe.shizuku.manager.utils.tryStartForegroundSpecialUse
 
 /**
  * Holds the ringer mode while the keyguard is up.
@@ -93,7 +93,13 @@ class RingerLockService : Service() {
         channel()
 
         val notification = notification(RingerLock.NO_MODE)
-        startForegroundSpecialUse(NOTIFICATION_ID, notification)
+        if (
+            !tryStartForegroundSpecialUse(NOTIFICATION_ID, notification) {
+                Log.event(RingerLockEvent(START_FAILED, error = ErrorClass.of(it)))
+            }
+        ) {
+            return
+        }
 
         registerNotExportedReceiver(
             receiver,

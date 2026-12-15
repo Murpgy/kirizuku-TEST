@@ -10,9 +10,6 @@ import java.io.IOException
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
@@ -48,6 +45,7 @@ import moe.shizuku.manager.settings.BugReportDialogActivity
 import moe.shizuku.manager.starter.Starter
 import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.ShizukuStateMachine
+import moe.shizuku.manager.utils.guardedScope
 import moe.shizuku.manager.utils.notificationManager
 import moe.shizuku.manager.utils.pendingActivity
 import rikka.shizuku.Shizuku
@@ -182,7 +180,7 @@ class AdbStartRun(
 
         applicationContext.notificationManager.cancel(ShizukuReceiverStarter.NOTIFICATION_ID)
         StartStatusReporter.succeeded()
-        reconcilePortLater()
+        reconcileAndApplyTogglesLater()
         checkServerStayed(started, usb)
         WatchdogGuard.startSettled()
         record.outcome = STARTED
@@ -453,7 +451,8 @@ class AdbStartRun(
         } ?: choice
     }
 
-    private fun reconcilePortLater() {
+    /** Runs port reconciliation and post-start toggle writes once the server has settled past [START_SETTLE_MS]. */
+    private fun reconcileAndApplyTogglesLater() {
         settleScope.launch {
             delay(START_SETTLE_MS + SETTLE_RECHECK_MS)
             if (!Shizuku.pingBinder()) return@launch
@@ -464,6 +463,7 @@ class AdbStartRun(
                     if (it is CancellationException) throw it
                     Log.event(AdbPortEvent(RECONCILE_FAILED, error = ErrorClass.of(it)))
                 }
+            if (Shizuku.pingBinder()) applyPostStartToggles(applicationContext)
         }
     }
 
@@ -492,6 +492,7 @@ class AdbStartRun(
                     Starter.waitForBinder()
                     AdbStarter.recordStartedPids(again)
                     again.outcome = STARTED
+                    reconcileAndApplyTogglesLater()
                 }
             }
         }
@@ -514,6 +515,7 @@ class AdbStartRun(
             // Not a failure after all: the server is up.
             record.outcome = ALREADY_RUNNING
             record.error = null
+            reconcileAndApplyTogglesLater()
         } else {
             record.outcome = if (lastAttempt) FAILED else FAILED_WILL_RETRY
             notify(AWAITING_RETRY)
@@ -780,7 +782,7 @@ class AdbStartRun(
         private const val START_SETTLE_MS = 8_000L
 
         /** Outlives the worker on purpose: the check is about what happens after its work is done. */
-        private val settleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val settleScope = guardedScope()
 
         /**
          * Starts in flight in this process; the watchdog waits on it so its 30 s poll does not replace a Loopback start

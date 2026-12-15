@@ -3,6 +3,7 @@ package moe.shizuku.manager
 import android.content.SharedPreferences
 import moe.shizuku.manager.ShizukuSettings.Keys
 import moe.shizuku.manager.ShizukuSettings.StartMethod
+import moe.shizuku.manager.start.DeveloperOptionsPreference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -188,6 +189,16 @@ class ShizukuSettingsTest {
         assertEquals(0, stored.values[Keys.KEY_UPDATE_MODE])
         ShizukuSettings.setCheckForUpdatesEnabled(true)
         assertEquals(1, stored.values[Keys.KEY_UPDATE_MODE])
+    }
+
+    @Test
+    fun `developer options hiding preference exposes unset, enabled, and disabled states`() {
+        withStored()
+        assertEquals(DeveloperOptionsPreference.UNSET, ShizukuSettings.getDeveloperOptionsHidingPreference())
+        withStored(Keys.KEY_ADB_WITHOUT_DEVELOPER_OPTIONS to true)
+        assertEquals(DeveloperOptionsPreference.ENABLED, ShizukuSettings.getDeveloperOptionsHidingPreference())
+        withStored(Keys.KEY_ADB_WITHOUT_DEVELOPER_OPTIONS to false)
+        assertEquals(DeveloperOptionsPreference.DISABLED, ShizukuSettings.getDeveloperOptionsHidingPreference())
     }
 }
 

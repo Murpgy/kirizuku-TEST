@@ -147,6 +147,7 @@ enum class StateMachineWhat(override val text: String, override val failed: Bool
     WIRELESS_OFF_FAILED("wireless debugging could not be turned off after the start", failed = true),
     TOGGLES_OFF_FAILED("the debugging switches could not be turned off", failed = true),
     SERVICE_WENT_AWAY("Shizuku started and then went away again", failed = true),
+    BACKGROUND_TASK_FAILED("a background task failed", failed = true),
 }
 
 /** What an app using Shizuku asked of this one, and binder hand-overs. */
