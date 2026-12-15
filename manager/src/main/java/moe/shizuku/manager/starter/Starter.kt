@@ -3,8 +3,6 @@ package moe.shizuku.manager.starter
 import androidx.lifecycle.asFlow
 import java.io.File
 import java.util.concurrent.TimeoutException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -15,12 +13,15 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.StateMachineEvent
 import moe.shizuku.manager.utils.ShizukuStateMachine
+import moe.shizuku.manager.utils.guardedScope
 import rikka.shizuku.server.ServerConstants
 
 private val app = ShizukuApplication.application
 
 private const val BINDER_TIMEOUT_MS = 60_000L
 private const val STAYED_CHECK_DELAY_MS = 10_000L
+
+private val stayCheckScope = guardedScope()
 
 object Starter {
 
@@ -46,7 +47,7 @@ object Starter {
         // successful, and the server be gone a moment later. Checked from its own scope so the
         // caller ending does not cancel it. Only logged: the watchdog is what acts on a service
         // that stops by itself.
-        CoroutineScope(Dispatchers.IO).launch {
+        stayCheckScope.launch {
             delay(STAYED_CHECK_DELAY_MS)
             ShizukuStateMachine.update()
 

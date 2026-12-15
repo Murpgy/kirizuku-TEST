@@ -7,9 +7,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -46,7 +43,7 @@ fun ShizukuStateMachine.State.logged(): ServerState =
         ShizukuStateMachine.State.CRASHED -> ServerState.CRASHED
     }
 
-private val afterStartScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+private val afterStartScope = guardedScope()
 
 object ShizukuStateMachine {
 

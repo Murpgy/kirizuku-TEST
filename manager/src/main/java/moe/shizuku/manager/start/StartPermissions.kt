@@ -10,9 +10,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
@@ -21,6 +18,7 @@ import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.SettingsWrite
 import moe.shizuku.manager.log.SettingsWriteWhat
 import moe.shizuku.manager.utils.EnvironmentUtils
+import moe.shizuku.manager.utils.guardedScope
 import moe.shizuku.manager.utils.runShellCommand
 
 // Inlined; only asked for where [notificationsAllowed] says the release has it, which lint cannot follow.
@@ -82,7 +80,10 @@ fun grantLocalHotspotPermissionIfNeeded() {
     localHotspotPermission()?.let(::grantThroughServerIfNeeded)
 }
 
-private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+private val scope =
+    guardedScope { error ->
+        Log.event(SettingsWrite(SettingsWriteWhat.PERMISSION_GRANT_FAILED, error = ErrorClass.of(error)))
+    }
 
 internal fun grantThroughServerIfNeeded(permission: String) {
     val context = ShizukuApplication.appContext
