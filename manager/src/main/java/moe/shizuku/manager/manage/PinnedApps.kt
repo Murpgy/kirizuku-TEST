@@ -21,11 +21,14 @@ object PinnedApps {
             // Copied: a set handed back by SharedPreferences is not one to mutate.
             .toSet()
 
-    /** Pins or unpins [packageName], returning whether it is pinned afterwards. */
-    fun toggle(packageName: String): Boolean {
+    /**
+     * Pins or unpins [key], returning whether it is pinned afterwards: a package name, or for another user's copy in
+     * the firewall list its [FirewallKey], so pinning one copy leaves the other to bulk changes.
+     */
+    fun toggle(key: String): Boolean {
         val pinned = all()
-        val shouldPin = packageName !in pinned
-        write(if (shouldPin) pinned + packageName else pinned - packageName)
+        val shouldPin = key !in pinned
+        write(if (shouldPin) pinned + key else pinned - key)
         return shouldPin
     }
 

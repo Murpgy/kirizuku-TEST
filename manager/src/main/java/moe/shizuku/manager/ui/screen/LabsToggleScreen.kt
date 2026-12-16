@@ -305,7 +305,7 @@ private class ToggleListState(
                 BulkToggleRequest(
                     block = block,
                     packages = packages,
-                    pinnedSkipped = shown.count { it.packageName in pinned },
+                    pinnedSkipped = shown.count { slotKey(it) in pinned },
                 )
             )
     }
@@ -354,8 +354,8 @@ private class ToggleListState(
         scope.launch { withContext(Dispatchers.IO) { HidingOpening.openWithHiding(signal, packageName) } }
     }
 
-    fun togglePin(packageName: String) {
-        pinned = if (PinnedApps.toggle(packageName)) pinned + packageName else pinned - packageName
+    fun togglePin(key: String) {
+        pinned = if (PinnedApps.toggle(key)) pinned + key else pinned - key
     }
 }
 
@@ -383,7 +383,7 @@ private fun shownApps(
         }
     // Stable sorts: pinned first, then (unless kept in place) the apps the mode applies to.
     val ordered = searched.sortedForDisplay(sort.order) { label(it) }
-    val pinnedFirst = ordered.sortedBy { it.packageName !in state.pinned }
+    val pinnedFirst = ordered.sortedBy { state.slotKey(it) !in state.pinned }
     return if (sort.keepInPlace) pinnedFirst else pinnedFirst.sortedBy { state.slotKey(it) !in state.loadedBlocked }
 }
 
@@ -551,7 +551,7 @@ private fun BulkMenu(state: ToggleListState, shown: List<PackageInfo>, modifier:
             state.gateOn &&
                 !state.carriesSession &&
                 state.canReachPlatform &&
-                shown.any { it.packageName !in state.pinned }
+                shown.any { state.slotKey(it) !in state.pinned }
         MenuItem(
             stringResource(if (hiding) R.string.labs_bulk_show_all else R.string.labs_bulk_allow_all),
             onClick = { state.beginBulk(false, shown) },
@@ -756,8 +756,8 @@ private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: String, isB
     if (state.feature == FIREWALL && AppFirewall.supportsMobileOnly()) {
         MobileOnlyButton(state, slot)
     }
-    val isPinned = pi.packageName in state.pinned
-    IconButton(onClick = { state.togglePin(pi.packageName) }) {
+    val isPinned = slot in state.pinned
+    IconButton(onClick = { state.togglePin(slot) }) {
         Icon(
             Icons.Outlined.PushPin,
             contentDescription = stringResource(if (isPinned) R.string.unpin_app else R.string.pin_app),
