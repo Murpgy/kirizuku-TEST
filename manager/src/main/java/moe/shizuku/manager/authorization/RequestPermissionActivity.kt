@@ -131,7 +131,7 @@ class RequestPermissionActivity : AppActivity() {
             return
         }
 
-        val label = loadLabel(ai)
+        val label = promptLabelHtml(loadLabel(ai), ai.packageName)
 
         val binding =
             ConfirmationDialogBinding.inflate(layoutInflater).apply {
