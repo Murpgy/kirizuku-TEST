@@ -1,12 +1,13 @@
 package moe.shizuku.manager.adb
 
-import com.android.org.conscrypt.Conscrypt
-import java.io.Closeable
 import android.net.ssl.SSLSockets
 import android.os.Build
+import com.android.org.conscrypt.Conscrypt
+import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -24,6 +25,11 @@ private const val EXPORTED_KEY_LABEL = "adb-label\u0000"
 private const val EXPORTED_KEY_SIZE = 64
 
 private const val PAIRING_PACKET_HEADER_SIZE = 6
+
+private const val PAIRING_CONNECT_TIMEOUT_MS = 5000
+
+/** The pairing exchange is a few small messages; a peer silent this long is not adbd's pairing service. */
+private const val PAIRING_READ_TIMEOUT_MS = 30_000
 
 private const val PEER_INFO_ADB_RSA_PUB_KEY = 0.toByte()
 
@@ -165,12 +171,15 @@ class AdbPairingClient(
     }
 
     private fun setupTlsConnection() {
-        val socket = Socket(host, port)
+        val socket = Socket()
         this.socket = socket
+        socket.connect(InetSocketAddress(host, port), PAIRING_CONNECT_TIMEOUT_MS)
+        socket.soTimeout = PAIRING_READ_TIMEOUT_MS
         socket.tcpNoDelay = true
 
         val sslSocket = key.sslContext.socketFactory.createSocket(socket, host, port, true) as SSLSocket
         this.sslSocket = sslSocket
+        sslSocket.soTimeout = PAIRING_READ_TIMEOUT_MS
         sslSocket.startHandshake()
 
         inputStream = DataInputStream(sslSocket.inputStream)
