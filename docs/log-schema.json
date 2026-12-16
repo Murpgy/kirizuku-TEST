@@ -994,7 +994,8 @@
                 "values": [
                     "start",
                     "app_started",
-                    "unlocked"
+                    "unlocked",
+                    "served"
                 ],
                 "required": true
             },

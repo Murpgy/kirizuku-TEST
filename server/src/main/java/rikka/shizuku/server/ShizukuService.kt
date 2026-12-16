@@ -453,6 +453,21 @@ private constructor(
             else if (policy.paused) ServerEvent.AccessPaused else ServerEvent.AccessResumed
         Log.event(event)
         server.onAccessChanged()
+        sendBinderToNewlyServed(policy.served - before.served)
+    }
+
+    /** Hand-overs skip unserved users, so their apps already running would otherwise wait for their next start. */
+    private fun sendBinderToNewlyServed(kinds: Set<UserKind>) {
+        if (kinds.isEmpty()) return
+        val _ = mainHandler.post {
+            // Refreshes the kinds servesUser reads, so a stale cached kind cannot skip a user this pass picked.
+            readUsers()
+                .onEach { userKinds[it.id] = it.kind }
+                .filter { it.kind in kinds }
+                .forEach {
+                    val _ = sendBinderToClients(it.id, null, SERVED)
+                }
+        }
     }
 
     override fun exit() {
