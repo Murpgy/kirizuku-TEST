@@ -108,9 +108,9 @@ object AppFirewall {
     /** The chain is switched on first and left on: turning it off would unblock what others blocked through it. */
     fun setNetworkBlocked(context: Context, key: String, blocked: Boolean): Boolean {
 
-        if (FirewallChain.isOn() != true) {
-            FirewallChain.setOn(true)
-        }
+        val chainOn = FirewallChain.isOn() == true || FirewallChain.setOn(true)
+        // A rule on a chain that is off blocks nothing, so a block is not reported as made.
+        if (blocked && !chainOn) return false
 
         val userId = FirewallKey.userIdOf(key)
         val chain = firewallChain(key)

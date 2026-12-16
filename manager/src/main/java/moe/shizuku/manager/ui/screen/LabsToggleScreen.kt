@@ -261,8 +261,11 @@ private class ToggleListState(
                     readBlocked(feature)
                 }
             blocked = now
+            // As saved, not as asked: a write that failed can leave the gate either way.
+            gateOn = BlockedGates.isEnabled(feature.name)
             if (refused) {
-                Toast.makeText(context, R.string.labs_gate_stays_on, Toast.LENGTH_SHORT).show()
+                val message = if (checked) R.string.labs_gate_not_all_blocked else R.string.labs_gate_stays_on
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
             version++
         }
@@ -275,9 +278,10 @@ private class ToggleListState(
     private suspend fun setFirewallGate(checked: Boolean): Boolean {
         val key = feature.name
         if (checked) {
-            BlockedGates.kept(key).forEach { app -> writeBlocked(app, true) }
-            BlockedGates.setEnabled(key, true)
-            return true
+            val kept = BlockedGates.kept(key)
+            val failed = kept.filterNot { app -> writeBlocked(app, true) }
+            BlockedGates.setEnabled(key, BlockedGates.onAfterArming(kept, failed))
+            return failed.isEmpty()
         }
         // Off only once everything was actually unblocked (#101).
         val current = FirewallList.readFirewallBlockedInstalled()

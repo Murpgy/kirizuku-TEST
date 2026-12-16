@@ -40,4 +40,10 @@ object BlockedGates {
     fun setKept(key: String, packages: Set<String>) {
         ShizukuSettings.getPreferences().edit { putStringSet(KEPT_PREFIX + key, packages.toSet()) }
     }
+
+    /**
+     * Whether a gate is on after turning it on re-blocked all but [failed] of [kept]: on while any app is blocked, the
+     * same rule that keeps it on when one cannot be let go; an empty list blocks nothing to fail at.
+     */
+    fun onAfterArming(kept: Set<String>, failed: List<String>): Boolean = kept.isEmpty() || failed.size < kept.size
 }

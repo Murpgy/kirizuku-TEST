@@ -101,10 +101,12 @@ object RotationOverride {
     fun setEnabled(enabled: Boolean): Boolean {
         if (!isSupported() || !ShizukuStateMachine.isRunning()) return false
 
-        prefs().edit { putBoolean(PREF_ENABLED, enabled) }
         val autos = modes().filterValues { it == AUTO }.keys
         if (!enabled) RotationLock.restore()
-        return autos.map { setCompat(it, enabled) }.all { it }
+        // Every app is tried before the answer; a switch saved over a failed write would show a state that is not so.
+        val applied = autos.map { setCompat(it, enabled) }.all { it }
+        if (applied) prefs().edit { putBoolean(PREF_ENABLED, enabled) }
+        return applied
     }
 
     /**

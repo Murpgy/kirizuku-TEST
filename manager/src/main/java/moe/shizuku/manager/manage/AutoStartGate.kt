@@ -26,11 +26,10 @@ object AutoStartGate {
      */
     fun setOn(on: Boolean): Boolean {
         if (on) {
-            BlockedGates.kept(KEY).forEach { app ->
-                AppOps.setOpBlocked(app, OP, true)
-            }
-            BlockedGates.setEnabled(KEY, true)
-            return true
+            val kept = BlockedGates.kept(KEY)
+            val failed = kept.filterNot { app -> AppOps.setOpBlocked(app, OP, true) }
+            BlockedGates.setEnabled(KEY, BlockedGates.onAfterArming(kept, failed))
+            return failed.isEmpty()
         }
 
         val denied = AppOps.readOpDeniedInstalled(OP)
