@@ -747,7 +747,7 @@
     <string name="turn_off">Turn off</string>
     <string name="settings_adb_without_developer_options_failed">Shizuku could not change the settings. Grant WRITE_SECURE_SETTINGS on the permissions page first.</string>
     <string name="settings_wait_for_wifi">Wait for Wi-Fi</string>
-    <string name="settings_wait_for_wifi_summary">Automatic Shizuku restarts wait for an unmetered Wi-Fi connection. Only works with the Wireless debugging start method.</string>
+    <string name="settings_wait_for_wifi_summary">Automatic Shizuku restarts wait for a Wi-Fi connection. Only works with the Wireless debugging start method.</string>
     <string name="settings_needs_write_secure_settings">Needs the WRITE_SECURE_SETTINGS permission. Start Shizuku once to grant it, then come back.</string>
     <string name="on">On</string>
     <string name="settings_persist_adb_port">Keep the TCP port open after reboot</string>

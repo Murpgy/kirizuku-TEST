@@ -3,6 +3,8 @@ package moe.shizuku.manager.worker
 import android.app.Notification
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -121,6 +123,13 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     companion object {
+        /** Any Wi-Fi, metered or offline: wireless debugging needs the interface, not unmetered internet. */
+        private fun anyWifi(): NetworkRequest =
+            NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+
         private const val KEY_START_METHOD = "start_method"
         private const val KEY_TRIGGER = "trigger"
         private const val KEY_REQUEST = "request"
@@ -143,7 +152,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     ShizukuSettings.getTcpMode(),
                     startMethod == LOOPBACK,
                 )
-            if (needsNetwork && !immediate) cb.setRequiredNetworkType(NetworkType.UNMETERED)
+            if (needsNetwork && !immediate) cb.setRequiredNetworkRequest(anyWifi(), NetworkType.CONNECTED)
             val constraints = cb.build()
 
             val inputData =
