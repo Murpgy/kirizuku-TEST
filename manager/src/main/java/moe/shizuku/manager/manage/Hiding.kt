@@ -76,7 +76,7 @@ enum class Signal(
         R.string.accessibility_services,
         // The list first both ways: the switch on with an empty list is turned back off by the platform, for good.
         listOf(
-            SettingKey("secure", "enabled_accessibility_services", ""),
+            SettingKey("secure", ACCESSIBILITY_SERVICES, ""),
             SettingKey("secure", "accessibility_enabled", "0", visible = "1"),
         ),
     ),
@@ -560,8 +560,29 @@ object Hiding {
                     // is.
                     isRedacted(key) -> true
                     // An accepted write is not a setting the platform is using.
-                    else -> readKey(key) == value
+                    else -> sameSettingValue(key.name, readKey(key), value)
                 }
             }
             .getOrDefault(false)
+}
+
+private const val ACCESSIBILITY_SERVICES = "enabled_accessibility_services"
+
+/**
+ * Whether [read] is the [written] value the platform kept. It may reorder the accessibility services it keeps and
+ * shorten their class names, so that list is the same when its components are.
+ */
+internal fun sameSettingValue(name: String, read: String?, written: String?): Boolean =
+    if (name == ACCESSIBILITY_SERVICES) componentsOf(read) == componentsOf(written) else read == written
+
+private fun componentsOf(services: String?): Set<String> =
+    services.orEmpty().split(':').mapNotNull(::fullComponentName).toSet()
+
+/** `pkg/.Cls` and `pkg/pkg.Cls` are one component, as `ComponentName.unflattenFromString` reads them. */
+private fun fullComponentName(flat: String): String? {
+    val slash = flat.indexOf('/')
+    if (slash <= 0 || slash == flat.lastIndex) return null
+    val pkg = flat.substring(0, slash)
+    val cls = flat.substring(slash + 1)
+    return "$pkg/" + if (cls.startsWith('.')) pkg + cls else cls
 }
