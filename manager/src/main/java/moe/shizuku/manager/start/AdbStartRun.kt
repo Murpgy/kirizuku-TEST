@@ -201,7 +201,8 @@ class AdbStartRun(
                 keepAdbKey()
             }
             LOOPBACK -> prepareLoopback(wirelessAlreadyEnabled)
-            WIRELESS -> if (wirelessAlreadyEnabled) bounceWirelessDebugging()
+            // Bounced only before a search (see choosePort): bouncing first takes down a port that would answer.
+            WIRELESS -> Unit
         }
     }
 
@@ -308,7 +309,17 @@ class AdbStartRun(
             usb -> checkNotNull(tcp) { "a USB start has a TCP port: attempt() ends one without" }
             live != null -> live
             useTcpPort && tcp != null -> tcp
-            else -> discover(method, parsed, hunt)
+            else -> {
+                // The setting can read 1 while nothing serves; the 0->1 bounce makes AdbDebuggingManager check Wi-Fi.
+                if (
+                    method == WIRELESS &&
+                        EnvironmentUtils.isWirelessDebuggingEnabled() &&
+                        ClientWifi.isConnected(applicationContext)
+                ) {
+                    bounceWirelessDebugging()
+                }
+                discover(method, parsed, hunt)
+            }
         }
     }
 
