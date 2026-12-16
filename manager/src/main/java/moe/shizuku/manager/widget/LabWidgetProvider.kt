@@ -93,16 +93,14 @@ abstract class LabWidgetProvider(private val switch: LabSwitch) : AppWidgetProvi
     private fun drawNow(context: Context, ids: IntArray, on: Boolean?) {
         if (ids.isEmpty()) return
 
-        val manager = AppWidgetManager.getInstance(context)
+        val manager = widgetManager(context) ?: return
         for (id in ids) {
-            manager.updateAppWidget(id, views(context, on, compact = isCompact(context, id)))
+            manager.updateAppWidget(id, views(context, on, compact = isCompact(manager, id)))
         }
     }
 
-    private fun isCompact(context: Context, id: Int): Boolean {
-        val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(id)
-        return isCompact(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH))
-    }
+    private fun isCompact(manager: AppWidgetManager, id: Int): Boolean =
+        isCompact(manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH))
 
     private fun views(context: Context, on: Boolean?, compact: Boolean): RemoteViews {
         val views =
@@ -141,7 +139,10 @@ abstract class LabWidgetProvider(private val switch: LabSwitch) : AppWidgetProvi
     }
 
     private fun widgetIds(context: Context): IntArray =
-        AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, this::class.java))
+        widgetManager(context)?.getAppWidgetIds(ComponentName(context, this::class.java)) ?: IntArray(0)
+
+    /** Null where the device has no app widgets (Wear OS), which the platform type would hide until it crashed. */
+    private fun widgetManager(context: Context): AppWidgetManager? = AppWidgetManager.getInstance(context)
 
     companion object {
         private const val ACTION_TOGGLE = "moe.shizuku.manager.action.LAB_WIDGET_TOGGLE"
