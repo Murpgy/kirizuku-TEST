@@ -155,14 +155,8 @@ object AdbPortPersistence {
         if (!shouldAutoPersistPort(facts, current = null)) return
 
         val current = read()
-        when {
-            current == facts.wanted -> {
-                if (!ShizukuSettings.getPersistAdbPort()) {
-                    ShizukuSettings.setPersistAdbPort(true)
-                    ShizukuSettings.setPersistAdbPortAuto(true)
-                }
-            }
-            shouldAutoPersistPort(facts, current) -> writeAutoPort(facts.wanted)
+        if (shouldAutoPersistPort(facts, current) && mayWritePort(current, ShizukuSettings.getPersistAdbPort())) {
+            writeAutoPort(facts.wanted)
         }
     }
 
@@ -220,6 +214,12 @@ internal fun shouldAutoPersistPort(facts: PortFallbackFacts, current: Int?): Boo
     with(facts) {
         overLoopback && tcpMode && fallbackDevice && !declined && !refusedOnThisBuild && wanted > 0 && current != wanted
     }
+
+/**
+ * A port set outside kirizuku is somebody else's: the fallback writes over an unset (or unreadable) property, or one
+ * kirizuku wrote ([written]), never adopting another's value as its own, since it would later clear it.
+ */
+internal fun mayWritePort(current: Int?, written: Boolean): Boolean = current == null || current <= 0 || written
 
 internal fun shouldClearAutoPort(autoApplied: Boolean, overLoopback: Boolean, tcpMode: Boolean): Boolean =
     autoApplied && (!overLoopback || !tcpMode)

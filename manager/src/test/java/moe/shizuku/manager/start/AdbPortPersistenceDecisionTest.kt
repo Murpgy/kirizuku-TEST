@@ -82,6 +82,18 @@ class AdbPortPersistenceDecisionTest {
     }
 
     @Test
+    fun `a port set outside kirizuku is never written over`() {
+        assertFalse(mayWritePort(current = 5037, written = false))
+    }
+
+    @Test
+    fun `an unset or unreadable port, or one kirizuku wrote, may be written`() {
+        assertTrue(mayWritePort(current = null, written = false))
+        assertTrue(mayWritePort(current = 0, written = false))
+        assertTrue(mayWritePort(current = 5037, written = true))
+    }
+
+    @Test
     fun `no port to keep is nothing to write`() {
         assertFalse(persist(headUnit.copy(wanted = 0)))
     }
