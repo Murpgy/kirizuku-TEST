@@ -118,7 +118,7 @@ object HidingVpn {
         }
 
         rememberVpnClient(client)
-        runShellCommand("am force-stop $client")
+        val _ = PackageTools.forceStop(client)
         // Asked, not assumed: the tunnel is gone when the platform says there is no VPN network.
         return !vpnUp()
     }
