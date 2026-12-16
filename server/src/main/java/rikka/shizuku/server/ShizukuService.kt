@@ -225,7 +225,7 @@ private constructor(
                 {
                     val installed = managerApplicationInfo(manager) ?: return@postDelayed exitManagerMissing()
                     val _ = verifyManagerSignerOrExit()
-        val _ = updateManagerAppId(installed)
+                    val _ = updateManagerAppId(installed)
                     if (sourceDir != installed.sourceDir || !File(sourceDir).exists()) {
                         onManagerApkChanged()
                     }
@@ -415,8 +415,7 @@ private constructor(
         val livePackages = PackageManagerApis.getPackagesForUidNoThrow(uid)
         val recordedPackages = entry.packages.orEmpty()
         val matchingPackages =
-            if (recordedPackages.isEmpty()) livePackages
-            else livePackages.filter { it in recordedPackages }
+            if (recordedPackages.isEmpty()) livePackages else livePackages.filter { it in recordedPackages }
         return when (
             verifyPinnedSigner(SignerSha256.parseOrNull(entry.signerSha256), resolveUidSigner(uid, matchingPackages))
         ) {
