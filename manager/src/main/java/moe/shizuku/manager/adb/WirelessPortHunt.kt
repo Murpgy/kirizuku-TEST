@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.shizuku.manager.log.Start
+import moe.shizuku.manager.start.ClientWifi
 import moe.shizuku.manager.start.WirelessDebuggingRequest
 import moe.shizuku.manager.start.writeGlobalSetting
 import moe.shizuku.manager.utils.EnvironmentUtils
@@ -203,6 +204,8 @@ class WirelessPortHunt(
     private fun fail(e: Throwable) = state.update { it.copy(failure = e) }
 
     private fun handleAuth() {
+        // Without Wi-Fi the framework reverts and never asks, locked or not: discovery runs the clock to the fallback.
+        if (!requesting && !ClientWifi.isConnected(appContext)) return startDiscovery()
         // Once: Loopback changes the setting over and over.
         synchronized(lock) {
             if (unlockReceiver != null || closed) return
