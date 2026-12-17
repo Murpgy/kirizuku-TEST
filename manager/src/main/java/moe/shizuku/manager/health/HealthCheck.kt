@@ -105,13 +105,12 @@ data class HealthEntry(
 
 fun evaluateHealth(snapshot: HealthSnapshot): List<HealthEntry> = buildList {
     add(
-        HealthEntry(
-            id = HealthCheckId.NOTIFICATIONS,
-            status = if (snapshot.notificationsAllowed) HealthStatus.OK else HealthStatus.NEEDS_ATTENTION,
-            detail =
-                if (snapshot.notificationsAllowed) HealthDetail.NOTIFICATIONS_ALLOWED
-                else HealthDetail.NOTIFICATIONS_BLOCKED,
-            action = if (snapshot.notificationsAllowed) null else HealthAction.OpenNotifications,
+        checkEntry(
+            HealthCheckId.NOTIFICATIONS,
+            passed = snapshot.notificationsAllowed,
+            passedDetail = HealthDetail.NOTIFICATIONS_ALLOWED,
+            failedDetail = HealthDetail.NOTIFICATIONS_BLOCKED,
+            fix = HealthAction.OpenNotifications,
         )
     )
     optionalPermissionEntry(
@@ -131,58 +130,48 @@ fun evaluateHealth(snapshot: HealthSnapshot): List<HealthEntry> = buildList {
         )
         ?.let(::add)
     add(
-        HealthEntry(
-            id = HealthCheckId.WRITE_SECURE_SETTINGS,
-            status = if (snapshot.writeSecureSettings) HealthStatus.OK else HealthStatus.NEEDS_ATTENTION,
-            detail =
-                if (snapshot.writeSecureSettings) HealthDetail.WRITE_SECURE_GRANTED
-                else HealthDetail.WRITE_SECURE_MISSING,
-            action = if (snapshot.writeSecureSettings) null else HealthAction.CopyWriteSecureCommand,
+        checkEntry(
+            HealthCheckId.WRITE_SECURE_SETTINGS,
+            passed = snapshot.writeSecureSettings,
+            passedDetail = HealthDetail.WRITE_SECURE_GRANTED,
+            failedDetail = HealthDetail.WRITE_SECURE_MISSING,
+            fix = HealthAction.CopyWriteSecureCommand,
         )
     )
     add(
-        HealthEntry(
-            id = HealthCheckId.BATTERY_OPTIMIZATION,
-            status = if (snapshot.batteryUnrestricted) HealthStatus.OK else HealthStatus.NEEDS_ATTENTION,
-            detail =
-                if (snapshot.batteryUnrestricted) HealthDetail.BATTERY_UNRESTRICTED
-                else HealthDetail.BATTERY_OPTIMIZED,
-            action = if (snapshot.batteryUnrestricted) null else HealthAction.FixBattery,
+        checkEntry(
+            HealthCheckId.BATTERY_OPTIMIZATION,
+            passed = snapshot.batteryUnrestricted,
+            passedDetail = HealthDetail.BATTERY_UNRESTRICTED,
+            failedDetail = HealthDetail.BATTERY_OPTIMIZED,
+            fix = HealthAction.FixBattery,
         )
     )
     add(
-        HealthEntry(
-            id = HealthCheckId.BACKGROUND_RESTRICTION,
-            status = if (snapshot.backgroundRestricted) HealthStatus.NEEDS_ATTENTION else HealthStatus.OK,
-            detail =
-                if (snapshot.backgroundRestricted) HealthDetail.BACKGROUND_RESTRICTED
-                else HealthDetail.BACKGROUND_UNRESTRICTED,
-            action = if (snapshot.backgroundRestricted) HealthAction.OpenAppInfo else null,
+        checkEntry(
+            HealthCheckId.BACKGROUND_RESTRICTION,
+            passed = !snapshot.backgroundRestricted,
+            passedDetail = HealthDetail.BACKGROUND_UNRESTRICTED,
+            failedDetail = HealthDetail.BACKGROUND_RESTRICTED,
+            fix = HealthAction.OpenAppInfo,
         )
     )
     add(exactAlarmsEntry(snapshot.exactAlarms))
     add(
-        HealthEntry(
-            id = HealthCheckId.USAGE_ACCESS,
-            status = if (snapshot.usageAccess) HealthStatus.OK else HealthStatus.OPTIONAL,
-            detail = HealthDetail.USAGE_ACCESS_SUMMARY,
-            action = if (snapshot.usageAccess) null else HealthAction.GrantUsageAccess,
+        optionalEntry(
+            HealthCheckId.USAGE_ACCESS,
+            snapshot.usageAccess,
+            HealthDetail.USAGE_ACCESS_SUMMARY,
+            HealthAction.GrantUsageAccess,
         )
     )
+    add(optionalEntry(HealthCheckId.DUMP, snapshot.dump, HealthDetail.DUMP_SUMMARY, HealthAction.GrantDump))
     add(
-        HealthEntry(
-            id = HealthCheckId.DUMP,
-            status = if (snapshot.dump) HealthStatus.OK else HealthStatus.OPTIONAL,
-            detail = HealthDetail.DUMP_SUMMARY,
-            action = if (snapshot.dump) null else HealthAction.GrantDump,
-        )
-    )
-    add(
-        HealthEntry(
-            id = HealthCheckId.ACCESSIBILITY,
-            status = if (snapshot.accessibility) HealthStatus.OK else HealthStatus.OPTIONAL,
-            detail = HealthDetail.ACCESSIBILITY_SUMMARY,
-            action = if (snapshot.accessibility) null else HealthAction.OpenAccessibility,
+        optionalEntry(
+            HealthCheckId.ACCESSIBILITY,
+            snapshot.accessibility,
+            HealthDetail.ACCESSIBILITY_SUMMARY,
+            HealthAction.OpenAccessibility,
         )
     )
     // Vendor-specific manual checks sit at the bottom.
@@ -205,6 +194,21 @@ fun evaluateHealth(snapshot: HealthSnapshot): List<HealthEntry> = buildList {
         )
     }
 }
+
+/** A check that passes or needs attention: [fix] is offered only when it fails. */
+private fun checkEntry(
+    id: HealthCheckId,
+    passed: Boolean,
+    passedDetail: HealthDetail,
+    failedDetail: HealthDetail,
+    fix: HealthAction,
+): HealthEntry =
+    if (passed) HealthEntry(id, HealthStatus.OK, passedDetail)
+    else HealthEntry(id, HealthStatus.NEEDS_ATTENTION, failedDetail, fix)
+
+/** An optional extra, one [detail] either way: [fix] is offered only while it is missing. */
+private fun optionalEntry(id: HealthCheckId, granted: Boolean, detail: HealthDetail, fix: HealthAction): HealthEntry =
+    HealthEntry(id, if (granted) HealthStatus.OK else HealthStatus.OPTIONAL, detail, fix.takeUnless { granted })
 
 private fun optionalPermissionEntry(
     state: OptionalPermissionState,

@@ -50,12 +50,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -70,11 +70,12 @@ import moe.shizuku.manager.authorization.AuthorizationManager
 import moe.shizuku.manager.authorization.ClientProcessInfo
 import moe.shizuku.manager.authorization.GrantAuthenticator
 import moe.shizuku.manager.authorization.GrantLifetime
+import moe.shizuku.manager.authorization.RemainingTime
+import moe.shizuku.manager.authorization.TemporaryGrantPreset
+import moe.shizuku.manager.authorization.TemporaryGrants
 import moe.shizuku.manager.authorization.disableOverlayProtection
 import moe.shizuku.manager.authorization.enableOverlayProtection
 import moe.shizuku.manager.authorization.findActivity
-import moe.shizuku.manager.authorization.RemainingTime
-import moe.shizuku.manager.authorization.TemporaryGrantPreset
 import moe.shizuku.manager.authorization.labelRes
 import moe.shizuku.manager.authorization.remainingTime
 import moe.shizuku.manager.authorization.showGrantUntilTimePicker
@@ -168,7 +169,7 @@ private class AppsState(
         if (!isRefresh && loadedFor == Triple(running, version, servedUsers)) return
 
         loading = true
-        val expiries = withContext(Dispatchers.IO) { AuthorizationManager.temporaryGrantExpiries() }
+        val expiries = withContext(Dispatchers.IO) { TemporaryGrants.expiries() }
         val loaded =
             withContext(Dispatchers.IO) {
                 runCatching { AuthorizationManager.getPackages(exclude = listOf(context.packageName)) }
@@ -276,7 +277,7 @@ private class AppsState(
                         when (lifetime) {
                             GrantLifetime.Permanent -> AuthorizationManager.grant(uid)
                             is GrantLifetime.Timed -> {
-                                val _ = AuthorizationManager.grantTemporary(uid, lifetime.duration.inWholeMilliseconds)
+                                val _ = TemporaryGrants.grant(uid, lifetime.duration.inWholeMilliseconds)
                             }
                         }
                     }
@@ -407,27 +408,7 @@ fun AppsScreen(
         if (active || warmUp) state.load()
     }
     LaunchedEffect(state.all, state.version, active, warmUp) { state.deriveGranted(enabled = active || warmUp) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (!active || state.temporaryExpiries.isEmpty()) return@LifecycleEventEffect
-        val now = System.currentTimeMillis()
-        state.clockMs = now
-        val nearest = state.temporaryExpiries.values.minOrNull() ?: return@LifecycleEventEffect
-        if (nearest <= now) state.refresh()
-    }
-    LaunchedEffect(state.temporaryExpiries, active) {
-        if (!active || state.temporaryExpiries.isEmpty()) return@LaunchedEffect
-        val nearest = state.temporaryExpiries.values.minOrNull() ?: return@LaunchedEffect
-        while (true) {
-            val now = System.currentTimeMillis()
-            state.clockMs = now
-            val untilExpiry = nearest - now
-            if (untilExpiry <= 0L) {
-                state.refresh()
-                return@LaunchedEffect
-            }
-            delay(minOf(untilExpiry + EXPIRY_SWEEP_SLACK_MS, COUNTDOWN_TICK_MS))
-        }
-    }
+    TemporaryGrantExpiry(state, active)
 
     val oneTimeUids =
         remember(state.clientProcessesByUid, state.permanentGrantedUids) {
@@ -490,6 +471,32 @@ fun AppsScreen(
     }
 
     AppsDialogs(state, shown)
+}
+
+/** Ticks the timed grants' countdowns while on screen, and reloads once the nearest one has run out. */
+@Composable
+private fun TemporaryGrantExpiry(state: AppsState, active: Boolean) {
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (!active || state.temporaryExpiries.isEmpty()) return@LifecycleEventEffect
+        val now = System.currentTimeMillis()
+        state.clockMs = now
+        val nearest = state.temporaryExpiries.values.minOrNull() ?: return@LifecycleEventEffect
+        if (nearest <= now) state.refresh()
+    }
+    LaunchedEffect(state.temporaryExpiries, active) {
+        if (!active || state.temporaryExpiries.isEmpty()) return@LaunchedEffect
+        val nearest = state.temporaryExpiries.values.minOrNull() ?: return@LaunchedEffect
+        while (true) {
+            val now = System.currentTimeMillis()
+            state.clockMs = now
+            val untilExpiry = nearest - now
+            if (untilExpiry <= 0L) {
+                state.refresh()
+                return@LaunchedEffect
+            }
+            delay(minOf(untilExpiry + EXPIRY_SWEEP_SLACK_MS, COUNTDOWN_TICK_MS))
+        }
+    }
 }
 
 /** Holds back every app at once; their grants are kept for when it is switched off. */

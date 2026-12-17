@@ -113,24 +113,18 @@ class RequestPermissionActivity : AppActivity() {
         super.onCreate(savedInstanceState)
         window.enableOverlayProtection()
 
-        if (!waitForBinder()) {
-            finish()
-            return
-        }
-
         val uid = intent.getIntExtra("uid", -1)
         val pid = intent.getIntExtra("pid", -1)
         val requestCode = intent.getIntExtra("requestCode", -1)
         val ai = IntentCompat.getParcelableExtra(intent, "applicationInfo", ApplicationInfo::class.java)
-        if (uid == -1 || pid == -1 || ai == null) {
-            finish()
-            return
+        when {
+            uid == -1 || pid == -1 || ai == null || !waitForBinder() -> finish()
+            !checkSelfPermission() -> setResult(uid, pid, requestCode, allowed = false, onetime = true)
+            else -> showConfirmation(uid, pid, requestCode, ai)
         }
-        if (!checkSelfPermission()) {
-            setResult(uid, pid, requestCode, allowed = false, onetime = true)
-            return
-        }
+    }
 
+    private fun showConfirmation(uid: Int, pid: Int, requestCode: Int, ai: ApplicationInfo) {
         val label = promptLabelHtml(loadLabel(ai), ai.packageName)
 
         val binding =
@@ -182,7 +176,7 @@ class RequestPermissionActivity : AppActivity() {
                         }
                         is GrantLifetime.Timed -> {
                             val _ =
-                                AuthorizationManager.grantTemporary(
+                                TemporaryGrants.grant(
                                     uid = uid,
                                     durationMs = lifetime.duration.inWholeMilliseconds,
                                     pid = pid,
