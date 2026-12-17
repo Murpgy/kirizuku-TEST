@@ -45,7 +45,7 @@ class ShizukuConfigManager(private val managerPackage: String?) {
     private var installedSnapshot: Map<Int, List<PackageInfo>>?
 
     /** Per-boot kernel UUID; changes on every reboot so persisted timed leases fail closed across reboots. */
-    val bootId: BootId = readKernelBootId()
+    val bootId: BootId? = readKernelBootId()
 
     private val timedLeases = ConcurrentHashMap<Int, TimedLease>()
 

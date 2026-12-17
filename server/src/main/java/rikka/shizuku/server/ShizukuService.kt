@@ -130,7 +130,7 @@ private constructor(
 
     private fun setTemporaryGrant(uid: Int, durationMs: Long, pid: Int, requestCode: Int): Boolean {
         val duration = LeaseDurationMs.of(durationMs)
-        val bootId = configManager.bootId.takeIf { it.value.isNotEmpty() }
+        val bootId = configManager.bootId
         if (duration == null || bootId == null) return false
         val lease = issueLease(nowElapsed(), nowWall(), bootId, duration)
         val packages = packagesRequestingPermission(uid)
