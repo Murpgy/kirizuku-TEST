@@ -27,7 +27,7 @@ private = { ignore = true }
 multiple-versions = "deny"
 skip = [
   # Build-time only: jni-sys's proc macro still parses with syn 2, while bindgen 0.73 has moved to syn 3.
-  { crate = "syn@2.0.119", reason = "jni-sys-macros at build time; see above" },
+  { crate = "syn:^2", reason = "jni-sys-macros at build time; see above" },
 ]
 wildcards = "deny"
 
