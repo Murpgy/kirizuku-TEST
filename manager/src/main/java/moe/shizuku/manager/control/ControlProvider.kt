@@ -17,8 +17,8 @@ import rikka.shizuku.server.SignerSha256
 import rikka.shizuku.server.computePackageSignerSha256
 
 /**
- * Kernel-verified automation control surface authenticating callers by [Binder.getCallingUid]
- * and their pinned APK signing certificate SHA-256.
+ * Kernel-verified automation control surface authenticating callers by [Binder.getCallingUid] and their pinned APK
+ * signing certificate SHA-256.
  */
 class ControlProvider : ContentProvider() {
 
@@ -27,6 +27,8 @@ class ControlProvider : ContentProvider() {
 
     override fun onCreate(): Boolean = true
 
+    // Each refusal is a guard clause answering with its own error; detekt counts the one inside the auth match.
+    @Suppress("ReturnCount")
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         val ctx = context ?: return errorBundle(AutomationDenyReason.UNAVAILABLE)
         val callingUid = Binder.getCallingUid()
@@ -52,13 +54,32 @@ class ControlProvider : ContentProvider() {
 
         val parsedMethod = ControlMethod.fromWire(method) ?: return errorBundle(AutomationDenyReason.UNKNOWN_METHOD)
         val nowElapsed = SystemClock.elapsedRealtime()
-        if (!rateLimiter.tryAcquire(callerPackage, nowElapsed)) {
-            return errorBundle(AutomationDenyReason.RATE_LIMITED)
-        }
-        val replayDeny = replayGuard.checkAndRecord(callerPackage, extras?.getString(EXTRA_NONCE), nowElapsed)
-        if (replayDeny != null) return errorBundle(replayDeny)
-
+        if (!rateLimiter.tryAcquire(callerPackage, nowElapsed)) return errorBundle(AutomationDenyReason.RATE_LIMITED)
+        val replayed = replayGuard.checkAndRecord(callerPackage, extras?.getString(EXTRA_NONCE), nowElapsed)
+        if (replayed != null) return errorBundle(replayed)
         return dispatch(ctx, parsedMethod)
+    }
+
+    private fun okBundle(): Bundle = Bundle().apply { putBoolean(KEY_OK, true) }
+
+    private fun errorBundle(reason: AutomationDenyReason): Bundle {
+        // Collapse unauthenticated denials to a single wire error so callers cannot probe automation state.
+        val wireError =
+            when (reason) {
+                AutomationDenyReason.DISABLED,
+                AutomationDenyReason.EMPTY_ALLOWLIST,
+                AutomationDenyReason.NO_MATCHING_PACKAGE,
+                AutomationDenyReason.SIGNER_MISMATCH -> "denied"
+                AutomationDenyReason.UNAVAILABLE,
+                AutomationDenyReason.RATE_LIMITED,
+                AutomationDenyReason.REPLAYED_NONCE,
+                AutomationDenyReason.INVALID_NONCE,
+                AutomationDenyReason.UNKNOWN_METHOD -> reason.wire
+            }
+        return Bundle().apply {
+            putBoolean(KEY_OK, false)
+            putString(KEY_ERROR, wireError)
+        }
     }
 
     private fun dispatch(ctx: Context, method: ControlMethod): Bundle =
@@ -130,28 +151,6 @@ class ControlProvider : ContentProvider() {
                 }
             val signers = pi.signingInfo?.apkContentsSigners?.map { it.toByteArray() }.orEmpty()
             return computePackageSignerSha256(signers)
-        }
-
-        private fun okBundle(): Bundle = Bundle().apply { putBoolean(KEY_OK, true) }
-
-        private fun errorBundle(reason: AutomationDenyReason): Bundle {
-            // Collapse unauthenticated denials to a single wire error so callers cannot probe automation state.
-            val wireError =
-                when (reason) {
-                    AutomationDenyReason.DISABLED,
-                    AutomationDenyReason.EMPTY_ALLOWLIST,
-                    AutomationDenyReason.NO_MATCHING_PACKAGE,
-                    AutomationDenyReason.SIGNER_MISMATCH -> "denied"
-                    AutomationDenyReason.UNAVAILABLE,
-                    AutomationDenyReason.RATE_LIMITED,
-                    AutomationDenyReason.REPLAYED_NONCE,
-                    AutomationDenyReason.INVALID_NONCE,
-                    AutomationDenyReason.UNKNOWN_METHOD -> reason.wire
-                }
-            return Bundle().apply {
-                putBoolean(KEY_OK, false)
-                putString(KEY_ERROR, wireError)
-            }
         }
     }
 }

@@ -54,8 +54,6 @@ import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PackageName
 import moe.shizuku.manager.manage.AppFirewall
 import moe.shizuku.manager.manage.AppOps
-import moe.shizuku.manager.manage.AutoStartGate
-import moe.shizuku.manager.manage.BlockedGates
 import moe.shizuku.manager.manage.FirewallKey
 import moe.shizuku.manager.manage.FirewallList
 import moe.shizuku.manager.manage.Hiding
@@ -67,6 +65,9 @@ import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.manage.PinnedApps
 import moe.shizuku.manager.manage.Signal
 import moe.shizuku.manager.manage.firewallKey
+import moe.shizuku.manager.manage.gate.AutoStartGate
+import moe.shizuku.manager.manage.gate.BlockedGates
+import moe.shizuku.manager.manage.gate.FirewallGate
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppFilterChip
@@ -253,42 +254,21 @@ private class ToggleListState(
         require(feature.signal == null) { "A hiding list has no switch" }
         gateOn = checked
         scope.launch {
-            var refused = false
-            val now =
+            val (reached, now) =
                 withContext(Dispatchers.IO) {
-                    // Shared with the tile and widget, so all of them agree.
-                    refused = if (feature == AUTOSTART) !AutoStartGate.setOn(checked) else !setFirewallGate(checked)
-                    readBlocked(feature)
+                    val reached =
+                        if (feature == AUTOSTART) AutoStartGate.setOn(checked) else FirewallGate.setOn(context, checked)
+                    reached to readBlocked(feature)
                 }
             blocked = now
-            if (refused) {
-                Toast.makeText(context, R.string.labs_gate_stays_on, Toast.LENGTH_SHORT).show()
+            // As saved, not as asked: a write that failed can leave the gate either way.
+            gateOn = BlockedGates.isEnabled(feature.name)
+            if (!reached) {
+                val message = if (checked) R.string.labs_gate_not_all_blocked else R.string.labs_gate_stays_on
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
             version++
         }
-    }
-
-    /**
-     * The firewall has no rule of its own, so off records the list and unblocks it, on re-blocks it: a round trip
-     * returns exactly what was there. False when an app would not unblock, and the gate stays on.
-     */
-    private suspend fun setFirewallGate(checked: Boolean): Boolean {
-        val key = feature.name
-        if (checked) {
-            BlockedGates.kept(key).forEach { app -> writeBlocked(app, true) }
-            BlockedGates.setEnabled(key, true)
-            return true
-        }
-        // Off only once everything was actually unblocked (#101).
-        val current = FirewallList.readFirewallBlockedInstalled()
-        val stayed = current.filterNot { app -> writeBlocked(app, false) }
-        if (stayed.isEmpty()) {
-            BlockedGates.setKept(key, current)
-            BlockedGates.setEnabled(key, false)
-        } else {
-            BlockedGates.setEnabled(key, true)
-        }
-        return stayed.isEmpty()
     }
 
     // Acts on what is shown, so a search chooses the subset; pins are exactly what bulk changes skip.
@@ -301,7 +281,7 @@ private class ToggleListState(
                 BulkToggleRequest(
                     block = block,
                     packages = packages,
-                    pinnedSkipped = shown.count { it.packageName in pinned },
+                    pinnedSkipped = shown.count { slotKey(it) in pinned },
                 )
             )
     }
@@ -350,8 +330,8 @@ private class ToggleListState(
         scope.launch { withContext(Dispatchers.IO) { HidingOpening.openWithHiding(signal, packageName) } }
     }
 
-    fun togglePin(packageName: String) {
-        pinned = if (PinnedApps.toggle(packageName)) pinned + packageName else pinned - packageName
+    fun togglePin(key: String) {
+        pinned = if (PinnedApps.toggle(key)) pinned + key else pinned - key
     }
 }
 
@@ -379,7 +359,7 @@ private fun shownApps(
         }
     // Stable sorts: pinned first, then (unless kept in place) the apps the mode applies to.
     val ordered = searched.sortedForDisplay(sort.order) { label(it) }
-    val pinnedFirst = ordered.sortedBy { it.packageName !in state.pinned }
+    val pinnedFirst = ordered.sortedBy { state.slotKey(it) !in state.pinned }
     return if (sort.keepInPlace) pinnedFirst else pinnedFirst.sortedBy { state.slotKey(it) !in state.loadedBlocked }
 }
 
@@ -547,7 +527,7 @@ private fun BulkMenu(state: ToggleListState, shown: List<PackageInfo>, modifier:
             state.gateOn &&
                 !state.carriesSession &&
                 state.canReachPlatform &&
-                shown.any { it.packageName !in state.pinned }
+                shown.any { state.slotKey(it) !in state.pinned }
         MenuItem(
             stringResource(if (hiding) R.string.labs_bulk_show_all else R.string.labs_bulk_allow_all),
             onClick = { state.beginBulk(false, shown) },
@@ -752,8 +732,8 @@ private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: String, isB
     if (state.feature == FIREWALL && AppFirewall.supportsMobileOnly()) {
         MobileOnlyButton(state, slot)
     }
-    val isPinned = pi.packageName in state.pinned
-    IconButton(onClick = { state.togglePin(pi.packageName) }) {
+    val isPinned = slot in state.pinned
+    IconButton(onClick = { state.togglePin(slot) }) {
         Icon(
             Icons.Outlined.PushPin,
             contentDescription = stringResource(if (isPinned) R.string.unpin_app else R.string.pin_app),

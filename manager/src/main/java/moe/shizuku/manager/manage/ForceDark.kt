@@ -5,7 +5,6 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.log.HidingEvent
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PackageName
-import moe.shizuku.manager.utils.runShellCommand
 
 /**
  * Holds the device-wide force-dark switches on while a listed app is in front. All five vendor variants are written at
@@ -53,7 +52,7 @@ object ForceDark {
     /** The switches are read at app start. */
     fun restart(packageName: String) {
         if (packageName.isBlank()) return
-        runShellCommand("am force-stop $packageName")
+        val _ = PackageTools.forceStop(packageName)
         Log.event(HidingEvent(FORCE_DARK_RESTARTED, app = PackageName(packageName)))
     }
 }

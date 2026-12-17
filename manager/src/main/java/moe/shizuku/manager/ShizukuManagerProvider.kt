@@ -1,6 +1,8 @@
 package moe.shizuku.manager
 
+import android.os.Binder
 import android.os.Bundle
+import android.os.Process
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.flow.first
@@ -28,9 +30,24 @@ class ShizukuManagerProvider : ShizukuProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? =
         when {
             extras == null -> null
-            method == METHOD_SEND_USER_SERVICE -> sendUserService(extras)
+            method == METHOD_SEND_USER_SERVICE -> {
+                requireUserServiceCaller()
+                sendUserService(extras)
+            }
             else -> super.call(method, arg, extras)
         }
+
+    /**
+     * Only the server's user-service process (the shell's, or root's) and this app send one: any other app is refused
+     * before its bundle is unparcelled or a provider thread waits up to [BINDER_WAIT_MS] for it. Whole uids, not app
+     * ids: the starter only ever calls user 0's provider, as the server's own uid.
+     */
+    private fun requireUserServiceCaller() {
+        val calling = Binder.getCallingUid()
+        if (calling != Process.ROOT_UID && calling != Process.SHELL_UID && calling != Process.myUid()) {
+            throw SecurityException("uid $calling may not send a user service to this app")
+        }
+    }
 
     // Another app's bundle is unparcelled here: a malformed one must not take the provider down.
     @Suppress("TooGenericExceptionCaught")

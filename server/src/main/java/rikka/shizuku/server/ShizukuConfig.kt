@@ -32,8 +32,21 @@ class ShizukuConfig {
         val isAllowed: Boolean
             get() = PermissionFlags.grantOf(flags) == Allowed
 
+        /** The timed grant's three fields as one lease, or null unless all three are set. */
+        val persistedLease: PersistedLease?
+            get() {
+                val deadline = timedDeadlineElapsedMs
+                val expiresAt = timedExpiresAtWallMs
+                val boot = timedBootId
+                return if (deadline != null && expiresAt != null && boot != null) {
+                    PersistedLease(deadline, expiresAt, boot)
+                } else {
+                    null
+                }
+            }
+
         val isTimed: Boolean
-            get() = timedDeadlineElapsedMs != null && timedExpiresAtWallMs != null && timedBootId != null
+            get() = persistedLease != null
     }
 
     companion object {

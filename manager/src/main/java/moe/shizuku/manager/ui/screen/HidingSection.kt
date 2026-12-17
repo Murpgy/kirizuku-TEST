@@ -370,15 +370,14 @@ private fun GracePickerDialog(
                 graceLabel(if (useDefault && appDefault != null) appDefault else chosen),
                 style = MaterialTheme.typography.headlineSmall,
             )
-            val sliderState =
-                remember {
-                    SliderState(
-                        value = position.toFloat(),
-                        // One stop per minute between Off and the cap.
-                        steps = GraceMinutes.MAX - 1,
-                        trackRange = 0f..GraceMinutes.MAX.toFloat(),
-                    )
-                }
+            val sliderState = remember {
+                SliderState(
+                    value = position.toFloat(),
+                    // One stop per minute between Off and the cap.
+                    steps = GraceMinutes.MAX - 1,
+                    trackRange = 0f..GraceMinutes.MAX.toFloat(),
+                )
+            }
             Slider(
                 state = sliderState,
                 onValueChange = { position = it.roundToInt() },

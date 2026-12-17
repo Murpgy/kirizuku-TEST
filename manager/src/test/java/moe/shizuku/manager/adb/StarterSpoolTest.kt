@@ -30,7 +30,8 @@ import org.junit.Test
  */
 class StarterSpoolTest {
 
-    private val spool = checkNotNull(javaClass.getResource("/starter-spool.jsonl")).readText()
+    // Beside the starter that writes it, like the other natives' samples.
+    private val spool = File("src/main/rust/starter/starter-spool.jsonl").readText()
 
     /** Late enough for neither sample record to have aged out. */
     private fun host() = FakeHost(wallMs = 1_800_000_100_000L)

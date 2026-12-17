@@ -86,30 +86,31 @@ object Android17Compat {
             }
         }
 
-    fun getPermissionInfo(permissionName: String): PermissionInfo? {
+    fun getPermissionInfo(permissionName: String): PermissionInfo? =
+        permissionInfoFromPermissionManager(permissionName) ?: permissionInfoFromPackageManager(permissionName)
+
+    private fun permissionInfoFromPermissionManager(permissionName: String): PermissionInfo? =
         permissionManager.get()?.let { pm ->
-            val ran =
-                firstThatRuns(
+            firstThatRuns(
                     IPermissionManager::class.java,
                     pm,
                     "getPermissionInfo",
                     arrayOf<Any>(permissionName, CALLER, 0),
                 )
-            (ran?.result as? PermissionInfo)?.let { return it }
+                ?.result as? PermissionInfo
         }
+
+    private fun permissionInfoFromPackageManager(permissionName: String): PermissionInfo? =
         packageManager.get()?.let { pm ->
-            val ran =
-                firstThatRuns(
+            firstThatRuns(
                     IPackageManager::class.java,
                     pm,
                     "getPermissionInfo",
                     arrayOf<Any>(permissionName, CALLER, 0),
                     arrayOf<Any>(permissionName, 0),
                 )
-            (ran?.result as? PermissionInfo)?.let { return it }
+                ?.result as? PermissionInfo
         }
-        return null
-    }
 
     /** Whether the process with [uid] holds [permissionName]. */
     fun checkPermission(permissionName: String, uid: Int): Int =

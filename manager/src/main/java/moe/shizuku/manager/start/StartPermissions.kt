@@ -80,10 +80,9 @@ fun grantLocalHotspotPermissionIfNeeded() {
     localHotspotPermission()?.let(::grantThroughServerIfNeeded)
 }
 
-private val scope =
-    guardedScope { error ->
-        Log.event(SettingsWrite(SettingsWriteWhat.PERMISSION_GRANT_FAILED, error = ErrorClass.of(error)))
-    }
+private val scope = guardedScope { error ->
+    Log.event(SettingsWrite(SettingsWriteWhat.PERMISSION_GRANT_FAILED, error = ErrorClass.of(error)))
+}
 
 internal fun grantThroughServerIfNeeded(permission: String) {
     val context = ShizukuApplication.appContext

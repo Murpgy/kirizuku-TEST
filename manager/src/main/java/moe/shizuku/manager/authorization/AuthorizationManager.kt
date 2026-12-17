@@ -21,26 +21,26 @@ data class ClientProcessInfo(
     val allowed: Boolean,
 )
 
+/** One call to the server's own transactions, with the reply's exception rethrown here. */
+internal fun <T> serverTransact(code: Int, write: Parcel.() -> Unit, read: (Parcel) -> T): T {
+    val data = Parcel.obtain()
+    val reply = Parcel.obtain()
+    return try {
+        data.writeInterfaceToken("moe.shizuku.server.IShizukuService")
+        data.write()
+        checkNotNull(Shizuku.binder).transact(code, data, reply, 0)
+        reply.readException()
+        read(reply)
+    } finally {
+        reply.recycle()
+        data.recycle()
+    }
+}
+
 object AuthorizationManager {
 
-    /** One call to the server's own transactions, with the reply's exception rethrown here. */
-    private fun <T> transact(code: Int, write: Parcel.() -> Unit, read: (Parcel) -> T): T {
-        val data = Parcel.obtain()
-        val reply = Parcel.obtain()
-        return try {
-            data.writeInterfaceToken("moe.shizuku.server.IShizukuService")
-            data.write()
-            checkNotNull(Shizuku.binder).transact(code, data, reply, 0)
-            reply.readException()
-            read(reply)
-        } finally {
-            reply.recycle()
-            data.recycle()
-        }
-    }
-
     private fun getApplications(userId: Int): List<PackageInfo> =
-        transact(ServerConstants.BINDER_TRANSACTION_GET_APPLICATIONS, { writeInt(userId) }) { reply ->
+        serverTransact(ServerConstants.BINDER_TRANSACTION_GET_APPLICATIONS, { writeInt(userId) }) { reply ->
             @Suppress("UNCHECKED_CAST")
             (ParcelableListSlice.CREATOR.createFromParcel(reply) as ParcelableListSlice<PackageInfo>).list!!
         }
@@ -60,7 +60,7 @@ object AuthorizationManager {
         if (uids.isEmpty() || Shizuku.binder == null) return emptyList()
 
         return try {
-            transact(
+            serverTransact(
                 ServerConstants.BINDER_TRANSACTION_GET_CLIENT_PROCESSES,
                 {
                     writeInt(uids.size)
@@ -95,7 +95,7 @@ object AuthorizationManager {
         if (pid <= 0 || Shizuku.binder == null) return false
 
         return try {
-            transact(
+            serverTransact(
                 ServerConstants.BINDER_TRANSACTION_STOP_CLIENT_PROCESS,
                 {
                     writeInt(uid)
@@ -116,7 +116,7 @@ object AuthorizationManager {
     fun accessState(): AccessState? {
         if (Shizuku.binder == null) return null
         return try {
-            transact(ServerConstants.BINDER_TRANSACTION_GET_ACCESS, {}) { reply ->
+            serverTransact(ServerConstants.BINDER_TRANSACTION_GET_ACCESS, {}) { reply ->
                 reply.readBundle(AccessState::class.java.classLoader)?.let(AccessState::from)
             }
         } catch (e: Exception) {
@@ -139,7 +139,7 @@ object AuthorizationManager {
     private fun changeAccess(code: Int, write: Parcel.() -> Unit): Boolean {
         if (Shizuku.binder == null) return false
         return try {
-            transact(code, write) {}
+            serverTransact(code, write) {}
             true
         } catch (e: Exception) {
             Log.event(ClientEvent(ACCESS_CHANGE_FAILED, error = ErrorClass.of(e)))
@@ -152,48 +152,4 @@ object AuthorizationManager {
     fun grant(uid: Int) = ShizukuManager.setStoredGrant(uid, Allowed)
 
     fun revoke(uid: Int) = ShizukuManager.setStoredGrant(uid, null)
-
-    /** Issues a server-enforced timed grant; when [pid] > 0, also answers the waiting permission prompt. */
-    // A binder call rethrows whatever the server threw; false is the answer to any failure.
-    @Suppress("TooGenericExceptionCaught")
-    fun grantTemporary(uid: Int, durationMs: Long, pid: Int = -1, requestCode: Int = -1): Boolean {
-        if (Shizuku.binder == null) return false
-        return try {
-            transact(
-                ServerConstants.BINDER_TRANSACTION_SET_TEMPORARY_GRANT,
-                {
-                    writeInt(uid)
-                    writeLong(durationMs)
-                    writeInt(pid)
-                    writeInt(requestCode)
-                },
-            ) { reply ->
-                reply.readInt() == 1
-            }
-        } catch (e: Exception) {
-            Log.event(ClientEvent(PERMISSION_RESULT_FAILED, error = ErrorClass.of(e)))
-            false
-        }
-    }
-
-    /** Active server-enforced temporary grant wall-clock expiry timestamps keyed by uid. */
-    // A binder call rethrows whatever the server threw; an empty map is the answer to any failure.
-    @Suppress("TooGenericExceptionCaught")
-    fun temporaryGrantExpiries(): Map<Int, Long> {
-        if (Shizuku.binder == null) return emptyMap()
-        return try {
-            transact(ServerConstants.BINDER_TRANSACTION_GET_TEMPORARY_GRANTS, {}) { reply ->
-                val uids = reply.createIntArray() ?: IntArray(0)
-                val expiries = reply.createLongArray() ?: LongArray(0)
-                val count = minOf(uids.size, expiries.size)
-                buildMap(count) {
-                    for (i in 0 until count) {
-                        put(uids[i], expiries[i])
-                    }
-                }
-            }
-        } catch (_: Exception) {
-            emptyMap()
-        }
-    }
 }

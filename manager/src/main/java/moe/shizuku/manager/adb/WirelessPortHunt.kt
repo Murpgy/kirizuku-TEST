@@ -23,27 +23,40 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.shizuku.manager.log.Start
+import moe.shizuku.manager.start.ClientWifi
 import moe.shizuku.manager.start.WirelessDebuggingRequest
 import moe.shizuku.manager.start.writeGlobalSetting
 import moe.shizuku.manager.utils.EnvironmentUtils
+
+/** Who turns wireless debugging on while a hunt runs. */
+sealed interface WirelessEnabling {
+    /** The user's toggle: the hunt follows the setting and gives up when the network is refused. */
+    data object Toggle : WirelessEnabling
+
+    /** Loopback: the hotspot and the writes stand in for the toggle, through the framework's reverts. */
+    data class Requested(val onHotspotRefused: HotspotRefusal) : WirelessEnabling
+}
+
+enum class HotspotRefusal {
+    KEEP_SEARCHING,
+
+    /** A locked start: the first refusal is what [WirelessPortHunt.fresh] throws. */
+    FAIL,
+}
 
 /**
  * Keeps a wireless port findable until [close]: without a network every re-enable can give adbd a new random TLS port,
  * so [fresh] answers the latest, not the first. Lazy: nothing starts before the first [fresh].
  *
- * @param requesting Loopback: the hotspot and the writes stand in for the toggle.
  * @param promoteForHotspot the platform only grants the hotspot to a foreground app.
- * @param failFastOnHotspot a locked start: the first refusal is what [fresh] throws.
  */
-@Suppress("LongParameterList") // Each caller names only the hooks it needs; the defaults do the rest.
 class WirelessPortHunt(
     context: Context,
     private val start: Start,
-    private val requesting: Boolean,
+    private val enabling: WirelessEnabling,
     private val promoteForHotspot: suspend () -> Unit = {},
     private val onForcing: () -> Unit = {},
     private val onWaitingForUnlock: () -> Unit = {},
-    private val failFastOnHotspot: Boolean = false,
 ) {
 
     /** [port] is 0 before any; [failure] ended the hunt for good. */
@@ -101,7 +114,7 @@ class WirelessPortHunt(
 
     private suspend fun startLocked() {
         // A background worker's request is refused as ERROR_INCOMPATIBLE_MODE.
-        if (requesting) promoteForHotspot()
+        if (enabling is WirelessEnabling.Requested) promoteForHotspot()
 
         val discovery =
             AdbMdns(appContext, AdbMdns.TLS_CONNECT) { p ->
@@ -126,27 +139,30 @@ class WirelessPortHunt(
         }
 
         // Discovery waits for the hotspot attempt: NsdManager never queries an interface that appeared later.
-        if (requesting) {
-            onForcing()
-            scope.launch {
-                WirelessDebuggingRequest.nudge(
-                    appContext,
-                    start,
-                    onFailFast =
-                        if (failFastOnHotspot) {
-                            { reason -> fail(IllegalStateException("the local-only hotspot was refused: $reason")) }
-                        } else {
-                            null
-                        },
-                    onNetworkChanged = { restartDiscovery() },
-                ) {
-                    startDiscovery()
+        when (enabling) {
+            is WirelessEnabling.Requested -> {
+                onForcing()
+                val onFailFast: ((String) -> Unit)? =
+                    when (enabling.onHotspotRefused) {
+                        HotspotRefusal.FAIL -> { reason ->
+                            fail(IllegalStateException("the local-only hotspot was refused: $reason"))
+                        }
+                        HotspotRefusal.KEEP_SEARCHING -> null
+                    }
+                scope.launch {
+                    WirelessDebuggingRequest.nudge(
+                        appContext,
+                        start,
+                        onFailFast = onFailFast,
+                        onNetworkChanged = { restartDiscovery() },
+                    ) {
+                        startDiscovery()
+                    }
                 }
+                // Where readable, adbd's property does not depend on NsdManager; refused reads give -1.
+                scope.launch { watchTlsProperty() }
             }
-            // Where readable, adbd's property does not depend on NsdManager; refused reads give -1.
-            scope.launch { watchTlsProperty() }
-        } else {
-            startDiscovery()
+            WirelessEnabling.Toggle -> startDiscovery()
         }
     }
 
@@ -154,14 +170,14 @@ class WirelessPortHunt(
         when (EnvironmentUtils.wirelessDebuggingState()) {
             // 0 is the framework reverting, which is what Loopback fights; it must not end the attempt.
             OFF ->
-                if (awaitingAuth && !requesting) {
+                if (awaitingAuth && enabling is WirelessEnabling.Toggle) {
                     fail(SecurityException("Network is not authorized for wireless debugging"))
                 } else {
                     handleAuth()
                 }
             ON -> startDiscovery()
             // Android 17 QPR3 redacts the setting: not an authorization failure.
-            UNKNOWN -> if (!requesting) startDiscovery()
+            UNKNOWN -> if (enabling is WirelessEnabling.Toggle) startDiscovery()
         }
     }
 
@@ -203,6 +219,11 @@ class WirelessPortHunt(
     private fun fail(e: Throwable) = state.update { it.copy(failure = e) }
 
     private fun handleAuth() {
+        // Without Wi-Fi the framework reverts and never asks, locked or not: discovery runs the clock to the fallback.
+        if (enabling is WirelessEnabling.Toggle && !ClientWifi.isConnected(appContext)) {
+            startDiscovery()
+            return
+        }
         // Once: Loopback changes the setting over and over.
         synchronized(lock) {
             if (unlockReceiver != null || closed) return
@@ -228,7 +249,7 @@ class WirelessPortHunt(
         }
 
         // Loopback keeps discovering through reverts, and adbd can be up while the setting reads 0.
-        if (!requesting) {
+        if (enabling is WirelessEnabling.Toggle) {
             state.update { it.copy(discovering = false) }
             synchronized(lock) { mdns }?.stop()
         }

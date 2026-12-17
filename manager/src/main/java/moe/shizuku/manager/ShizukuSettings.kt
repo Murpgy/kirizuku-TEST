@@ -326,7 +326,7 @@ object ShizukuSettings {
 
     fun setLastAdbPortBoot(bootCount: Int) = put(Keys.KEY_LAST_ADB_PORT_BOOT, bootCount)
 
-    /** Unattended restarts wait for unmetered Wi-Fi; user-initiated starts never do. */
+    /** Unattended restarts wait for Wi-Fi; user-initiated starts never do. */
     fun getWaitForWifi(): Boolean = bool(Keys.KEY_WAIT_FOR_WIFI, true)
 
     fun setWaitForWifi(enable: Boolean) = put(Keys.KEY_WAIT_FOR_WIFI, enable)

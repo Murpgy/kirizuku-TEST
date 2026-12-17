@@ -25,8 +25,10 @@ import moe.shizuku.manager.adb.AdbEndpoint
 import moe.shizuku.manager.adb.AdbEndpointRefusedException
 import moe.shizuku.manager.adb.AdbPairingRequiredException
 import moe.shizuku.manager.adb.AdbStarter
+import moe.shizuku.manager.adb.HotspotRefusal
 import moe.shizuku.manager.adb.Port
 import moe.shizuku.manager.adb.StartProgress
+import moe.shizuku.manager.adb.WirelessEnabling
 import moe.shizuku.manager.adb.WirelessPortHunt
 import moe.shizuku.manager.adb.isWirelessDebugging
 import moe.shizuku.manager.log.AdbPortEvent
@@ -192,7 +194,6 @@ class AdbStartRun(
      * mode with the screen off. Writes swallow a missing WRITE_SECURE_SETTINGS so the start still tries to connect.
      */
     private suspend fun prepareDebuggingToggles(method: Transport) {
-        val wirelessAlreadyEnabled = EnvironmentUtils.isWirelessDebuggingEnabled()
         when (method) {
             USB -> {
                 // Written unconditionally: Android 17 redacts the read to 0 for third-party apps.
@@ -200,15 +201,14 @@ class AdbStartRun(
                 record.switched.add(USB_DEBUGGING_ON)
                 keepAdbKey()
             }
-            LOOPBACK -> prepareLoopback(wirelessAlreadyEnabled)
-            WIRELESS -> if (wirelessAlreadyEnabled) bounceWirelessDebugging()
+            LOOPBACK -> prepareLoopback()
+            // Bounced only before a search (see choosePort): bouncing first takes down a port that would answer.
+            WIRELESS -> Unit
         }
     }
 
-    private suspend fun prepareLoopback(wirelessAlreadyEnabled: Boolean) {
-        // The setting can read 1 while nothing serves: AdbDebuggingManager refused earlier without Wi-Fi and is never
-        // asked again. The 0->1 bounce makes it check Wi-Fi now.
-        if (wirelessAlreadyEnabled && EnvironmentUtils.isWifiConnected()) bounceWirelessDebugging()
+    private suspend fun prepareLoopback() {
+        bounceIfRefusedWithoutWifi()
         val displaces = ClientWifi.hotspotDisplacesClient(applicationContext)
         val selinuxNotEnforced = AdbPortPersistence.selinuxNotEnforced()
         val tcpPortFallbackDevice = tcpPortFallback(displaces, selinuxNotEnforced)
@@ -275,16 +275,18 @@ class AdbStartRun(
         return PortFound(hunt, choosePort(method, tcpPort, hunt))
     }
 
-    private fun newHunt(method: Transport): WirelessPortHunt =
-        WirelessPortHunt(
+    private fun newHunt(method: Transport): WirelessPortHunt {
+        val onHotspotRefused = if (lockedStart) HotspotRefusal.FAIL else HotspotRefusal.KEEP_SEARCHING
+        return WirelessPortHunt(
             applicationContext,
             record,
-            requesting = method == LOOPBACK,
+            enabling =
+                if (method == LOOPBACK) WirelessEnabling.Requested(onHotspotRefused) else WirelessEnabling.Toggle,
             promoteForHotspot = { promoteForHotspot() },
             onForcing = { notify(REQUESTING_WIRELESS) },
             onWaitingForUnlock = { waitForUnlockInForeground() },
-            failFastOnHotspot = lockedStart,
         )
+    }
 
     private suspend fun choosePort(
         method: Transport,
@@ -308,7 +310,10 @@ class AdbStartRun(
             usb -> checkNotNull(tcp) { "a USB start has a TCP port: attempt() ends one without" }
             live != null -> live
             useTcpPort && tcp != null -> tcp
-            else -> discover(method, parsed, hunt)
+            else -> {
+                if (method == WIRELESS) bounceIfRefusedWithoutWifi()
+                discover(method, parsed, hunt)
+            }
         }
     }
 
@@ -485,15 +490,26 @@ class AdbStartRun(
                 return@launch
             }
 
-            // The server went away again within START_SETTLE_MS: once more.
-            val _ = runCatching {
-                Log.work(again, request) {
-                    AdbStarter.startAdb(applicationContext, started, again, openTcpPort = usbMethod)
-                    Starter.waitForBinder()
-                    AdbStarter.recordStartedPids(again)
-                    again.outcome = STARTED
-                    reconcileAndApplyTogglesLater()
-                }
+            // The server went away again within START_SETTLE_MS: once more, in flight like any start, so none begins
+            // over it.
+            reserveAttempt()
+            try {
+                val _ =
+                    runCatching {
+                            Log.work(again, request) {
+                                AdbStarter.startAdb(applicationContext, started, again, openTcpPort = usbMethod)
+                                Starter.waitForBinder()
+                                AdbStarter.recordStartedPids(again)
+                                again.outcome = STARTED
+                                reconcileAndApplyTogglesLater()
+                            }
+                        }
+                        .onFailure { if (it is CancellationException) throw it }
+                        // startAdb set STARTING; left there, later starts join a start that already ended. With
+                        // another start in flight, STARTING is that start's to end.
+                        .onFailure { if (inFlightCount.get() == 1) ShizukuStateMachine.markStartFailed() }
+            } finally {
+                releaseReservation()
             }
         }
     }
@@ -708,6 +724,16 @@ class AdbStartRun(
     private fun wirelessSettingReadsOn(): Boolean =
         runCatching { Settings.Global.getInt(applicationContext.contentResolver, "adb_wifi_enabled", 0) == 1 }
             .getOrDefault(false)
+
+    /**
+     * The setting can read 1 while nothing serves: AdbDebuggingManager refused earlier without Wi-Fi and is never asked
+     * again. With Wi-Fi now, the 0->1 bounce makes it check.
+     */
+    private suspend fun bounceIfRefusedWithoutWifi() {
+        if (EnvironmentUtils.isWirelessDebuggingEnabled() && ClientWifi.isConnected(applicationContext)) {
+            bounceWirelessDebugging()
+        }
+    }
 
     /**
      * SettingsProvider does not notify on writing the same value, so 1 over 1 never restarts adbd's wireless server.

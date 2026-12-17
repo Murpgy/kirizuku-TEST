@@ -141,9 +141,8 @@ pub fn open_log(path: &CStr, max_bytes: u64) -> Option<Fd> {
 /// Returns `Ok(None)` when another starter already holds the lock.
 pub fn try_lock_exclusive(path: &CStr) -> Result<Option<Fd>, Errno> {
     // SAFETY: `path` is a C string; `O_CLOEXEC` keeps the lock out of the forked server and `O_NOFOLLOW` refuses symlinks.
-    let fd = unsafe {
-        libc::open(path.as_ptr(), libc::O_RDWR | libc::O_CREAT | libc::O_CLOEXEC | libc::O_NOFOLLOW, 0o600)
-    };
+    let fd =
+        unsafe { libc::open(path.as_ptr(), libc::O_RDWR | libc::O_CREAT | libc::O_CLOEXEC | libc::O_NOFOLLOW, 0o600) };
     if fd < 0 {
         return Err(errno());
     }
@@ -152,7 +151,12 @@ pub fn try_lock_exclusive(path: &CStr) -> Result<Option<Fd>, Errno> {
     let mut stat: libc::stat = unsafe { core::mem::zeroed() };
     // SAFETY: `file.0` is an open descriptor owned by `file` and `stat` is writable.
     check(unsafe { libc::fstat(file.0, &raw mut stat) })?;
-    if (stat.st_mode & u32::from(libc::S_IFMT)) != u32::from(libc::S_IFREG) || stat.st_uid != uid() {
+    #[allow(
+        clippy::useless_conversion,
+        reason = "mode_t is u16 on 32-bit Android, u32 on 64-bit; st_mode is u32 on both"
+    )]
+    let (format_mask, regular) = (u32::from(libc::S_IFMT), u32::from(libc::S_IFREG));
+    if (stat.st_mode & format_mask) != regular || stat.st_uid != uid() {
         return Err(Errno(libc::EPERM));
     }
     // SAFETY: `file.0` is an open descriptor owned by `file`.
@@ -162,11 +166,7 @@ pub fn try_lock_exclusive(path: &CStr) -> Result<Option<Fd>, Errno> {
         return Ok(Some(file));
     }
     let err = errno();
-    if err == Errno(libc::EWOULDBLOCK) || err == Errno(libc::EAGAIN) {
-        Ok(None)
-    } else {
-        Err(err)
-    }
+    if err == Errno(libc::EWOULDBLOCK) || err == Errno(libc::EAGAIN) { Ok(None) } else { Err(err) }
 }
 
 /// Up to `buf.len()` bytes of a file under `dir`; nothing when it cannot be read.

@@ -3,6 +3,7 @@ package moe.shizuku.manager.ui.screen
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.Build
+import android.os.Process
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -167,11 +168,9 @@ private fun currentLocalIp(context: Context): String? {
         .getOrNull()
 }
 
-/** The shell user (2000) whichever wire the server came in on, so not "adb". */
-private const val SHELL_UID = 2000
-
+/** The shell user whichever wire the server came in on, so not "adb". */
 internal fun uidName(context: Context, uid: Int): String? =
-    if (uid == SHELL_UID) {
+    if (uid == Process.SHELL_UID) {
         context.getString(R.string.uid_name_format, context.getString(R.string.uid_name_shell))
     } else {
         null

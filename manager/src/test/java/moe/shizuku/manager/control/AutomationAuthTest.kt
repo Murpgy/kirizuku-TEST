@@ -68,14 +68,13 @@ class AutomationAuthTest {
 
     @Test
     fun `encode and decode allowlist enforces cap and drops malformed entries`() {
-        val raw =
-            buildString {
-                appendLine("bad_line")
-                appendLine("com.bad.sha:nothex")
-                for (i in 0 until MAX_ALLOWED_CALLERS + 5) {
-                    appendLine("com.pkg.n$i:${signerA.hex}")
-                }
+        val raw = buildString {
+            appendLine("bad_line")
+            appendLine("com.bad.sha:nothex")
+            for (i in 0 until MAX_ALLOWED_CALLERS + 5) {
+                appendLine("com.pkg.n$i:${signerA.hex}")
             }
+        }
         val decoded = decodeAllowlist(raw)
         assertEquals(MAX_ALLOWED_CALLERS, decoded.size)
         assertEquals(decoded, decodeAllowlist(encodeAllowlist(decoded)))

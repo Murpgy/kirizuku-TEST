@@ -70,13 +70,13 @@ object AdbStarter {
             if (switchTo != null) switchToTcpMode(key, endpoint, switchTo, start)
             val active = switchTo?.let { AdbEndpoint.ClassicTcp(it) } ?: endpoint
 
-            AdbClient(LOCALHOST, active, key).use { client ->
-                connectWithRetry(client, connectAttempts)
-                // A start replaced while it connected must not run a second starter over the replacement's.
-                currentCoroutineContext().ensureActive()
-                progress?.starterSent = true
-                client.runStarter(start)
-            }
+            connectWithRetry(connectAttempts) { connectedClient(active, key) }
+                .use { client ->
+                    // A start replaced while it connected must not run a second starter over the replacement's.
+                    currentCoroutineContext().ensureActive()
+                    progress?.starterSent = true
+                    client.runStarter(start)
+                }
 
             recordStart(context, active, start)
         }
@@ -171,10 +171,9 @@ object AdbStarter {
             ShizukuStateMachine.set(STOPPING)
 
             val result = runCatching {
-                AdbClient(LOCALHOST, AdbEndpoint.ClassicTcp(tcpPort), appAdbKey()).use { client ->
-                    connectWithRetry(client)
-                    client.command("usb:")
-                }
+                val key = appAdbKey()
+                connectWithRetry(CONNECT_ATTEMPTS) { connectedClient(AdbEndpoint.ClassicTcp(tcpPort), key) }
+                    .use { client -> client.command("usb:") }
             }
             val failure = result.exceptionOrNull()
             val outcome =
@@ -345,7 +344,7 @@ object AdbStarter {
         hunt: WirelessPortHunt?,
         start: Start,
     ): AdbEndpoint.WirelessDebugging? {
-        val search = hunt ?: WirelessPortHunt(context, start, requesting = false)
+        val search = hunt ?: WirelessPortHunt(context, start, WirelessEnabling.Toggle)
         return try {
             search.fresh(exclude, timeoutMs)?.let { Port.of(it) }?.let { AdbEndpoint.WirelessDebugging(it) }
         } catch (e: CancellationException) {
@@ -423,14 +422,23 @@ object AdbStarter {
     /** Each retry waits this much longer than the one before. */
     private const val CONNECT_RETRY_STEP_MS = 1000L
 
-    private suspend fun connectWithRetry(client: AdbClient, maxAttempts: Int = CONNECT_ATTEMPTS) {
+    /** A failed connect leaves its socket closed, so every attempt calls [connect] for a client of its own. */
+    internal suspend fun <T> connectWithRetry(maxAttempts: Int, connect: () -> T): T {
+        require(maxAttempts >= 1) { "a connect is attempted at least once, not $maxAttempts times" }
         repeat(maxAttempts - 1) { attempt ->
             delay(CONNECT_RETRY_STEP_MS * attempt)
-            val failure = runCatching { client.connectForPairing() }.exceptionOrNull() ?: return
+            val tried = runCatching(connect)
+            val failure = tried.exceptionOrNull() ?: return tried.getOrThrow()
             if (!failure.isWorthRetrying()) throw failure
         }
         delay(CONNECT_RETRY_STEP_MS * (maxAttempts - 1))
-        client.connectForPairing()
+        return connect()
+    }
+
+    private fun connectedClient(endpoint: AdbEndpoint, key: AdbKey): AdbClient {
+        val client = AdbClient(LOCALHOST, endpoint, key)
+        runCatching { client.connectForPairing() }.onFailure { closeQuietly(client) }.getOrThrow()
+        return client
     }
 
     /**

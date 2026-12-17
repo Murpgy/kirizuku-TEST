@@ -5,6 +5,11 @@ import java.time.ZoneId
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import moe.shizuku.manager.log.ClientEvent
+import moe.shizuku.manager.log.ErrorClass
+import moe.shizuku.manager.log.Log
+import rikka.shizuku.Shizuku
+import rikka.shizuku.server.ServerConstants
 
 private const val MINUTE_MS = 60_000L
 private const val MINUTES_PER_HOUR = 60L
@@ -25,9 +30,63 @@ sealed interface GrantLifetime {
     }
 }
 
+/** A permission prompt waiting on an answer: the process that asked, and the code to answer it with. */
+data class PromptReply(val pid: Int, val requestCode: Int)
+
+/** The server's timed grants: issued here, enforced and expired by the server. */
+object TemporaryGrants {
+
+    /** No prompt waits for the grant: the server reads a pid of 0 or less so. */
+    private const val NO_PROMPT = -1
+
+    /** Issues a server-enforced timed grant, and answers [prompt] with it when one waits. */
+    // A binder call rethrows whatever the server threw; false is the answer to any failure.
+    @Suppress("TooGenericExceptionCaught")
+    fun grant(uid: Int, lifetime: GrantLifetime.Timed, prompt: PromptReply?): Boolean {
+        if (Shizuku.binder == null) return false
+        return try {
+            serverTransact(
+                ServerConstants.BINDER_TRANSACTION_SET_TEMPORARY_GRANT,
+                {
+                    writeInt(uid)
+                    writeLong(lifetime.duration.inWholeMilliseconds)
+                    writeInt(prompt?.pid ?: NO_PROMPT)
+                    writeInt(prompt?.requestCode ?: NO_PROMPT)
+                },
+            ) { reply ->
+                reply.readInt() == 1
+            }
+        } catch (e: Exception) {
+            Log.event(ClientEvent(PERMISSION_RESULT_FAILED, error = ErrorClass.of(e)))
+            false
+        }
+    }
+
+    /** Active server-enforced temporary grant wall-clock expiry timestamps keyed by uid. */
+    // A binder call rethrows whatever the server threw; an empty map is the answer to any failure.
+    @Suppress("TooGenericExceptionCaught")
+    fun expiries(): Map<Int, Long> {
+        if (Shizuku.binder == null) return emptyMap()
+        return try {
+            serverTransact(ServerConstants.BINDER_TRANSACTION_GET_TEMPORARY_GRANTS, {}) { reply ->
+                val uids = reply.createIntArray() ?: IntArray(0)
+                val expiries = reply.createLongArray() ?: LongArray(0)
+                val count = minOf(uids.size, expiries.size)
+                buildMap(count) {
+                    for (i in 0 until count) {
+                        put(uids[i], expiries[i])
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+}
+
 /** Preset offered beside permanent and "Until…" choices. */
 enum class TemporaryGrantPreset(val lifetime: GrantLifetime.Timed) {
-    FIVE_MINUTES(GrantLifetime.Timed(5.minutes)),
+    FIVE_MINUTES(GrantLifetime.Timed(5.minutes))
 }
 
 /**

@@ -101,10 +101,14 @@ object RotationOverride {
     fun setEnabled(enabled: Boolean): Boolean {
         if (!isSupported() || !ShizukuStateMachine.isRunning()) return false
 
-        prefs().edit { putBoolean(PREF_ENABLED, enabled) }
         val autos = modes().filterValues { it == AUTO }.keys
+        // Every app is tried before the answer; a switch saved over a failed write would show a state that is not so.
+        val applied = autos.map { setCompat(it, enabled) }.all { it }
+        if (!applied) return false
+        // Only when off sticks: a switch left on keeps its forced modes, and with them the display lock.
         if (!enabled) RotationLock.restore()
-        return autos.map { setCompat(it, enabled) }.all { it }
+        prefs().edit { putBoolean(PREF_ENABLED, enabled) }
+        return true
     }
 
     /**

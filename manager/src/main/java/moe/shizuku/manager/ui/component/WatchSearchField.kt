@@ -43,9 +43,10 @@ fun WatchSearchField(
         }
     }
     LaunchedEffect(textState) {
-        snapshotFlow { textState.text.toString() }.collect { current ->
-            if (current != query) onQuery(current)
-        }
+        snapshotFlow { textState.text.toString() }
+            .collect { current ->
+                if (current != query) onQuery(current)
+            }
     }
 
     Surface(

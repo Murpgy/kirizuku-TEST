@@ -37,8 +37,7 @@ private fun resolvePackageSignerChecked(packageName: String, userId: Int, expect
         if (signingInfo != null) {
             signingInfo.apkContentsSigners?.map { it.toByteArray() }.orEmpty()
         } else {
-            @Suppress("DEPRECATION")
-            pi.signatures?.map { it.toByteArray() }.orEmpty()
+            @Suppress("DEPRECATION") pi.signatures?.map { it.toByteArray() }.orEmpty()
         }
     return computePackageSignerSha256(signers)
 }

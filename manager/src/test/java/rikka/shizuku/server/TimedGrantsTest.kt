@@ -9,7 +9,7 @@ class TimedGrantsTest {
 
     private val elapsed = ElapsedMs(100_000L)
     private val wall = WallMs(1_700_000_000_000L)
-    private val boot = BootId("boot-1")
+    private val boot = checkNotNull(BootId.of("boot-1"))
 
     @Test
     fun `lease duration enforces positive and max bounds`() {
@@ -48,7 +48,7 @@ class TimedGrantsTest {
     fun `lease is invalidated on reboot`() {
         val duration = requireNotNull(LeaseDurationMs.of(60 * 60_000L))
         val lease = issueLease(elapsed, wall, boot, duration)
-        val nextBoot = BootId("boot-2")
+        val nextBoot = checkNotNull(BootId.of("boot-2"))
 
         assertEquals(LeaseCheck.EXPIRED, checkLease(lease, ElapsedMs(1_000L), WallMs(wall.value + 10_000L), nextBoot))
         assertNull(
@@ -59,6 +59,17 @@ class TimedGrantsTest {
                 currentBootId = nextBoot,
             )
         )
+    }
+
+    @Test
+    fun `no lease survives an unreadable boot id`() {
+        val duration = requireNotNull(LeaseDurationMs.of(60 * 60_000L))
+        val lease = issueLease(elapsed, wall, boot, duration)
+        val later = ElapsedMs(elapsed.value + 1_000L)
+
+        assertNull(BootId.of(""))
+        assertEquals(LeaseCheck.EXPIRED, checkLease(lease, later, wall, bootId = null))
+        assertNull(restoreLease(PersistedLease(lease.deadline.value, lease.displayExpiry.value, ""), later, wall, boot))
     }
 
     @Test

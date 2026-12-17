@@ -24,7 +24,10 @@ class PermissionOwnershipGuardTest {
         assertFalse(isTrustedManagerPermission(null, expectedManagerPackage = manager))
         assertFalse(
             isTrustedManagerPermission(
-                PermissionSpec(ownerPackage = "com.evil.squatter", baseProtection = PermissionInfo.PROTECTION_DANGEROUS),
+                PermissionSpec(
+                    ownerPackage = "com.evil.squatter",
+                    baseProtection = PermissionInfo.PROTECTION_DANGEROUS,
+                ),
                 expectedManagerPackage = manager,
             )
         )

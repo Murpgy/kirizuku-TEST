@@ -372,7 +372,9 @@ object PackageTools {
         return ran && isBatteryUnrestricted(packageName) == unrestricted
     }
 
-    fun forceStop(packageName: String): Boolean = shellOk("am force-stop $packageName")
+    /** `am force-stop` without `--user` stops the app in every user, work profile included. */
+    fun forceStop(packageName: String): Boolean =
+        shellOk("am force-stop --user ${UserHandleCompat.myUserId()} $packageName")
 
     fun clearData(packageName: String): Boolean = shellOk("pm clear --user ${UserHandleCompat.myUserId()} $packageName")
 

@@ -11,20 +11,24 @@ const val MAX_ACTIVE_LEASES = 256
 /** Wall-clock epoch milliseconds (`System.currentTimeMillis`); display-only and forward-expiry bound. */
 @JvmInline value class WallMs(val value: Long)
 
-/** Per-boot kernel UUID (`/proc/sys/kernel/random/boot_id`); changes on every reboot. */
-@JvmInline value class BootId(val value: String)
+/** Per-boot kernel UUID (`/proc/sys/kernel/random/boot_id`); changes on every reboot. Never empty. */
+@JvmInline
+value class BootId private constructor(val value: String) {
+    companion object {
+        fun of(value: String): BootId? = if (value.isNotEmpty()) BootId(value) else null
+    }
+}
 
 @JvmInline
 value class LeaseDurationMs private constructor(val value: Long) {
     companion object {
-        fun of(ms: Long): LeaseDurationMs? =
-            if (ms in 1L..MAX_LEASE_DURATION_MS) LeaseDurationMs(ms) else null
+        fun of(ms: Long): LeaseDurationMs? = if (ms in 1L..MAX_LEASE_DURATION_MS) LeaseDurationMs(ms) else null
     }
 }
 
 /**
- * A time-bounded grant anchored to both monotonic boot time and wall clock, bound to [bootId].
- * Rolling the system clock backwards cannot extend [deadline], and a reboot invalidates the lease.
+ * A time-bounded grant anchored to both monotonic boot time and wall clock, bound to [bootId]. Rolling the system clock
+ * backwards cannot extend [deadline], and a reboot invalidates the lease.
  */
 data class TimedLease(
     val deadline: ElapsedMs,
@@ -43,8 +47,9 @@ data class PersistedLease(
     val bootId: String,
 )
 
-fun readKernelBootId(): BootId =
-    BootId(runCatching { File("/proc/sys/kernel/random/boot_id").readText().trim() }.getOrDefault(""))
+/** Null when it cannot be read: no lease is issued or kept then. */
+fun readKernelBootId(): BootId? =
+    runCatching { File("/proc/sys/kernel/random/boot_id").readText().trim() }.getOrNull()?.let(BootId::of)
 
 fun issueLease(
     nowElapsed: ElapsedMs,
@@ -62,30 +67,24 @@ fun checkLease(
     lease: TimedLease,
     nowElapsed: ElapsedMs,
     nowWall: WallMs,
-    bootId: BootId,
-): LeaseCheck =
-    if (
-        bootId.value.isNotEmpty() &&
-            lease.bootId == bootId &&
-            nowElapsed.value < lease.deadline.value &&
-            nowWall.value < lease.displayExpiry.value
-    ) {
-        LeaseCheck.ACTIVE
-    } else {
-        LeaseCheck.EXPIRED
-    }
+    bootId: BootId?,
+): LeaseCheck {
+    val sameBoot = lease.bootId == bootId
+    val beforeDeadline = nowElapsed.value < lease.deadline.value && nowWall.value < lease.displayExpiry.value
+    return if (sameBoot && beforeDeadline) LeaseCheck.ACTIVE else LeaseCheck.EXPIRED
+}
 
 fun restoreLease(
     persisted: PersistedLease,
     nowElapsed: ElapsedMs,
     nowWall: WallMs,
-    currentBootId: BootId,
+    currentBootId: BootId?,
 ): TimedLease? {
     val lease =
         TimedLease(
             deadline = ElapsedMs(persisted.deadlineElapsedMs),
             displayExpiry = WallMs(persisted.expiresAtWallMs),
-            bootId = BootId(persisted.bootId),
+            bootId = BootId.of(persisted.bootId) ?: return null,
         )
     return if (checkLease(lease, nowElapsed, nowWall, currentBootId) == LeaseCheck.ACTIVE) lease else null
 }
@@ -94,12 +93,8 @@ fun expiredLeaseUids(
     leases: Map<Int, TimedLease>,
     nowElapsed: ElapsedMs,
     nowWall: WallMs,
-    bootId: BootId,
-): List<Int> =
-    leases
-        .filterValues { checkLease(it, nowElapsed, nowWall, bootId) == LeaseCheck.EXPIRED }
-        .keys
-        .sorted()
+    bootId: BootId?,
+): List<Int> = leases.filterValues { checkLease(it, nowElapsed, nowWall, bootId) == LeaseCheck.EXPIRED }.keys.sorted()
 
 /** Delay until the earliest active lease expires, or null when no leases are active. */
 fun nextWakeupDelayMs(leases: Collection<TimedLease>, nowElapsed: ElapsedMs): Long? {

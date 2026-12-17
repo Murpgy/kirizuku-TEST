@@ -28,6 +28,9 @@ import moe.shizuku.manager.log.Log
 
 private const val CONNECT_TIMEOUT_MS = 5000
 
+/** Longer than any reply adbd gives, the starter's output included; a peer silent this long is not adbd. */
+private const val READ_TIMEOUT_MS = 30_000
+
 /** The id this client gives the one stream it opens per command. */
 private const val LOCAL_ID = 1
 
@@ -47,6 +50,7 @@ class AdbClient(private val host: String, private val endpoint: AdbEndpoint, pri
     fun connect() {
         socket.connect(InetSocketAddress(host, endpoint.port.value), CONNECT_TIMEOUT_MS)
         socket.tcpNoDelay = true
+        socket.soTimeout = READ_TIMEOUT_MS
         inputStream = DataInputStream(socket.getInputStream())
         outputStream = DataOutputStream(socket.getOutputStream())
 
@@ -80,6 +84,7 @@ class AdbClient(private val host: String, private val endpoint: AdbEndpoint, pri
 
         val tls = key.sslContext.socketFactory.createSocket(socket, host, endpoint.port.value, true) as SSLSocket
         tlsSocket = tls
+        tls.soTimeout = READ_TIMEOUT_MS
         tls.startHandshake()
 
         inputStream = DataInputStream(tls.inputStream)

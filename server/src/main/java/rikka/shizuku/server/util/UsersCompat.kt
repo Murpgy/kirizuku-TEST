@@ -12,15 +12,14 @@ import rikka.shizuku.server.util.ShapedCalls.Invocation
 private const val API_ANDROID_17 = 37
 
 /** Android < 11 and Android 17+ expose the single-boolean `IUserManager#getUsers(excludeDying)` overload first. */
-fun preferSingleArgGetUsers(apiLevel: Int): Boolean =
-    apiLevel < Build.VERSION_CODES.R || apiLevel >= API_ANDROID_17
+fun preferSingleArgGetUsers(apiLevel: Int): Boolean = apiLevel < Build.VERSION_CODES.R || apiLevel >= API_ANDROID_17
 
 fun isCompleteUser(partial: Boolean, preCreated: Boolean): Boolean = !partial && !preCreated
 
 /**
- * `IUserManager#getUsers` in both shapes (one boolean to Android 10 and on Android 17+, three on Android 11–16):
- * the compat library tries only one per release, and its `getUserIdsNoThrow` silently answers `{0}` on a mismatch,
- * hiding work profiles.
+ * `IUserManager#getUsers` in both shapes (one boolean to Android 10 and on Android 17+, three on Android 11–16): the
+ * compat library tries only one per release, and its `getUserIdsNoThrow` silently answers `{0}` on a mismatch, hiding
+ * work profiles.
  */
 object UsersCompat {
 
@@ -49,14 +48,13 @@ object UsersCompat {
                 val preferredParams = if (singleFirst) 1 else THREE_BOOLEANS.size
                 if (method.parameterCount == preferredParams) 0 else 1
             }
-        val users =
-            overloads.firstNotNullOfOrNull { method ->
-                (ShapedCalls.invokeFirst(method, um, THREE_BOOLEANS, ONE_BOOLEAN) as? Invocation.Ran)?.let { ran ->
-                    val raw = (ran.result as? List<*>).orEmpty().filterIsInstance<UserInfo>()
-                    val filtered = if (method.parameterCount == 1) raw.filter(::isUserComplete) else raw
-                    filtered.takeIf { it.isNotEmpty() }
-                }
+        val users = overloads.firstNotNullOfOrNull { method ->
+            (ShapedCalls.invokeFirst(method, um, THREE_BOOLEANS, ONE_BOOLEAN) as? Invocation.Ran)?.let { ran ->
+                val raw = (ran.result as? List<*>).orEmpty().filterIsInstance<UserInfo>()
+                val filtered = if (method.parameterCount == 1) raw.filter(::isUserComplete) else raw
+                filtered.takeIf { it.isNotEmpty() }
             }
+        }
         if (users == null) Log.event(ServerEvent.UsersUnreadable)
         return users
     }

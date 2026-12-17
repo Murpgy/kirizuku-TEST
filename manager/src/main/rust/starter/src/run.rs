@@ -355,7 +355,7 @@ mod tests {
     /// before the unlock, then one that started. `KIRIZUKU_WRITE_STARTER_SAMPLE=1` writes it.
     #[test]
     fn the_app_tests_collect_what_the_starter_writes() {
-        let sample = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../test/resources/starter-spool.jsonl");
+        let sample = concat!(env!("CARGO_MANIFEST_DIR"), "/starter-spool.jsonl");
         let environment = Environment { build_fingerprint: Prop::new(b"test/fp"), ..environment() };
         let line = |id: u64, time: u64, unlocked: bool, run: &StarterRun<'_>, mirror: Mirror| {
             let stamp = Stamp {

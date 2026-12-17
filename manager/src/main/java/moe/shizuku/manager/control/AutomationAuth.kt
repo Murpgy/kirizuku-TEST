@@ -63,41 +63,43 @@ fun authorizeCaller(
 
     val uidPackages = packagesForUid.toSet()
     val candidates = allowlist.filter { it.packageName in uidPackages }
-    if (candidates.isEmpty()) return AutomationAuthResult.Denied(AutomationDenyReason.NO_MATCHING_PACKAGE)
-
-    for (entry in candidates) {
-        when (verifyPinnedSigner(entry.signer, callerSigners[entry.packageName])) {
-            SignerCheck.Match -> return AutomationAuthResult.Allowed(entry.packageName)
+    val matched = candidates.firstOrNull {
+        when (verifyPinnedSigner(it.signer, callerSigners[it.packageName])) {
+            SignerCheck.Match -> true
             SignerCheck.MissingPinned,
             SignerCheck.MissingActual,
-            is SignerCheck.Mismatch -> Unit
+            is SignerCheck.Mismatch -> false
         }
     }
-    return AutomationAuthResult.Denied(AutomationDenyReason.SIGNER_MISMATCH)
+    return when {
+        candidates.isEmpty() -> AutomationAuthResult.Denied(AutomationDenyReason.NO_MATCHING_PACKAGE)
+        matched == null -> AutomationAuthResult.Denied(AutomationDenyReason.SIGNER_MISMATCH)
+        else -> AutomationAuthResult.Allowed(matched.packageName)
+    }
 }
 
 fun encodeAllowlist(callers: List<AllowedAutomationCaller>): String =
-    callers.distinctBy { it.packageName }.take(MAX_ALLOWED_CALLERS).joinToString("\n") {
-        "${it.packageName}:${it.signer.hex}"
-    }
-
-fun decodeAllowlist(raw: String?): List<AllowedAutomationCaller> {
-    if (raw.isNullOrBlank()) return emptyList()
-    val seen = LinkedHashSet<String>()
-    val out = ArrayList<AllowedAutomationCaller>()
-    for (line in raw.lineSequence()) {
-        if (out.size >= MAX_ALLOWED_CALLERS) break
-        val trimmed = line.trim()
-        val sep = trimmed.indexOf(':')
-        if (sep <= 0 || sep >= trimmed.lastIndex) continue
-        val pkg = trimmed.substring(0, sep)
-        val signer = SignerSha256.parseOrNull(trimmed.substring(sep + 1)) ?: continue
-        if (!isValidPackageName(pkg)) continue
-        if (seen.add(pkg)) {
-            out += AllowedAutomationCaller(pkg, signer)
+    callers
+        .distinctBy { it.packageName }
+        .take(MAX_ALLOWED_CALLERS)
+        .joinToString("\n") {
+            "${it.packageName}:${it.signer.hex}"
         }
-    }
-    return out
+
+fun decodeAllowlist(raw: String?): List<AllowedAutomationCaller> =
+    raw.orEmpty()
+        .lineSequence()
+        .mapNotNull(::parseAllowedCaller)
+        .distinctBy { it.packageName }
+        .take(MAX_ALLOWED_CALLERS)
+        .toList()
+
+/** One `package:signer` line; null when either half is malformed. */
+private fun parseAllowedCaller(line: String): AllowedAutomationCaller? {
+    val trimmed = line.trim()
+    val pkg = trimmed.substringBefore(':', missingDelimiterValue = "")
+    val signer = SignerSha256.parseOrNull(trimmed.substringAfter(':', missingDelimiterValue = ""))
+    return if (signer != null && isValidPackageName(pkg)) AllowedAutomationCaller(pkg, signer) else null
 }
 
 /** Bounded per-caller sliding-window rate limiter. */
@@ -157,5 +159,5 @@ class ReplayGuard(
     }
 }
 
-private fun isValidPackageName(pkg: String): Boolean =
-    pkg.isNotEmpty() && pkg.none { it == ':' || it.isWhitespace() }
+// Internal: a private one would need a synthetic accessor for AllowedAutomationCaller's init.
+internal fun isValidPackageName(pkg: String): Boolean = pkg.isNotEmpty() && pkg.none { it == ':' || it.isWhitespace() }

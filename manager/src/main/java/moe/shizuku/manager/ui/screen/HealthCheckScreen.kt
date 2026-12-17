@@ -121,8 +121,7 @@ private fun readHealthSnapshot(context: Context): HealthSnapshot {
         hotspot = readOptionalPermission(context, hotspotPermission),
         writeSecureSettings = context.hasWriteSecureSettings(),
         batteryUnrestricted = SettingsHelper.isIgnoringBatteryOptimizations(context),
-        backgroundRestricted =
-            context.getSystemService(ActivityManager::class.java)?.isBackgroundRestricted == true,
+        backgroundRestricted = context.getSystemService(ActivityManager::class.java)?.isBackgroundRestricted == true,
         exactAlarms = exactAlarms,
         usageAccess = HidingGrants.usageAccess(),
         dump = HidingGrants.dump(),
@@ -138,10 +137,11 @@ fun HealthCheckScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     val requester = rememberPermissionRequester(onResult = { refresh++ })
+    val copied = stringResource(R.string.toast_copied_to_clipboard)
 
     fun copyCommand(command: String) {
         if (ClipboardUtils.put(context, command)) {
-            Toast.makeText(context, context.getString(R.string.toast_copied_to_clipboard), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -161,8 +161,7 @@ fun HealthCheckScreen(onBack: () -> Unit) {
                 localHotspotPermission()?.takeIf { it != localNetworkPermission() }?.let(requester.request)
             HealthAction.CopyWriteSecureCommand ->
                 copyCommand("adb shell pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS")
-            HealthAction.FixBattery ->
-                SettingsHelper.requestIgnoreBatteryOptimizationsPrivileged(context) { refresh++ }
+            HealthAction.FixBattery -> SettingsHelper.requestIgnoreBatteryOptimizationsPrivileged(context) { refresh++ }
             HealthAction.OpenAppInfo -> context.openAppSettings()
             HealthAction.OpenExactAlarms -> SettingsPage.ExactAlarms.launch(context)
             HealthAction.GrantUsageAccess ->
@@ -348,8 +347,7 @@ private fun HealthStatusPill(status: HealthStatus) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector =
-                    if (status == HealthStatus.OK) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
+                imageVector = if (status == HealthStatus.OK) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )
