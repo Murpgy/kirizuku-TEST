@@ -25,8 +25,6 @@ class ShizukuManagerProvider : ShizukuProvider() {
     companion object {
         private const val METHOD_SEND_USER_SERVICE = "sendUserService"
         private const val BINDER_WAIT_MS = 5000L
-        private const val ROOT_UID = 0
-        private const val SHELL_UID = 2000
     }
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? =
@@ -41,11 +39,12 @@ class ShizukuManagerProvider : ShizukuProvider() {
 
     /**
      * Only the server's user-service process (the shell's, or root's) and this app send one: any other app is refused
-     * before its bundle is unparcelled or a provider thread waits up to [BINDER_WAIT_MS] for it.
+     * before its bundle is unparcelled or a provider thread waits up to [BINDER_WAIT_MS] for it. Whole uids, not app
+     * ids: the starter only ever calls user 0's provider, as the server's own uid.
      */
     private fun requireUserServiceCaller() {
         val calling = Binder.getCallingUid()
-        if (calling != ROOT_UID && calling != SHELL_UID && calling != Process.myUid()) {
+        if (calling != Process.ROOT_UID && calling != Process.SHELL_UID && calling != Process.myUid()) {
             throw SecurityException("uid $calling may not send a user service to this app")
         }
     }
