@@ -75,7 +75,10 @@ class WatchdogService : Service() {
 
     private val restartClaim = RestartClaim(STALE_RESTART_MS)
 
-    @Volatile private var lastRestartAt = 0L
+    private val cooldown = RestartCooldown(RESTART_COOLDOWN_MS)
+
+    /** The look at a death the cooldown deferred, while one is waiting. */
+    @Volatile private var cooldownJob: Job? = null
 
     private val breaker = StartCircuitBreaker(BREAKER_MAX_ATTEMPTS, BREAKER_WINDOW_MS)
 
@@ -216,6 +219,7 @@ class WatchdogService : Service() {
             record.decision = skip.decision
             record.retryArmed = skip.armsRetry
             if (skip.armsRetry) pendingRestart = true
+            if (skip.decision == SKIP_COOLDOWN) lookAgainAfterCooldown(now)
             return
         }
         record.decision =
@@ -225,7 +229,7 @@ class WatchdogService : Service() {
                 TAKEN -> RESTART
             }
         if (record.decision == SKIP_RESTART_IN_FLIGHT) return
-        lastRestartAt = now
+        cooldown.restarted(now)
         if (recordAttempt(now)) record.decision = GIVE_UP
         record.breakerAttempts = breaker.count
         val restart = WatchdogRestart(queuedStart = cancelQueuedStart())
@@ -278,10 +282,23 @@ class WatchdogService : Service() {
             // second starter over the boot receiver's.
             AdbStartRun.startInProgress() -> Skip(SKIP_START_IN_FLIGHT, armsRetry = true)
 
-            now - lastRestartAt < RESTART_COOLDOWN_MS -> Skip(SKIP_COOLDOWN)
+            cooldown.remainingMs(now) != null -> Skip(SKIP_COOLDOWN, armsRetry = true)
 
             else -> null
         }
+
+    /**
+     * A death inside the cooldown is looked at again when it ends, rather than left to the recovery poll: on a phone
+     * roaming between access points every roam takes the server down, often within seconds of the last restart.
+     */
+    private fun lookAgainAfterCooldown(now: Long) {
+        val left = cooldown.remainingMs(now) ?: return
+        if (cooldownJob?.isCompleted == false) return
+        cooldownJob = serviceScope.launch {
+            delay(left)
+            checkServerAndRestartIfDead(COOLDOWN_ENDED)
+        }
+    }
 
     /**
      * So the restart does not inherit the queued work's backoff. Must not throw: the claim is released only by the

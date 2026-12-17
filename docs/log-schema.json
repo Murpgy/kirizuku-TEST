@@ -1768,7 +1768,8 @@
                     "usb_off_failed",
                     "wireless_off_failed",
                     "toggles_off_failed",
-                    "service_went_away"
+                    "service_went_away",
+                    "background_task_failed"
                 ],
                 "required": true
             },
@@ -1876,6 +1877,7 @@
                     "server_died",
                     "screen_unlocked",
                     "recovery_poll",
+                    "cooldown_ended",
                     "service_command",
                     "service_created",
                     "shutdown",

@@ -7,6 +7,7 @@ enum class WatchdogTrigger {
     SERVER_DIED,
     SCREEN_UNLOCKED,
     RECOVERY_POLL,
+    COOLDOWN_ENDED,
     SERVICE_COMMAND,
     SERVICE_CREATED,
     SHUTDOWN,
