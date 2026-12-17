@@ -30,20 +30,12 @@ sealed interface SignerCheck {
     data class Mismatch(val expected: SignerSha256, val actual: SignerSha256) : SignerCheck
 }
 
-fun computeCertSha256(derBytes: ByteArray): SignerSha256 {
-    val digest = MessageDigest.getInstance("SHA-256").digest(derBytes)
-    val chars = CharArray(digest.size * 2)
-    for (i in digest.indices) {
-        val v = digest[i].toInt() and 0xFF
-        chars[i * 2] = HEX_DIGITS[v ushr 4]
-        chars[i * 2 + 1] = HEX_DIGITS[v and 0x0F]
-    }
-    return SignerSha256(String(chars))
-}
+fun computeCertSha256(derBytes: ByteArray): SignerSha256 =
+    SignerSha256(MessageDigest.getInstance("SHA-256").digest(derBytes).toHexString())
 
 /**
- * Deterministic digest for an APK's current signing certificates: for a single signer, equals [computeCertSha256];
- * for multi-signer APKs, hashes the sorted per-cert digests so ordering cannot cause false mismatches.
+ * Deterministic digest for an APK's current signing certificates: for a single signer, equals [computeCertSha256]; for
+ * multi-signer APKs, hashes the sorted per-cert digests so ordering cannot cause false mismatches.
  */
 fun computePackageSignerSha256(certs: List<ByteArray>): SignerSha256? =
     when (certs.size) {
@@ -66,7 +58,5 @@ fun verifyPinnedSigner(pinned: SignerSha256?, actual: SignerSha256?): SignerChec
         ) -> SignerCheck.Match
         else -> SignerCheck.Mismatch(expected = pinned, actual = actual)
     }
-
-private val HEX_DIGITS = "0123456789abcdef".toCharArray()
 
 private fun isLowerHex(ch: Char): Boolean = ch in '0'..'9' || ch in 'a'..'f'

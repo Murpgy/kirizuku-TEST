@@ -8,8 +8,8 @@ data class PermissionSpec(
 )
 
 /**
- * Verifies that the Shizuku API permission is actually declared by the trusted manager package
- * with dangerous protection before the server adopts or syncs OS-level grants.
+ * Verifies that the Shizuku API permission is actually declared by the trusted manager package with dangerous
+ * protection before the server adopts or syncs OS-level grants.
  */
 fun isTrustedManagerPermission(spec: PermissionSpec?, expectedManagerPackage: String): Boolean =
     spec != null &&

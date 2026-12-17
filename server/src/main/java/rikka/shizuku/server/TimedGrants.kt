@@ -17,14 +17,13 @@ const val MAX_ACTIVE_LEASES = 256
 @JvmInline
 value class LeaseDurationMs private constructor(val value: Long) {
     companion object {
-        fun of(ms: Long): LeaseDurationMs? =
-            if (ms in 1L..MAX_LEASE_DURATION_MS) LeaseDurationMs(ms) else null
+        fun of(ms: Long): LeaseDurationMs? = if (ms in 1L..MAX_LEASE_DURATION_MS) LeaseDurationMs(ms) else null
     }
 }
 
 /**
- * A time-bounded grant anchored to both monotonic boot time and wall clock, bound to [bootId].
- * Rolling the system clock backwards cannot extend [deadline], and a reboot invalidates the lease.
+ * A time-bounded grant anchored to both monotonic boot time and wall clock, bound to [bootId]. Rolling the system clock
+ * backwards cannot extend [deadline], and a reboot invalidates the lease.
  */
 data class TimedLease(
     val deadline: ElapsedMs,
@@ -63,17 +62,11 @@ fun checkLease(
     nowElapsed: ElapsedMs,
     nowWall: WallMs,
     bootId: BootId,
-): LeaseCheck =
-    if (
-        bootId.value.isNotEmpty() &&
-            lease.bootId == bootId &&
-            nowElapsed.value < lease.deadline.value &&
-            nowWall.value < lease.displayExpiry.value
-    ) {
-        LeaseCheck.ACTIVE
-    } else {
-        LeaseCheck.EXPIRED
-    }
+): LeaseCheck {
+    val sameBoot = bootId.value.isNotEmpty() && lease.bootId == bootId
+    val beforeDeadline = nowElapsed.value < lease.deadline.value && nowWall.value < lease.displayExpiry.value
+    return if (sameBoot && beforeDeadline) LeaseCheck.ACTIVE else LeaseCheck.EXPIRED
+}
 
 fun restoreLease(
     persisted: PersistedLease,
@@ -95,11 +88,7 @@ fun expiredLeaseUids(
     nowElapsed: ElapsedMs,
     nowWall: WallMs,
     bootId: BootId,
-): List<Int> =
-    leases
-        .filterValues { checkLease(it, nowElapsed, nowWall, bootId) == LeaseCheck.EXPIRED }
-        .keys
-        .sorted()
+): List<Int> = leases.filterValues { checkLease(it, nowElapsed, nowWall, bootId) == LeaseCheck.EXPIRED }.keys.sorted()
 
 /** Delay until the earliest active lease expires, or null when no leases are active. */
 fun nextWakeupDelayMs(leases: Collection<TimedLease>, nowElapsed: ElapsedMs): Long? {

@@ -20,7 +20,6 @@ import android.system.ErrnoException
 import android.system.Os
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.stream.Collectors
 import kirizuku.kish.KishLibrary
 import kirizuku.log.AppVersion
@@ -87,19 +86,12 @@ private constructor(
     /** Re-read whenever the manager may have been reinstalled under a new uid. */
     @Volatile private var managerAppId = Uids.appId(managerApp.uid)
 
-    private val runningSourceDir = ApkPath(managerApp.sourceDir)
-    private var upgradeAttempts = 0
-
     private val managerRecheckedAt = ConcurrentHashMap<Int, Long>()
 
-    private val managerApkListener =
-        object : ApkChangedListener {
-            override fun onApkChanged() {
-                val _ = mainHandler.post { onManagerApkChanged(settleRetry = 0) }
-            }
+    private val apkWatch =
+        ManagerApkWatch(manager, managerApp.sourceDir, mainHandler, configManager, ::onManagerInstalled) {
+            UsersCompat.getUserIdsNoThrow().forEach { handover.toManager(it, START) }
         }
-
-    private val managerApkRetryPending = AtomicBoolean()
 
     private val expiryRunner = Runnable { sweepExpiredLeases() }
 
@@ -139,9 +131,9 @@ private constructor(
     }
 
     private fun setTemporaryGrant(uid: Int, durationMs: Long, pid: Int, requestCode: Int): Boolean {
-        val duration = LeaseDurationMs.of(durationMs) ?: return false
-        val bootId = configManager.bootId
-        if (bootId.value.isEmpty()) return false
+        val duration = LeaseDurationMs.of(durationMs)
+        val bootId = configManager.bootId.takeIf { it.value.isNotEmpty() }
+        if (duration == null || bootId == null) return false
         val lease = issueLease(nowElapsed(), nowWall(), bootId, duration)
         val packages = packagesRequestingPermission(uid)
         val userId = Uids.userId(uid)
@@ -151,18 +143,20 @@ private constructor(
         }
         val clientPackage = if (pid > 0) clients.find(uid, pid)?.packageName else null
         val recordedPackages = if (clientPackage != null) (packages + clientPackage).distinct() else packages
-        val signer = resolveUidSigner(uid, recordedPackages) ?: return false
-        if (!configManager.setTimedGrant(uid, recordedPackages, lease, signer)) return false
-        scheduleNextExpiry()
-        clients.ofUid(uid).forEach { clients.setAllowed(it.id, true) }
-        if (pid > 0) {
-            clients.find(uid, pid)?.dispatchPermissionResult(requestCode, Allowed)
+        val signer = resolveUidSigner(uid, recordedPackages)
+        val stored = signer != null && configManager.setTimedGrant(uid, recordedPackages, lease, signer)
+        if (stored) {
+            scheduleNextExpiry()
+            clients.ofUid(uid).forEach { clients.setAllowed(it.id, true) }
+            if (pid > 0) {
+                clients.find(uid, pid)?.dispatchPermissionResult(requestCode, Allowed)
+            }
         }
-        return true
+        return stored
     }
 
     private fun serve(managerApk: String) {
-        watchManagerApk(managerApk)
+        apkWatch.watch(managerApk)
         scheduleNextExpiry()
 
         BinderSender.register(handover)
@@ -210,137 +204,9 @@ private constructor(
         }
     }
 
-    /**
-     * The observer is one-shot and an update moves the APK, so it is re-armed on the current path. Delayed: the old APK
-     * goes before the package manager has recorded the new one.
-     */
-    private fun watchManagerApk(sourceDir: String) {
-        linkStarter(manager)
-        if (!startManagerApkWatch(sourceDir)) {
-            retryManagerApkWatch()
-            return
-        }
-        val _ =
-            mainHandler.postDelayed(
-                {
-                    val installed = managerApplicationInfo(manager) ?: return@postDelayed exitManagerMissing()
-                    val _ = verifyManagerSignerOrExit()
-                    val _ = updateManagerAppId(installed)
-                    if (sourceDir != installed.sourceDir || !File(sourceDir).exists()) {
-                        onManagerApkChanged()
-                    }
-                },
-                MANAGER_APK_SETTLE_MS,
-            )
-    }
-
-    private fun startManagerApkWatch(sourceDir: String): Boolean {
-        ApkChangedObservers.stop(managerApkListener)
-        return ApkChangedObservers.start(sourceDir, managerApkListener)
-    }
-
-    private fun retryManagerApkWatch() {
-        if (!managerApkRetryPending.compareAndSet(false, true)) return
-        Log.event(ServerEvent.ManagerApkWatchRetry)
-        val _ =
-            mainHandler.postDelayed(
-                {
-                    managerApkRetryPending.set(false)
-                    onManagerApkChanged()
-                },
-                MANAGER_APK_SETTLE_MS,
-            )
-    }
-
-    private fun onManagerApkChanged(settleRetry: Int = 0) {
-        val installed = managerApplicationInfo(manager)
-        if (installed == null) {
-            val delay = nextUpgradeSettleDelayMs(settleRetry)
-            if (delay != null) {
-                val _ = mainHandler.postDelayed({ onManagerApkChanged(settleRetry + 1) }, delay)
-                return
-            }
-            exitManagerMissing()
-        }
+    private fun onManagerInstalled(installed: ApplicationInfo) {
         val _ = verifyManagerSignerOrExit()
         val _ = updateManagerAppId(installed)
-        linkStarter(manager)
-        val starterFile = File(installed.nativeLibraryDir, "libshizuku.so")
-        val decision =
-            decideServerUpgrade(
-                UpgradeCheck(
-                    runningApk = runningSourceDir,
-                    installedApk = ApkPath(installed.sourceDir),
-                    starter = StarterPath(starterFile.path),
-                    starterExecutable = starterFile.isFile && starterFile.canExecute(),
-                    attempts = upgradeAttempts,
-                )
-            )
-        when (decision) {
-            UpgradeDecision.AlreadyCurrent -> {
-                val delay = nextUpgradeSettleDelayMs(settleRetry)
-                if (delay != null && !File(runningSourceDir.value).exists()) {
-                    val _ = mainHandler.postDelayed({ onManagerApkChanged(settleRetry + 1) }, delay)
-                } else {
-                    watchManagerApk(installed.sourceDir)
-                }
-            }
-            UpgradeDecision.MissingStarter -> {
-                val delay = nextUpgradeSettleDelayMs(settleRetry)
-                if (delay != null) {
-                    val _ = mainHandler.postDelayed({ onManagerApkChanged(settleRetry + 1) }, delay)
-                } else {
-                    handleUpgradeFallback(ApkPath(installed.sourceDir))
-                }
-            }
-            UpgradeDecision.BudgetExhausted -> handleUpgradeFallback(ApkPath(installed.sourceDir))
-            is UpgradeDecision.Relaunch -> relaunchForUpgrade(decision)
-        }
-    }
-
-    private fun relaunchForUpgrade(plan: UpgradeDecision.Relaunch) {
-        upgradeAttempts++
-        configManager.flush()
-        ApkChangedObservers.stop(managerApkListener)
-        val launched =
-            try {
-                val devNull = File("/dev/null")
-                val _ =
-                    ProcessBuilder(upgradeCommand(plan))
-                        .redirectInput(devNull)
-                        .redirectOutput(devNull)
-                        .redirectError(devNull)
-                        .start()
-                true
-            } catch (
-                // Fall back to hash-gated exit/keep decision if spawning the replacement starter fails.
-                @Suppress("TooGenericExceptionCaught") _: Throwable) {
-                false
-            }
-        if (!launched) {
-            handleUpgradeFallback(plan.apk)
-            return
-        }
-        // Fail closed if the replacement starter crashes before killing this process.
-        val _ = mainHandler.postDelayed({ handleUpgradeFallback(plan.apk) }, UPGRADE_SELF_EXIT_MS)
-    }
-
-    private fun handleUpgradeFallback(installedApk: ApkPath) {
-        val action = decideUpgradeFallback(ServerHash(BuildConfig.SERVER_HASH), readServerHashFromApk(installedApk))
-        when (action) {
-            FallbackAction.EXIT_OUTDATED -> exitOutdatedServer()
-            FallbackAction.KEEP_RUNNING -> {
-                watchManagerApk(installedApk.value)
-                UsersCompat.getUserIdsNoThrow().forEach { handover.toManager(it, START) }
-            }
-        }
-    }
-
-    private fun exitOutdatedServer(): Nothing {
-        configManager.flush()
-        Log.ended(ServerExit.managerAsked())
-        ServerWatchdog.stop()
-        exitProcess(0)
     }
 
     private fun updateManagerAppId(ai: ApplicationInfo): Boolean {
@@ -388,7 +254,7 @@ private constructor(
     private fun recheckManager() {
         val ai = managerApplicationInfo(manager) ?: return
         val _ = verifyManagerSignerOrExit()
-        if (updateManagerAppId(ai)) watchManagerApk(ai.sourceDir)
+        if (updateManagerAppId(ai)) apkWatch.watch(ai.sourceDir)
     }
 
     override val managerPackageName: String
@@ -660,41 +526,37 @@ private constructor(
                     }
                 true
             }
-            ServerConstants.BINDER_TRANSACTION_SET_TEMPORARY_GRANT -> {
-                data.enforceInterface(Protocol.DESCRIPTOR)
-                if (!isManagerAppId(Binder.getCallingUid())) return false
-                val uid = data.readInt()
-                val durationMs = data.readLong()
-                val pid = data.readInt()
-                val requestCode = data.readInt()
-                val granted = setTemporaryGrant(uid, durationMs, pid, requestCode)
-                checkNotNull(reply) { "a reply is expected" }
-                    .run {
-                        writeNoException()
-                        writeInt(if (granted) 1 else 0)
-                    }
-                true
-            }
-            ServerConstants.BINDER_TRANSACTION_GET_TEMPORARY_GRANTS -> {
-                data.enforceInterface(Protocol.DESCRIPTOR)
-                if (!isManagerAppId(Binder.getCallingUid())) return false
-                val active = configManager.activeTimedExpiries(nowElapsed(), nowWall())
-                val uids = IntArray(active.size)
-                val expiries = LongArray(active.size)
-                active.entries.forEachIndexed { index, (uid, expiry) ->
-                    uids[index] = uid
-                    expiries[index] = expiry
-                }
-                checkNotNull(reply) { "a reply is expected" }
-                    .run {
-                        writeNoException()
-                        writeIntArray(uids)
-                        writeLongArray(expiries)
-                    }
-                true
-            }
+            ServerConstants.BINDER_TRANSACTION_SET_TEMPORARY_GRANT -> onSetTemporaryGrant(data, reply)
+            ServerConstants.BINDER_TRANSACTION_GET_TEMPORARY_GRANTS -> onGetTemporaryGrants(data, reply)
             else -> onAccessTransact(code, data, reply)
         }
+
+    /** The manager's alone; anyone else's call fails. */
+    private fun onSetTemporaryGrant(data: Parcel, reply: Parcel?): Boolean {
+        data.enforceInterface(Protocol.DESCRIPTOR)
+        if (!isManagerAppId(Binder.getCallingUid())) return false
+        val out = checkNotNull(reply) { "a reply is expected" }
+        val uid = data.readInt()
+        val durationMs = data.readLong()
+        val pid = data.readInt()
+        val requestCode = data.readInt()
+        val granted = setTemporaryGrant(uid, durationMs, pid, requestCode)
+        out.writeNoException()
+        out.writeInt(if (granted) 1 else 0)
+        return true
+    }
+
+    /** The manager's alone; anyone else's call fails. */
+    private fun onGetTemporaryGrants(data: Parcel, reply: Parcel?): Boolean {
+        data.enforceInterface(Protocol.DESCRIPTOR)
+        if (!isManagerAppId(Binder.getCallingUid())) return false
+        val out = checkNotNull(reply) { "a reply is expected" }
+        val active = configManager.activeTimedExpiries(nowElapsed(), nowWall())
+        out.writeNoException()
+        out.writeIntArray(active.keys.toIntArray())
+        out.writeLongArray(active.values.toLongArray())
+        return true
+    }
 
     /** The manager's reads and changes of who may use the server; anyone else gets no answer and changes nothing. */
     private fun onAccessTransact(code: Int, data: Parcel, reply: Parcel?): Boolean {
@@ -787,8 +649,6 @@ private constructor(
         private const val MANAGER_RECHECK_INTERVAL_MS = 2000L
         private const val UNLOCK_SWEEP_INTERVAL_MS = 1000L
         private const val UNLOCK_SWEEP_GIVE_UP_MS = 30 * 60 * 1000L
-        private const val MANAGER_APK_SETTLE_MS = 1500L
-        private const val UPGRADE_SELF_EXIT_MS = 5000L
         private const val SERVER_API_VERSION = "${Protocol.SERVER_VERSION}.${Protocol.SERVER_PATCH_VERSION}+kiri-1.2"
 
         /** The user id the manager asks for to list every user's apps. */

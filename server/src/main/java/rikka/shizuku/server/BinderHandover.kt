@@ -55,25 +55,30 @@ class BinderHandover(
 
     fun toManager(userId: Int, trigger: BinderTrigger) {
         synchronized(managerLock) {
-            if (trigger == BinderTrigger.APP_STARTED && isManagerAttached(userId)) return
-            if (!verifyManager()) return
+            val alreadyThere = trigger == BinderTrigger.APP_STARTED && isManagerAttached(userId)
+            if (alreadyThere || !verifyManager()) return
             val first = toApp(manager, userId, MANAGER, trigger, attempt = 1)
-            if (decideManagerRetry(trigger, first, isManagerAttached(userId)) == ManagerHandoverAction.DONE) return
-            // The retry force stops the manager: pointless, and costly, in a work profile it is not installed in.
-            if (!managerMayBeInstalled(userId)) {
-                Log.event(ServerEvent.ManagerRetrySkipped(userId))
-                return
+            when (decideManagerRetry(trigger, first, isManagerAttached(userId))) {
+                ManagerHandoverAction.DONE -> Unit
+                ManagerHandoverAction.FORCE_STOP_AND_RETRY -> forceStopAndRetry(userId, trigger)
             }
-
-            // Sometimes fails for unknown reasons; a force stop and retry works.
-            ActivityManagerApis.forceStopPackageNoThrow(manager, userId)
-            try {
-                Thread.sleep(MANAGER_RESTART_WAIT_MS)
-            } catch (_: InterruptedException) {
-                // Only a shorter wait before the retry.
-            }
-            val _ = toApp(manager, userId, MANAGER, trigger, attempt = 2)
         }
+    }
+
+    /** Sometimes the first hand-over fails for unknown reasons; a force stop and retry works. */
+    private fun forceStopAndRetry(userId: Int, trigger: BinderTrigger) {
+        // The retry force stops the manager: pointless, and costly, in a work profile it is not installed in.
+        if (!managerMayBeInstalled(userId)) {
+            Log.event(ServerEvent.ManagerRetrySkipped(userId))
+            return
+        }
+        ActivityManagerApis.forceStopPackageNoThrow(manager, userId)
+        try {
+            Thread.sleep(MANAGER_RESTART_WAIT_MS)
+        } catch (_: InterruptedException) {
+            // Only a shorter wait before the retry.
+        }
+        val _ = toApp(manager, userId, MANAGER, trigger, attempt = 2)
     }
 
     private fun managerMayBeInstalled(userId: Int): Boolean =
