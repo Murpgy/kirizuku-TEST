@@ -3,6 +3,7 @@ package moe.shizuku.manager.service
 import android.os.SystemClock
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import moe.shizuku.manager.utils.ShizukuStateMachine
 
 /**
  * The deaths the watchdog should not react to.
@@ -27,6 +28,15 @@ object WatchdogGuard {
      * would outlast any window a mark could carry.
      */
     private val shuttingDown = AtomicBoolean(false)
+
+    /**
+     * Whether a forced start has a server to bring down, so that the next death is its own: one the state machine sees
+     * running, or whose binder still answers. The watchdog reacts only to a running server's death (RUNNING to
+     * CRASHED), so with none running there is no death to expect. A mark set then, by the watchdog's own restart after
+     * a death, swallowed the new server's next real one: a roam's, a second after it came up.
+     */
+    fun replacesServer(state: ShizukuStateMachine.State, binderAlive: Boolean): Boolean =
+        state == ShizukuStateMachine.State.RUNNING || binderAlive
 
     /** Marks the server's death, or its replacement, as expected. */
     fun expectDeath() {

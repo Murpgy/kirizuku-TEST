@@ -38,6 +38,7 @@ import moe.shizuku.manager.utils.notificationManager
 import moe.shizuku.manager.utils.pendingActivity
 import moe.shizuku.manager.utils.pendingBroadcast
 import moe.shizuku.manager.worker.AdbStartWorker
+import rikka.shizuku.Shizuku
 
 object ShizukuReceiverStarter {
 
@@ -150,9 +151,11 @@ object ShizukuReceiverStarter {
     }
 
     private fun begin(context: Context, request: Request, lockedStart: Boolean, record: StartRequest, id: RecordId) {
-        // The old server's death is ours, not a crash. Marked even when no server is visible (it may already be gone);
-        // the mark's deadline bounds the cost to ignoring one real death within half a minute.
-        if (request.forceStart) WatchdogGuard.expectDeath()
+        // The old server's death is ours, not a crash: marked when there is one to replace. The watchdog's own restart
+        // after a death has none, and its mark swallowed the new server's next real death.
+        if (request.forceStart && WatchdogGuard.replacesServer(ShizukuStateMachine.get(), Shizuku.pingBinder())) {
+            WatchdogGuard.expectDeath()
+        }
 
         StartStatusReporter.starting()
         adbStart(context, request, lockedStart, record, id)
