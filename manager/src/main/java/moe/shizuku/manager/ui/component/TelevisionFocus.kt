@@ -112,7 +112,8 @@ private class FocusOutlineNode(
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        val bounds = (if (state.hidden) null else focusTarget.getFocusedRect())?.takeUnless { it.isEmpty } ?: return
+        if (state.hidden) return
+        val bounds = focusTarget.getFocusedRect()?.takeUnless { it.isEmpty } ?: return
         val shape = state.shape ?: if (bounds.height <= PillMaxHeight.toPx()) null else cardShape
         drawFocusOutline(bounds, shape, color)
     }

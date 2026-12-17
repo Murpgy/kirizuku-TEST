@@ -175,12 +175,10 @@ class ShizukuConfigManager(private val managerPackage: String?) {
      * allows but the platform lost; whether the record changed.
      */
     private fun adoptPlatformGrant(pi: PackageInfo): Boolean {
+        val uid = pi.applicationInfo?.uid ?: return false
+        if (pi.requestedPermissions?.contains(ServerConstants.PERMISSION) != true) return false
         // A timed grant is the record's own, never the platform's to adopt.
-        val uid =
-            pi.applicationInfo
-                ?.uid
-                ?.takeIf { pi.requestedPermissions?.contains(ServerConstants.PERMISSION) == true }
-                ?.takeIf { findLocked(it)?.isTimed != true } ?: return false
+        if (findLocked(uid)?.isTimed == true) return false
 
         val allowed =
             try {

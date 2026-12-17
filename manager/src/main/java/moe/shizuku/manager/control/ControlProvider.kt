@@ -27,6 +27,8 @@ class ControlProvider : ContentProvider() {
 
     override fun onCreate(): Boolean = true
 
+    // Each refusal is a guard clause answering with its own error; detekt counts the one inside the auth match.
+    @Suppress("ReturnCount")
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         val ctx = context ?: return errorBundle(AutomationDenyReason.UNAVAILABLE)
         val callingUid = Binder.getCallingUid()
@@ -50,16 +52,12 @@ class ControlProvider : ContentProvider() {
                 is AutomationAuthResult.Allowed -> auth.packageName
             }
 
-        val parsedMethod = ControlMethod.fromWire(method)
+        val parsedMethod = ControlMethod.fromWire(method) ?: return errorBundle(AutomationDenyReason.UNKNOWN_METHOD)
         val nowElapsed = SystemClock.elapsedRealtime()
-        return when {
-            parsedMethod == null -> errorBundle(AutomationDenyReason.UNKNOWN_METHOD)
-            !rateLimiter.tryAcquire(callerPackage, nowElapsed) -> errorBundle(AutomationDenyReason.RATE_LIMITED)
-            else ->
-                replayGuard.checkAndRecord(callerPackage, extras?.getString(EXTRA_NONCE), nowElapsed)?.let {
-                    errorBundle(it)
-                } ?: dispatch(ctx, parsedMethod)
-        }
+        if (!rateLimiter.tryAcquire(callerPackage, nowElapsed)) return errorBundle(AutomationDenyReason.RATE_LIMITED)
+        val replayed = replayGuard.checkAndRecord(callerPackage, extras?.getString(EXTRA_NONCE), nowElapsed)
+        if (replayed != null) return errorBundle(replayed)
+        return dispatch(ctx, parsedMethod)
     }
 
     private fun okBundle(): Bundle = Bundle().apply { putBoolean(KEY_OK, true) }
