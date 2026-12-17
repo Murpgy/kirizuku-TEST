@@ -165,8 +165,7 @@ fun IntentsScreen(onBack: () -> Unit) {
                                 )
                             }
                         }
-                        // The one broadcast this app sends, which an automation must match to react to Shizuku
-                        // stopping.
+                        // The one broadcast this app sends: an automation matches it to react to Shizuku stopping.
                         item {
                             SegmentedListItem(
                                 headlineContent = { Text(stringResource(R.string.intents_status_broadcast)) },

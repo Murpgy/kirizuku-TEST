@@ -159,6 +159,5 @@ class ReplayGuard(
     }
 }
 
-// Internal rather than private: AllowedAutomationCaller's init calls it, which a private one needs a synthetic accessor
-// for.
+// Internal: a private one would need a synthetic accessor for AllowedAutomationCaller's init.
 internal fun isValidPackageName(pkg: String): Boolean = pkg.isNotEmpty() && pkg.none { it == ':' || it.isWhitespace() }

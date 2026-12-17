@@ -36,8 +36,6 @@ class AdbStarterTest {
         assertFalse(AdbStarter.isPortListening(-1))
     }
 
-    // -- retrying a connect -----------------------------------------------------------------------
-
     @Test
     fun `a retry connects again instead of reusing the failed attempt`() = runBlocking {
         var attempts = 0

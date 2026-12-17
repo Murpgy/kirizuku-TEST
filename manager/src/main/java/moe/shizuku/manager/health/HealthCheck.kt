@@ -159,19 +159,26 @@ fun evaluateHealth(snapshot: HealthSnapshot): List<HealthEntry> = buildList {
     add(exactAlarmsEntry(snapshot.exactAlarms))
     add(
         optionalEntry(
-            HealthCheckId.USAGE_ACCESS,
-            snapshot.usageAccess,
-            HealthDetail.USAGE_ACCESS_SUMMARY,
-            HealthAction.GrantUsageAccess,
+            id = HealthCheckId.USAGE_ACCESS,
+            granted = snapshot.usageAccess,
+            detail = HealthDetail.USAGE_ACCESS_SUMMARY,
+            fix = HealthAction.GrantUsageAccess,
         )
     )
-    add(optionalEntry(HealthCheckId.DUMP, snapshot.dump, HealthDetail.DUMP_SUMMARY, HealthAction.GrantDump))
     add(
         optionalEntry(
-            HealthCheckId.ACCESSIBILITY,
-            snapshot.accessibility,
-            HealthDetail.ACCESSIBILITY_SUMMARY,
-            HealthAction.OpenAccessibility,
+            id = HealthCheckId.DUMP,
+            granted = snapshot.dump,
+            detail = HealthDetail.DUMP_SUMMARY,
+            fix = HealthAction.GrantDump,
+        )
+    )
+    add(
+        optionalEntry(
+            id = HealthCheckId.ACCESSIBILITY,
+            granted = snapshot.accessibility,
+            detail = HealthDetail.ACCESSIBILITY_SUMMARY,
+            fix = HealthAction.OpenAccessibility,
         )
     )
     // Vendor-specific manual checks sit at the bottom.
