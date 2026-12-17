@@ -348,9 +348,17 @@ private fun GracePickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (Grace?) -> Unit,
 ) {
-    var position by remember { mutableIntStateOf((selected ?: appDefault ?: Grace.Off).position()) }
+    // The slider's own state holds the value: Material leaves updating it to onValueChange, which must write it back.
+    val sliderState = remember {
+        SliderState(
+            value = (selected ?: appDefault ?: Grace.Off).position().toFloat(),
+            // One stop per minute between Off and the cap.
+            steps = GraceMinutes.MAX - 1,
+            trackRange = 0f..GraceMinutes.MAX.toFloat(),
+        )
+    }
     var useDefault by remember { mutableStateOf(appDefault != null && selected == null) }
-    val chosen = graceAt(position)
+    val chosen = graceAt(sliderState.value.roundToInt())
     ConfirmDialog(
         title = title,
         onDismiss = onDismiss,
@@ -370,19 +378,7 @@ private fun GracePickerDialog(
                 graceLabel(if (useDefault && appDefault != null) appDefault else chosen),
                 style = MaterialTheme.typography.headlineSmall,
             )
-            val sliderState = remember {
-                SliderState(
-                    value = position.toFloat(),
-                    // One stop per minute between Off and the cap.
-                    steps = GraceMinutes.MAX - 1,
-                    trackRange = 0f..GraceMinutes.MAX.toFloat(),
-                )
-            }
-            Slider(
-                state = sliderState,
-                onValueChange = { position = it.roundToInt() },
-                enabled = !useDefault,
-            )
+            Slider(state = sliderState, onValueChange = { sliderState.value = it }, enabled = !useDefault)
         }
     }
 }
