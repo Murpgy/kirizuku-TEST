@@ -46,7 +46,10 @@ fun Service.startForegroundSpecialUse(id: Int, notification: Notification) {
     }
 }
 
-/** False when the platform refused foreground promotion, calling [onRefused] and stopping the service instead of crashing. */
+/**
+ * False when the platform refused foreground promotion, calling [onRefused] and stopping the service instead of
+ * crashing.
+ */
 fun Service.tryStartForegroundSpecialUse(
     id: Int,
     notification: Notification,

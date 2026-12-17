@@ -11,9 +11,8 @@ private val LINE_BREAKS = charArrayOf('\n', '\r', '\u0085', '\u2028', '\u2029')
 private val KEPT_FORMAT_CHARACTERS = setOf(0x200C, 0x200D)
 
 /**
- * Another app's label as the permission prompt's HTML can hold it: its first line, without control or format
- * characters (bidi marks among them), cut to [MAX_PROMPT_LABEL_CODE_POINTS], and escaped; [packageName] when nothing
- * is left.
+ * Another app's label as the permission prompt's HTML can hold it: its first line, without control or format characters
+ * (bidi marks among them), cut to [MAX_PROMPT_LABEL_CODE_POINTS], and escaped; [packageName] when nothing is left.
  */
 internal fun promptLabelHtml(label: CharSequence, packageName: String): String {
     val firstLine = label.toString().substringBefore(LINE_BREAKS)

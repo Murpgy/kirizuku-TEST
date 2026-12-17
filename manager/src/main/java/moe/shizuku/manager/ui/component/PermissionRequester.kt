@@ -21,9 +21,7 @@ class PermissionRequester(
     val request: (String) -> Unit,
 )
 
-/**
- * Requests a runtime permission and redirects to App info once Android stops showing its rationale dialog.
- */
+/** Requests a runtime permission and redirects to App info once Android stops showing its rationale dialog. */
 @Composable
 fun rememberPermissionRequester(onResult: () -> Unit): PermissionRequester {
     val context = LocalContext.current

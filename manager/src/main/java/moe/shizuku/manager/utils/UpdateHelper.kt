@@ -209,7 +209,10 @@ object UpdateHelper {
     suspend fun update(release: Release) {
         if (_installProgress.value != InstallProgress.Idle) return
         _installProgress.value =
-            InstallProgress.Downloading(release, downloadProgressOf(downloadedBytes = 0L, totalBytes = release.sizeBytes))
+            InstallProgress.Downloading(
+                release,
+                downloadProgressOf(downloadedBytes = 0L, totalBytes = release.sizeBytes),
+            )
         try {
             val apk = prepareApk(release)
             when {

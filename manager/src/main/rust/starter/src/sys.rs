@@ -141,9 +141,8 @@ pub fn open_log(path: &CStr, max_bytes: u64) -> Option<Fd> {
 /// Returns `Ok(None)` when another starter already holds the lock.
 pub fn try_lock_exclusive(path: &CStr) -> Result<Option<Fd>, Errno> {
     // SAFETY: `path` is a C string; `O_CLOEXEC` keeps the lock out of the forked server and `O_NOFOLLOW` refuses symlinks.
-    let fd = unsafe {
-        libc::open(path.as_ptr(), libc::O_RDWR | libc::O_CREAT | libc::O_CLOEXEC | libc::O_NOFOLLOW, 0o600)
-    };
+    let fd =
+        unsafe { libc::open(path.as_ptr(), libc::O_RDWR | libc::O_CREAT | libc::O_CLOEXEC | libc::O_NOFOLLOW, 0o600) };
     if fd < 0 {
         return Err(errno());
     }
@@ -162,11 +161,7 @@ pub fn try_lock_exclusive(path: &CStr) -> Result<Option<Fd>, Errno> {
         return Ok(Some(file));
     }
     let err = errno();
-    if err == Errno(libc::EWOULDBLOCK) || err == Errno(libc::EAGAIN) {
-        Ok(None)
-    } else {
-        Err(err)
-    }
+    if err == Errno(libc::EWOULDBLOCK) || err == Errno(libc::EAGAIN) { Ok(None) } else { Err(err) }
 }
 
 /// Up to `buf.len()` bytes of a file under `dir`; nothing when it cannot be read.

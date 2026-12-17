@@ -27,7 +27,7 @@ sealed interface GrantLifetime {
 
 /** Preset offered beside permanent and "Until…" choices. */
 enum class TemporaryGrantPreset(val lifetime: GrantLifetime.Timed) {
-    FIVE_MINUTES(GrantLifetime.Timed(5.minutes)),
+    FIVE_MINUTES(GrantLifetime.Timed(5.minutes))
 }
 
 /**

@@ -60,12 +60,7 @@ class PostStartTogglesTest {
 
     @Test
     fun `explicitly disabled Developer options hiding stays off`() {
-        val plan =
-            planPostStartToggles(
-                baseInput(
-                    developerOptionsPreference = DeveloperOptionsPreference.DISABLED,
-                )
-            )
+        val plan = planPostStartToggles(baseInput(developerOptionsPreference = DeveloperOptionsPreference.DISABLED))
         assertFalse(plan.autoEnableDeveloperOptionsHiding)
         assertFalse(plan.hideDeveloperOptions)
     }

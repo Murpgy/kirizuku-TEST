@@ -43,15 +43,16 @@ class HealthCheckTest {
     fun `missing required items need attention with direct repair actions`() {
         val byId =
             evaluateHealth(
-                    healthySnapshot().copy(
-                        notificationsAllowed = false,
-                        localNetwork = OptionalPermissionState.Missing,
-                        hotspot = OptionalPermissionState.Missing,
-                        writeSecureSettings = false,
-                        batteryUnrestricted = false,
-                        backgroundRestricted = true,
-                        exactAlarms = ExactAlarmState.Missing,
-                    )
+                    healthySnapshot()
+                        .copy(
+                            notificationsAllowed = false,
+                            localNetwork = OptionalPermissionState.Missing,
+                            hotspot = OptionalPermissionState.Missing,
+                            writeSecureSettings = false,
+                            batteryUnrestricted = false,
+                            backgroundRestricted = true,
+                            exactAlarms = ExactAlarmState.Missing,
+                        )
                 )
                 .associateBy { it.id }
 
@@ -69,11 +70,12 @@ class HealthCheckTest {
     fun `ungranted optional features are marked optional rather than needs attention`() {
         val byId =
             evaluateHealth(
-                    healthySnapshot().copy(
-                        usageAccess = false,
-                        dump = false,
-                        accessibility = false,
-                    )
+                    healthySnapshot()
+                        .copy(
+                            usageAccess = false,
+                            dump = false,
+                            accessibility = false,
+                        )
                 )
                 .associateBy { it.id }
 

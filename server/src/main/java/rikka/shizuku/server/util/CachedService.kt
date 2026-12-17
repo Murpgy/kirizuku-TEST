@@ -4,9 +4,7 @@ import android.os.IInterface
 import kirizuku.log.Log
 import kirizuku.log.ServerEvent
 
-/**
- * A system service, asked for until it answers, re-fetched if its binder dies, and not retried once asking threw.
- */
+/** A system service, asked for until it answers, re-fetched if its binder dies, and not retried once asking threw. */
 class CachedService<T : Any>(
     private val ask: () -> T?,
     private val missing: (Throwable) -> ServerEvent,

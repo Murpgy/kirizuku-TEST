@@ -4,8 +4,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 /**
- * Single-invocation hidden-API exemption guard so Android 18+ runtimes never see repeated
- * exemption calls or fail process startup if exemption setup throws.
+ * Single-invocation hidden-API exemption guard so Android 18+ runtimes never see repeated exemption calls or fail
+ * process startup if exemption setup throws.
  */
 object HiddenApiExemption {
     private val exempted = AtomicBoolean(false)

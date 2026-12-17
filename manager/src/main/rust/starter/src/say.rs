@@ -139,7 +139,9 @@ impl Say<'_> {
             Self::NoLogPlace(dir) => out.around("warn: no writable place for the starter's log in ", dir, "\n"),
             Self::WrongUid(uid) => writeln!(out, "fatal: run Shizuku from the adb shell user (uid={uid})."),
             Self::AlreadyLocked => out.text("info: another starter is already running, exiting\n"),
-            Self::LockFailed(errno) => writeln!(out, "warn: could not acquire starter lock (errno={errno}), continuing"),
+            Self::LockFailed(errno) => {
+                writeln!(out, "warn: could not acquire starter lock (errno={errno}), continuing")
+            }
             Self::Begin => out.text("info: starter begin\n"),
             Self::Checking => out.text("info: checking for existing server processes...\n"),
             Self::Found(pid) => writeln!(out, "info: found active server process {pid}"),
