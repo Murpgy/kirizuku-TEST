@@ -344,7 +344,7 @@ object AdbStarter {
         hunt: WirelessPortHunt?,
         start: Start,
     ): AdbEndpoint.WirelessDebugging? {
-        val search = hunt ?: WirelessPortHunt(context, start, requesting = false)
+        val search = hunt ?: WirelessPortHunt(context, start, WirelessEnabling.Toggle)
         return try {
             search.fresh(exclude, timeoutMs)?.let { Port.of(it) }?.let { AdbEndpoint.WirelessDebugging(it) }
         } catch (e: CancellationException) {
