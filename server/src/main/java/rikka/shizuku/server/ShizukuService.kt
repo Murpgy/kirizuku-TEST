@@ -548,10 +548,10 @@ private constructor(
         data.enforceInterface(Protocol.DESCRIPTOR)
         if (!isManagerAppId(Binder.getCallingUid())) return false
         val out = checkNotNull(reply) { "a reply is expected" }
-        val active = configManager.activeTimedExpiries(nowElapsed(), nowWall())
+        val (uids, expiries) = configManager.activeTimedExpiries(nowElapsed(), nowWall()).toList().unzip()
         out.writeNoException()
-        out.writeIntArray(active.keys.toIntArray())
-        out.writeLongArray(active.values.toLongArray())
+        out.writeIntArray(uids.toIntArray())
+        out.writeLongArray(expiries.toLongArray())
         return true
     }
 
