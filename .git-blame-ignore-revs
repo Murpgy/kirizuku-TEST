@@ -2,3 +2,5 @@
 f3ef9638bc80e00692665f31973a3b018d182939
 # context-sensitive resolution: enum and sealed-type qualifiers dropped
 8591a78b8741da41d691b8c5c6956e04c9809faa
+# ktfmt and rustfmt over what landed unformatted
+f8de60553c342741c0782329176a79a8ac8cb046
