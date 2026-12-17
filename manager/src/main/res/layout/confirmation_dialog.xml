@@ -37,15 +37,18 @@
         style="@style/GrantPermissionsButtons.Middle"
         android:text="@string/grant_dialog_button_allow_once" />
 
+    <!-- Both are read through view binding inside an apply block, whose implicit receiver lint does not follow. -->
     <TextView
         android:id="@+id/button_5m"
         style="@style/GrantPermissionsButtons.Middle"
-        android:text="@string/grant_dialog_button_allow_5m" />
+        android:text="@string/grant_dialog_button_allow_5m"
+        tools:ignore="UnusedIds" />
 
     <TextView
         android:id="@+id/button_until"
         style="@style/GrantPermissionsButtons.Middle"
-        android:text="@string/grant_dialog_button_allow_until" />
+        android:text="@string/grant_dialog_button_allow_until"
+        tools:ignore="UnusedIds" />
 
     <TextView
         android:id="@android:id/button3"

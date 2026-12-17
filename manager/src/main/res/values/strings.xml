@@ -652,7 +652,6 @@
     <string name="labs_gate_stays_on">Some apps could not be changed, so the list stays on</string>
     <string name="labs_gate_not_all_blocked">Some apps on the list could not be blocked</string>
     <string name="intents_values">For automation apps</string>
-    <string name="intents_action_for">%1$s action</string>
     <string name="home_battery_warning">Shizuku may be killed in the background. Allow it to ignore battery optimizations.</string>
     <string name="batch_selected_count" tools:ignore="PluralsCandidate">%1$d selected</string>
     <string name="select_all">Select all</string>
@@ -868,7 +867,6 @@
     <string name="update_dialog_no_notes">This release has no notes.</string>
     <string name="update_dialog_on_github">See the release on GitHub</string>
     <string name="update_dialog_later">Later</string>
-    <string name="update_downloading">Downloading update…</string>
     <string name="update_downloading_progress">Downloading… %1$s / %2$s (%3$d%%)</string>
     <string name="update_downloading_bytes">Downloading… %1$s</string>
     <string name="update_verifying">Verifying update…</string>
@@ -1349,7 +1347,7 @@
     <string name="health_check_status_needs_attention">Needs attention</string>
     <string name="health_check_status_optional">Optional</string>
     <string name="health_check_status_unknown">Can’t confirm</string>
-    <string name="health_check_summary_counts">%1$d OK · %2$d need attention · %3$d can’t confirm</string>
+    <string name="health_check_summary_counts">OK: %1$d · Needs attention: %2$d · Can’t confirm: %3$d</string>
     <string name="health_check_write_secure_granted">Granted. kirizuku can change the debugging switches it needs.</string>
     <string name="health_check_write_secure_missing">Not granted. Loopback and automatic recovery may not be able to turn wireless debugging back on.\n[Important] On OPPO, OnePlus, and realme, enable “Disable permission monitoring” in Developer options; on Xiaomi, Redmi, and POCO, enable “USB debugging (Security settings)”. Then restart the service.</string>
     <string name="health_check_battery_unrestricted">Battery optimization is off for kirizuku.</string>

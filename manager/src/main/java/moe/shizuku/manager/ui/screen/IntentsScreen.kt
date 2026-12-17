@@ -1,5 +1,6 @@
 package moe.shizuku.manager.ui.screen
 
+import android.annotation.SuppressLint
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -153,7 +154,9 @@ fun IntentsScreen(onBack: () -> Unit) {
                                     trailingContent = {
                                         PillButtonQuiet(
                                             onClick = {
-                                                updateAllowlist(allowlist.filterNot { it.packageName == caller.packageName })
+                                                updateAllowlist(
+                                                    allowlist.filterNot { it.packageName == caller.packageName }
+                                                )
                                             }
                                         ) {
                                             Text(stringResource(R.string.intents_remove_app))
@@ -162,7 +165,8 @@ fun IntentsScreen(onBack: () -> Unit) {
                                 )
                             }
                         }
-                        // The one broadcast this app sends, which an automation must match to react to Shizuku stopping.
+                        // The one broadcast this app sends, which an automation must match to react to Shizuku
+                        // stopping.
                         item {
                             SegmentedListItem(
                                 headlineContent = { Text(stringResource(R.string.intents_status_broadcast)) },
@@ -262,12 +266,13 @@ private fun AutomationAppPickerDialog(
     var query by remember { mutableStateOf("") }
     val installed =
         remember(alreadyAllowed) {
+            // Only apps this app can see: ControlProvider pins a caller's signer through this same package manager.
+            @SuppressLint("QueryPermissionsNeeded")
             val apps =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0L))
                 } else {
-                    @Suppress("DEPRECATION")
-                    pm.getInstalledApplications(0)
+                    @Suppress("DEPRECATION") pm.getInstalledApplications(0)
                 }
             apps
                 .asSequence()
@@ -283,9 +288,10 @@ private fun AutomationAppPickerDialog(
     val filtered =
         remember(installed, query) {
             if (query.isBlank()) installed
-            else installed.filter { (label, pkg) ->
-                label.contains(query, ignoreCase = true) || pkg.contains(query, ignoreCase = true)
-            }
+            else
+                installed.filter { (label, pkg) ->
+                    label.contains(query, ignoreCase = true) || pkg.contains(query, ignoreCase = true)
+                }
         }
 
     CancelDialog(title = stringResource(R.string.intents_add_app), onDismiss = onDismiss) {

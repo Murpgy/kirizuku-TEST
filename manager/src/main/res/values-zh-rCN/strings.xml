@@ -649,7 +649,6 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="labs_gate_stays_on">部分应用无法更改，因此列表保持开启</string>
     <string name="labs_gate_not_all_blocked">列表中的部分应用无法被阻止</string>
     <string name="intents_values">供自动化应用使用</string>
-    <string name="intents_action_for">%1$s 操作</string>
     <string name="home_battery_warning">Shizuku 可能会在后台被终止。请允许它忽略电池优化。</string>
     <string name="batch_selected_count" tools:ignore="PluralsCandidate">已选择 %1$d 项</string>
     <string name="select_all">全选</string>
@@ -857,7 +856,6 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="update_dialog_no_notes">此版本没有更新说明。</string>
     <string name="update_dialog_on_github">在 GitHub 上查看此版本</string>
     <string name="update_dialog_later">稍后</string>
-    <string name="update_downloading">正在下载更新…</string>
     <string name="update_downloading_progress">正在下载… %1$s / %2$s（%3$d%%）</string>
     <string name="update_downloading_bytes">正在下载… %1$s</string>
     <string name="update_verifying">正在验证更新…</string>

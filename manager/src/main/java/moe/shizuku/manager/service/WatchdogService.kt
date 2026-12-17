@@ -16,10 +16,10 @@ import androidx.work.WorkManager
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -431,7 +431,7 @@ class WatchdogService : Service() {
     }
 
     override fun onDestroy() {
-        serviceScope.cancel()
+        serviceScope.coroutineContext.job.cancel()
         pendingRestart = false
         ShizukuStateMachine.removeListener(stateListener)
         val _ = runCatching { unregisterReceiver(screenOnReceiver) }
