@@ -16,8 +16,6 @@ import android.os.Parcelable
 import android.os.Process
 import android.os.ServiceManager
 import android.os.SystemClock
-import android.system.ErrnoException
-import android.system.Os
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.stream.Collectors
@@ -252,7 +250,7 @@ private constructor(
     }
 
     private fun recheckManager() {
-        val ai = managerApplicationInfo(manager) ?: return
+        val ai = ManagerApp.applicationInfo(manager) ?: return
         val _ = verifyManagerSignerOrExit()
         if (updateManagerAppId(ai)) apkWatch.watch(ai.sourceDir)
     }
@@ -689,7 +687,7 @@ private constructor(
             REQUIRED_SERVICES.forEach(::waitSystemService)
             val servicesWaitMs = SystemClock.uptimeMillis() - waitStarted
 
-            val managerApp = manager?.let(::managerApplicationInfo)
+            val managerApp = manager?.let(ManagerApp::applicationInfo)
             val managerSigner = manager?.let { resolvePackageSigner(it, 0) }
             if (manager == null || managerApp == null || managerSigner == null) {
                 val _ = Log.started(ServerStart.ManagerMissing(manager, servicesWaitMs, configManager.listing))
@@ -709,32 +707,8 @@ private constructor(
             }
         }
 
-        internal fun managerApplicationInfo(manager: String): ApplicationInfo? =
-            Android17Compat.getApplicationInfo(manager, 0, 0)
-
-        internal fun exitManagerMissing(): Nothing {
-            Log.ended(ServerExit.managerUninstalled())
-            exitProcess(ServerConstants.MANAGER_APP_NOT_FOUND)
-        }
-
         internal fun requestsPermission(pi: PackageInfo?): Boolean =
             pi?.requestedPermissions?.contains(PERMISSION) == true
-
-        /** A short path for the USB start command instead of the APK's randomised folder; one rename, never missing. */
-        @Synchronized
-        internal fun linkStarter(manager: String) {
-            val ai = managerApplicationInfo(manager) ?: return
-            val starter = File(ai.nativeLibraryDir, "libshizuku.so")
-            val link = File(ServerConstants.STARTER_LINK)
-            val staged = File(link.path + ".new")
-            try {
-                val _ = staged.delete()
-                Os.symlink(starter.path, staged.path)
-                Os.rename(staged.path, link.path)
-            } catch (e: ErrnoException) {
-                Log.event(ServerEvent.StarterLinkFailed(e))
-            }
-        }
 
         private const val PER_USER_UID_RANGE = 100_000
 

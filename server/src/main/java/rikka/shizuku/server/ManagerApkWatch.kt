@@ -9,9 +9,6 @@ import kirizuku.log.ServerEvent
 import kirizuku.log.ServerExit
 import kotlin.system.exitProcess
 import moe.shizuku.server.BuildConfig
-import rikka.shizuku.server.ShizukuService.Companion.exitManagerMissing
-import rikka.shizuku.server.ShizukuService.Companion.linkStarter
-import rikka.shizuku.server.ShizukuService.Companion.managerApplicationInfo
 
 private const val MANAGER_APK_SETTLE_MS = 1500L
 private const val UPGRADE_SELF_EXIT_MS = 5000L
@@ -43,7 +40,7 @@ internal class ManagerApkWatch(
      * goes before the package manager has recorded the new one.
      */
     fun watch(sourceDir: String) {
-        linkStarter(manager)
+        ManagerApp.linkStarter(manager)
         if (!start(sourceDir)) {
             retry()
             return
@@ -51,7 +48,7 @@ internal class ManagerApkWatch(
         val _ =
             mainHandler.postDelayed(
                 {
-                    val installed = managerApplicationInfo(manager) ?: return@postDelayed exitManagerMissing()
+                    val installed = ManagerApp.applicationInfo(manager) ?: return@postDelayed ManagerApp.exitMissing()
                     onInstalled(installed)
                     if (sourceDir != installed.sourceDir || !File(sourceDir).exists()) {
                         onManagerApkChanged()
@@ -80,17 +77,17 @@ internal class ManagerApkWatch(
     }
 
     private fun onManagerApkChanged(settleRetry: Int = 0) {
-        val installed = managerApplicationInfo(manager)
+        val installed = ManagerApp.applicationInfo(manager)
         if (installed == null) {
             val delay = nextUpgradeSettleDelayMs(settleRetry)
             if (delay != null) {
                 val _ = mainHandler.postDelayed({ onManagerApkChanged(settleRetry + 1) }, delay)
                 return
             }
-            exitManagerMissing()
+            ManagerApp.exitMissing()
         }
         onInstalled(installed)
-        linkStarter(manager)
+        ManagerApp.linkStarter(manager)
         val starterFile = File(installed.nativeLibraryDir, "libshizuku.so")
         val decision =
             decideServerUpgrade(
