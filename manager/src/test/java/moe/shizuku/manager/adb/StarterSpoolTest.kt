@@ -30,8 +30,8 @@ import org.junit.Test
  */
 class StarterSpoolTest {
 
-    // Read from disk like the schema file: the app's packaging excludes strip unit tests' Java resources too.
-    private val spool = File("src/test/resources/starter-spool.jsonl").readText()
+    // Beside the starter that writes it, like the other natives' samples.
+    private val spool = File("src/main/rust/starter/starter-spool.jsonl").readText()
 
     /** Late enough for neither sample record to have aged out. */
     private fun host() = FakeHost(wallMs = 1_800_000_100_000L)
