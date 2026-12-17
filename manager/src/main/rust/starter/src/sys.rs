@@ -151,7 +151,12 @@ pub fn try_lock_exclusive(path: &CStr) -> Result<Option<Fd>, Errno> {
     let mut stat: libc::stat = unsafe { core::mem::zeroed() };
     // SAFETY: `file.0` is an open descriptor owned by `file` and `stat` is writable.
     check(unsafe { libc::fstat(file.0, &raw mut stat) })?;
-    if (stat.st_mode & u32::from(libc::S_IFMT)) != u32::from(libc::S_IFREG) || stat.st_uid != uid() {
+    #[allow(
+        clippy::useless_conversion,
+        reason = "mode_t is u16 on 32-bit Android, u32 on 64-bit; st_mode is u32 on both"
+    )]
+    let (format_mask, regular) = (u32::from(libc::S_IFMT), u32::from(libc::S_IFREG));
+    if (stat.st_mode & format_mask) != regular || stat.st_uid != uid() {
         return Err(Errno(libc::EPERM));
     }
     // SAFETY: `file.0` is an open descriptor owned by `file`.
