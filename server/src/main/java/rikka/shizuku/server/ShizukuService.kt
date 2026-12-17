@@ -139,16 +139,15 @@ private constructor(
         packages.forEach {
             val _ = Android17Compat.revokeRuntimePermission(it, PERMISSION, userId)
         }
-        val clientPackage = if (pid > 0) clients.find(uid, pid)?.packageName else null
-        val recordedPackages = if (clientPackage != null) (packages + clientPackage).distinct() else packages
+        // The wire's pid is 0 or less when no prompt waits for this grant.
+        val prompted = if (pid > 0) clients.find(uid, pid) else null
+        val recordedPackages = (packages + listOfNotNull(prompted?.packageName)).distinct()
         val signer = resolveUidSigner(uid, recordedPackages)
         val stored = signer != null && configManager.setTimedGrant(uid, recordedPackages, lease, signer)
         if (stored) {
             scheduleNextExpiry()
             clients.ofUid(uid).forEach { clients.setAllowed(it.id, true) }
-            if (pid > 0) {
-                clients.find(uid, pid)?.dispatchPermissionResult(requestCode, Allowed)
-            }
+            prompted?.dispatchPermissionResult(requestCode, Allowed)
         }
         return stored
     }

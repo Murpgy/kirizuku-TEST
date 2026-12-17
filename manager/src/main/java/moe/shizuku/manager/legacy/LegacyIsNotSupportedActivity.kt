@@ -2,7 +2,6 @@ package moe.shizuku.manager.legacy
 
 import android.app.Activity
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Bundle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -10,6 +9,9 @@ import moe.shizuku.manager.MainActivity
 import moe.shizuku.manager.R
 import moe.shizuku.manager.app.AppActivity
 import moe.shizuku.manager.ktx.toHtml
+import moe.shizuku.manager.utils.labelOrPackage
+import moe.shizuku.manager.utils.promptLabel
+import moe.shizuku.manager.utils.promptLabelHtml
 import rikka.html.text.HtmlCompat
 
 class LegacyIsNotSupportedActivity : AppActivity() {
@@ -39,14 +41,17 @@ class LegacyIsNotSupportedActivity : AppActivity() {
                 return
             }
 
-        val label = loadLabel(ai)
+        val label = ai.labelOrPackage(packageManager)
         val v3Support = ai.metaData?.getBoolean("moe.shizuku.client.V3_SUPPORT") == true
         val title = if (v3Support) R.string.dialog_requesting_legacy_title else R.string.dialog_legacy_not_support_title
         val message =
             if (v3Support) R.string.dialog_requesting_legacy_message else R.string.dialog_legacy_not_support_message
         MaterialAlertDialogBuilder(this)
-            .setTitle(getString(title, label))
-            .setMessage(getString(message, label).toHtml(HtmlCompat.FROM_HTML_OPTION_TRIM_WHITESPACE))
+            .setTitle(getString(title, promptLabel(label, ai.packageName)))
+            .setMessage(
+                getString(message, promptLabelHtml(label, ai.packageName).value)
+                    .toHtml(HtmlCompat.FROM_HTML_OPTION_TRIM_WHITESPACE)
+            )
             .setPositiveButton(android.R.string.ok, null)
             .apply {
                 if (v3Support) {
@@ -65,13 +70,4 @@ class LegacyIsNotSupportedActivity : AppActivity() {
             .setCancelable(false)
             .show()
     }
-
-    // Reads another app's resources, which a broken APK can fail in any way; its package name will do.
-    @Suppress("TooGenericExceptionCaught", "SwallowedException")
-    private fun loadLabel(ai: ApplicationInfo): CharSequence =
-        try {
-            ai.loadLabel(packageManager)
-        } catch (e: Exception) {
-            ai.packageName
-        }
 }

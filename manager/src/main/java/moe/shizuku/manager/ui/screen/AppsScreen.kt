@@ -277,7 +277,7 @@ private class AppsState(
                         when (lifetime) {
                             GrantLifetime.Permanent -> AuthorizationManager.grant(uid)
                             is GrantLifetime.Timed -> {
-                                val _ = TemporaryGrants.grant(uid, lifetime.duration.inWholeMilliseconds)
+                                val _ = TemporaryGrants.grant(uid, lifetime, prompt = null)
                             }
                         }
                     }

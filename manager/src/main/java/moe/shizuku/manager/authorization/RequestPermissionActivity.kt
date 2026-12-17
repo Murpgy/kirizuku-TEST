@@ -1,8 +1,10 @@
 package moe.shizuku.manager.authorization
 
 import android.app.Dialog
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.os.Process
 import android.text.method.LinkMovementMethod
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -25,6 +27,8 @@ import moe.shizuku.manager.log.ClientEvent
 import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.utils.ShizukuStateMachine
+import moe.shizuku.manager.utils.labelOrPackage
+import moe.shizuku.manager.utils.promptLabelHtml
 import rikka.core.res.resolveColor
 import rikka.html.text.HtmlCompat
 import rikka.shizuku.Shizuku
@@ -36,27 +40,25 @@ class RequestPermissionActivity : AppActivity() {
 
     private companion object {
         const val BINDER_WAIT_MS = 5000L
-        const val SHELL_UID = 2000
     }
 
     private lateinit var dialog: Dialog
 
     // A binder call rethrows whatever the server threw; the request is then left to time out on the client.
     @Suppress("TooGenericExceptionCaught")
-    private fun setResult(
-        requestUid: Int,
-        requestPid: Int,
-        requestCode: Int,
-        allowed: Boolean,
-        onetime: Boolean,
-    ): Boolean {
+    private fun setResult(request: PermissionRequest, allowed: Boolean, onetime: Boolean): Boolean {
         val decision =
             PermissionDecision(
                 if (allowed) Allowed else Denied,
                 if (onetime) OneTime else Permanent,
             )
         return try {
-            ShizukuManager.dispatchPermissionConfirmationResult(requestUid, requestPid, requestCode, decision)
+            ShizukuManager.dispatchPermissionConfirmationResult(
+                request.uid,
+                request.prompt.pid,
+                request.prompt.requestCode,
+                decision,
+            )
             true
         } catch (e: Exception) {
             Log.event(ClientEvent(PERMISSION_RESULT_FAILED, error = ErrorClass.of(e)))
@@ -67,7 +69,8 @@ class RequestPermissionActivity : AppActivity() {
     private fun checkSelfPermission(): Boolean {
         // A server that is not the adb shell (one left running by an older build) is not limited
         // the way adb is: it can grant runtime permissions itself, whatever this check answers.
-        val notAdbShell = runCatching { Shizuku.requireServer().uid }.getOrDefault(SHELL_UID) != SHELL_UID
+        val notAdbShell =
+            runCatching { Shizuku.requireServer().uid }.getOrDefault(Process.SHELL_UID) != Process.SHELL_UID
         val permission = ShizukuPermission.checkRemote("android.permission.GRANT_RUNTIME_PERMISSIONS") == Allowed
         if (permission || notAdbShell) return true
 
@@ -113,43 +116,41 @@ class RequestPermissionActivity : AppActivity() {
         super.onCreate(savedInstanceState)
         window.enableOverlayProtection()
 
-        val uid = intent.getIntExtra("uid", -1)
-        val pid = intent.getIntExtra("pid", -1)
-        val requestCode = intent.getIntExtra("requestCode", -1)
-        val ai = IntentCompat.getParcelableExtra(intent, "applicationInfo", ApplicationInfo::class.java)
-        when {
-            uid == -1 || pid == -1 || ai == null || !waitForBinder() -> finish()
-            !checkSelfPermission() -> setResult(uid, pid, requestCode, allowed = false, onetime = true)
-            else -> showConfirmation(uid, pid, requestCode, ai)
+        val request = intent.permissionRequest()
+        if (request == null || !waitForBinder()) {
+            finish()
+            return
+        }
+        if (checkSelfPermission()) {
+            showConfirmation(request)
+        } else {
+            val _ = setResult(request, allowed = false, onetime = true)
         }
     }
 
-    private fun showConfirmation(uid: Int, pid: Int, requestCode: Int, ai: ApplicationInfo) {
-        val label = promptLabelHtml(loadLabel(ai), ai.packageName)
+    private fun showConfirmation(request: PermissionRequest) {
+        val app = request.app
+        val label = promptLabelHtml(app.labelOrPackage(packageManager), app.packageName)
 
         val binding =
             ConfirmationDialogBinding.inflate(layoutInflater).apply {
-                button1.setOnClickListener {
-                    grantStored(uid, pid, requestCode, GrantLifetime.Permanent)
-                }
-                button2.setOnClickListener { grantOneTime(uid, pid, requestCode) }
-                button5m.setOnClickListener {
-                    grantStored(uid, pid, requestCode, TemporaryGrantPreset.FIVE_MINUTES.lifetime)
-                }
+                button1.setOnClickListener { grantStored(request, GrantLifetime.Permanent) }
+                button2.setOnClickListener { grantOneTime(request) }
+                button5m.setOnClickListener { grantStored(request, TemporaryGrantPreset.FIVE_MINUTES.lifetime) }
                 buttonUntil.setOnClickListener {
                     showGrantUntilTimePicker(this@RequestPermissionActivity) { lifetime ->
-                        grantStored(uid, pid, requestCode, lifetime)
+                        grantStored(request, lifetime)
                     }
                 }
                 button3.setOnClickListener {
-                    setResult(uid, pid, requestCode, allowed = false, onetime = true)
+                    setResult(request, allowed = false, onetime = true)
                     dialog.dismiss()
                 }
                 title.text =
                     HtmlCompat.fromHtml(
                         getString(
                             R.string.permission_warning_template,
-                            label,
+                            label.value,
                             getString(R.string.permission_group_description),
                         )
                     )
@@ -166,22 +167,16 @@ class RequestPermissionActivity : AppActivity() {
         dialog.show()
     }
 
-    private fun grantStored(uid: Int, pid: Int, requestCode: Int, lifetime: GrantLifetime) {
+    private fun grantStored(request: PermissionRequest, lifetime: GrantLifetime) {
         lifecycleScope.launch {
             if (GrantAuthenticator.authenticate(this@RequestPermissionActivity)) {
                 withContext(Dispatchers.IO) {
                     when (lifetime) {
                         GrantLifetime.Permanent -> {
-                            val _ = setResult(uid, pid, requestCode, allowed = true, onetime = false)
+                            val _ = setResult(request, allowed = true, onetime = false)
                         }
                         is GrantLifetime.Timed -> {
-                            val _ =
-                                TemporaryGrants.grant(
-                                    uid = uid,
-                                    durationMs = lifetime.duration.inWholeMilliseconds,
-                                    pid = pid,
-                                    requestCode = requestCode,
-                                )
+                            val _ = TemporaryGrants.grant(request.uid, lifetime, request.prompt)
                         }
                     }
                 }
@@ -190,21 +185,24 @@ class RequestPermissionActivity : AppActivity() {
         }
     }
 
-    private fun grantOneTime(uid: Int, pid: Int, requestCode: Int) {
+    private fun grantOneTime(request: PermissionRequest) {
         lifecycleScope.launch {
             if (GrantAuthenticator.authenticate(this@RequestPermissionActivity)) {
-                withContext(Dispatchers.IO) { setResult(uid, pid, requestCode, allowed = true, onetime = true) }
+                withContext(Dispatchers.IO) { setResult(request, allowed = true, onetime = true) }
                 dialog.dismiss()
             }
         }
     }
+}
 
-    // Reads another app's resources, which a broken APK can fail in any way; its package name will do.
-    @Suppress("TooGenericExceptionCaught", "SwallowedException")
-    private fun loadLabel(ai: ApplicationInfo): CharSequence =
-        try {
-            ai.loadLabel(packageManager)
-        } catch (e: Exception) {
-            ai.packageName
-        }
+/** What the server's prompt intent carries, checked once. */
+internal class PermissionRequest(val uid: Int, val prompt: PromptReply, val app: ApplicationInfo)
+
+// Internal: a private one would need a synthetic accessor for the activity.
+internal fun Intent.permissionRequest(): PermissionRequest? {
+    val uid = getIntExtra("uid", -1)
+    val pid = getIntExtra("pid", -1)
+    val app = IntentCompat.getParcelableExtra(this, "applicationInfo", ApplicationInfo::class.java)
+    return if (uid < 0 || pid < 0 || app == null) null
+    else PermissionRequest(uid, PromptReply(pid, getIntExtra("requestCode", -1)), app)
 }
