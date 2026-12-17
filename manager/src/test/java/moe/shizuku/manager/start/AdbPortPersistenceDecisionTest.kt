@@ -1,5 +1,6 @@
 package moe.shizuku.manager.start
 
+import moe.shizuku.manager.adb.Port
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -83,14 +84,14 @@ class AdbPortPersistenceDecisionTest {
 
     @Test
     fun `a port set outside kirizuku is never written over`() {
-        assertFalse(mayWritePort(current = 5037, written = false))
+        assertFalse(mayWritePort(current = Port.of(5037), written = false))
     }
 
     @Test
     fun `an unset or unreadable port, or one kirizuku wrote, may be written`() {
         assertTrue(mayWritePort(current = null, written = false))
-        assertTrue(mayWritePort(current = 0, written = false))
-        assertTrue(mayWritePort(current = 5037, written = true))
+        assertTrue(mayWritePort(current = Port.of(0), written = false))
+        assertTrue(mayWritePort(current = Port.of(5037), written = true))
     }
 
     @Test

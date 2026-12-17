@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.adb.Port
 import moe.shizuku.manager.log.AdbPortEvent
 import moe.shizuku.manager.log.AdbPortWhat
 import moe.shizuku.manager.log.ErrorClass
@@ -155,7 +156,10 @@ object AdbPortPersistence {
         if (!shouldAutoPersistPort(facts, current = null)) return
 
         val current = read()
-        if (shouldAutoPersistPort(facts, current) && mayWritePort(current, ShizukuSettings.getPersistAdbPort())) {
+        if (
+            shouldAutoPersistPort(facts, current) &&
+                mayWritePort(current?.let(Port::of), ShizukuSettings.getPersistAdbPort())
+        ) {
             writeAutoPort(facts.wanted)
         }
     }
@@ -219,7 +223,7 @@ internal fun shouldAutoPersistPort(facts: PortFallbackFacts, current: Int?): Boo
  * A port set outside kirizuku is somebody else's: the fallback writes over an unset (or unreadable) property, or one
  * kirizuku wrote ([written]), never adopting another's value as its own, since it would later clear it.
  */
-internal fun mayWritePort(current: Int?, written: Boolean): Boolean = current == null || current <= 0 || written
+internal fun mayWritePort(current: Port?, written: Boolean): Boolean = current == null || written
 
 internal fun shouldClearAutoPort(autoApplied: Boolean, overLoopback: Boolean, tcpMode: Boolean): Boolean =
     autoApplied && (!overLoopback || !tcpMode)
