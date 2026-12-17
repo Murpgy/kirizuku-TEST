@@ -1,12 +1,19 @@
 package moe.shizuku.manager.manage
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingValueTest {
 
-    private val services = "enabled_accessibility_services"
+    private val services = ReadBack.COMPONENT_LIST
+
+    @Test
+    fun `the accessibility service list is read back as components`() {
+        val key = Signal.ACCESSIBILITY.keys.single { it.name == "enabled_accessibility_services" }
+        assertEquals(ReadBack.COMPONENT_LIST, key.readBack)
+    }
 
     @Test
     fun `accessibility services kept in another order or with short class names are the same list`() {
@@ -31,8 +38,8 @@ class SettingValueTest {
 
     @Test
     fun `any other setting must read back exactly`() {
-        assertTrue(sameSettingValue("adb_enabled", read = "1", written = "1"))
-        assertFalse(sameSettingValue("adb_enabled", read = "1", written = "01"))
-        assertFalse(sameSettingValue("adb_enabled", read = null, written = ""))
+        assertTrue(sameSettingValue(ReadBack.EXACT, read = "1", written = "1"))
+        assertFalse(sameSettingValue(ReadBack.EXACT, read = "1", written = "01"))
+        assertFalse(sameSettingValue(ReadBack.EXACT, read = null, written = ""))
     }
 }

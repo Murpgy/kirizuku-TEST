@@ -47,9 +47,18 @@ data class SettingKey(
      * Written back when nothing was recorded; null where only the user's own value will do (service list, DNS host).
      */
     val visible: String? = null,
+    val readBack: ReadBack = ReadBack.EXACT,
 ) {
     val id: String
         get() = "$namespace/$name"
+}
+
+/** How a written value is recognised when read back. */
+enum class ReadBack {
+    EXACT,
+
+    /** A list of components the platform may reorder and shorten the class names of. */
+    COMPONENT_LIST,
 }
 
 /**
@@ -76,7 +85,7 @@ enum class Signal(
         R.string.accessibility_services,
         // The list first both ways: the switch on with an empty list is turned back off by the platform, for good.
         listOf(
-            SettingKey("secure", ACCESSIBILITY_SERVICES, ""),
+            SettingKey("secure", "enabled_accessibility_services", "", readBack = ReadBack.COMPONENT_LIST),
             SettingKey("secure", "accessibility_enabled", "0", visible = "1"),
         ),
     ),
@@ -560,20 +569,18 @@ object Hiding {
                     // is.
                     isRedacted(key) -> true
                     // An accepted write is not a setting the platform is using.
-                    else -> sameSettingValue(key.name, readKey(key), value)
+                    else -> sameSettingValue(key.readBack, readKey(key), value)
                 }
             }
             .getOrDefault(false)
 }
 
-private const val ACCESSIBILITY_SERVICES = "enabled_accessibility_services"
-
-/**
- * Whether [read] is the [written] value the platform kept. It may reorder the accessibility services it keeps and
- * shorten their class names, so that list is the same when its components are.
- */
-internal fun sameSettingValue(name: String, read: String?, written: String?): Boolean =
-    if (name == ACCESSIBILITY_SERVICES) componentsOf(read) == componentsOf(written) else read == written
+/** Whether [read] is the [written] value the platform kept. */
+internal fun sameSettingValue(readBack: ReadBack, read: String?, written: String?): Boolean =
+    when (readBack) {
+        ReadBack.EXACT -> read == written
+        ReadBack.COMPONENT_LIST -> componentsOf(read) == componentsOf(written)
+    }
 
 private fun componentsOf(services: String?): Set<String> =
     services.orEmpty().split(':').mapNotNull(::fullComponentName).toSet()
