@@ -490,19 +490,27 @@ class AdbStartRun(
                 return@launch
             }
 
-            // The server went away again within START_SETTLE_MS: once more.
-            val _ =
-                runCatching {
-                        Log.work(again, request) {
-                            AdbStarter.startAdb(applicationContext, started, again, openTcpPort = usbMethod)
-                            Starter.waitForBinder()
-                            AdbStarter.recordStartedPids(again)
-                            again.outcome = STARTED
-                            reconcileAndApplyTogglesLater()
+            // The server went away again within START_SETTLE_MS: once more, in flight like any start, so none begins
+            // over it.
+            reserveAttempt()
+            try {
+                val _ =
+                    runCatching {
+                            Log.work(again, request) {
+                                AdbStarter.startAdb(applicationContext, started, again, openTcpPort = usbMethod)
+                                Starter.waitForBinder()
+                                AdbStarter.recordStartedPids(again)
+                                again.outcome = STARTED
+                                reconcileAndApplyTogglesLater()
+                            }
                         }
-                    }
-                    // startAdb set STARTING; left there, later starts join a start that already ended.
-                    .onFailure { ShizukuStateMachine.markStartFailed() }
+                        .onFailure { if (it is CancellationException) throw it }
+                        // startAdb set STARTING; left there, later starts join a start that already ended. With
+                        // another start in flight, STARTING is that start's to end.
+                        .onFailure { if (inFlightCount.get() == 1) ShizukuStateMachine.markStartFailed() }
+            } finally {
+                releaseReservation()
+            }
         }
     }
 
