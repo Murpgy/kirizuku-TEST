@@ -54,8 +54,6 @@ import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PackageName
 import moe.shizuku.manager.manage.AppFirewall
 import moe.shizuku.manager.manage.AppOps
-import moe.shizuku.manager.manage.AutoStartGate
-import moe.shizuku.manager.manage.BlockedGates
 import moe.shizuku.manager.manage.FirewallKey
 import moe.shizuku.manager.manage.FirewallList
 import moe.shizuku.manager.manage.Hiding
@@ -67,6 +65,9 @@ import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.manage.PinnedApps
 import moe.shizuku.manager.manage.Signal
 import moe.shizuku.manager.manage.firewallKey
+import moe.shizuku.manager.manage.gate.AutoStartGate
+import moe.shizuku.manager.manage.gate.BlockedGates
+import moe.shizuku.manager.manage.gate.FirewallGate
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppFilterChip
@@ -253,46 +254,21 @@ private class ToggleListState(
         require(feature.signal == null) { "A hiding list has no switch" }
         gateOn = checked
         scope.launch {
-            var refused = false
-            val now =
+            val (reached, now) =
                 withContext(Dispatchers.IO) {
-                    // Shared with the tile and widget, so all of them agree.
-                    refused = if (feature == AUTOSTART) !AutoStartGate.setOn(checked) else !setFirewallGate(checked)
-                    readBlocked(feature)
+                    val reached =
+                        if (feature == AUTOSTART) AutoStartGate.setOn(checked) else FirewallGate.setOn(context, checked)
+                    reached to readBlocked(feature)
                 }
             blocked = now
             // As saved, not as asked: a write that failed can leave the gate either way.
             gateOn = BlockedGates.isEnabled(feature.name)
-            if (refused) {
+            if (!reached) {
                 val message = if (checked) R.string.labs_gate_not_all_blocked else R.string.labs_gate_stays_on
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
             version++
         }
-    }
-
-    /**
-     * The firewall has no rule of its own, so off records the list and unblocks it, on re-blocks it: a round trip
-     * returns exactly what was there. False when an app would not unblock, and the gate stays on.
-     */
-    private suspend fun setFirewallGate(checked: Boolean): Boolean {
-        val key = feature.name
-        if (checked) {
-            val kept = BlockedGates.kept(key)
-            val failed = kept.filterNot { app -> writeBlocked(app, true) }
-            BlockedGates.setEnabled(key, BlockedGates.onAfterArming(kept, failed))
-            return failed.isEmpty()
-        }
-        // Off only once everything was actually unblocked (#101).
-        val current = FirewallList.readFirewallBlockedInstalled()
-        val stayed = current.filterNot { app -> writeBlocked(app, false) }
-        if (stayed.isEmpty()) {
-            BlockedGates.setKept(key, current)
-            BlockedGates.setEnabled(key, false)
-        } else {
-            BlockedGates.setEnabled(key, true)
-        }
-        return stayed.isEmpty()
     }
 
     // Acts on what is shown, so a search chooses the subset; pins are exactly what bulk changes skip.

@@ -13,7 +13,7 @@ import moe.shizuku.manager.accessibility.AccessibilityKeepAlive
 import moe.shizuku.manager.accessibility.AccessibilityKeepAliveService
 import moe.shizuku.manager.manage.AppFirewall
 import moe.shizuku.manager.manage.AppOps
-import moe.shizuku.manager.manage.AutoStartGate
+import moe.shizuku.manager.manage.gate.AutoStartGate
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.service.RingerLockService
 import moe.shizuku.manager.shell.ShellBookmarks

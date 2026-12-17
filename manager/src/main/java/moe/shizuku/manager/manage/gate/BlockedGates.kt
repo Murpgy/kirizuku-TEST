@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.manage.gate
 
 import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuSettings
@@ -41,9 +41,27 @@ object BlockedGates {
         ShizukuSettings.getPreferences().edit { putStringSet(KEPT_PREFIX + key, packages.toSet()) }
     }
 
-    /**
-     * Whether a gate is on after turning it on re-blocked all but [failed] of [kept]: on while any app is blocked, the
-     * same rule that keeps it on when one cannot be let go; an empty list blocks nothing to fail at.
-     */
+    /** On while any app of [kept] is blocked again; an empty list has nothing to fail at. */
     fun onAfterArming(kept: Set<String>, failed: List<String>): Boolean = kept.isEmpty() || failed.size < kept.size
+
+    /**
+     * Arms or disarms the gate under [key], answering whether it ended up as asked. [blocked] reads what the platform
+     * blocks now and [write] blocks or unblocks one app. Off only reads as off once every app was actually let go
+     * (issue #101): one that stays blocked leaves the gate on.
+     *
+     * Called off the main thread: every app is one platform call.
+     */
+    fun set(key: String, on: Boolean, blocked: () -> Set<String>, write: (String, Boolean) -> Boolean): Boolean {
+        if (on) {
+            val kept = kept(key)
+            val failed = kept.filterNot { app -> write(app, true) }
+            setEnabled(key, onAfterArming(kept, failed))
+            return failed.isEmpty()
+        }
+        val current = blocked()
+        val stayed = current.filterNot { app -> write(app, false) }
+        if (stayed.isEmpty()) setKept(key, current)
+        setEnabled(key, stayed.isNotEmpty())
+        return stayed.isEmpty()
+    }
 }
