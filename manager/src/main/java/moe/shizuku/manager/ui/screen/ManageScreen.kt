@@ -73,11 +73,9 @@ import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ProgressDialog
-import moe.shizuku.manager.ui.component.RefreshBox
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedListItem
-import moe.shizuku.manager.ui.component.TelevisionRefreshButton
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.filter.FilterButton
@@ -143,9 +141,6 @@ private class ManageState(private val context: Context, private val scope: Corou
     /** By identity, for the rows: the platform's package records do not define equality. */
     private val copies by derivedStateOf { listed.entries.associate { (app, info) -> info to app } }
     var loading by mutableStateOf(true)
-    // While set, the list is re-read behind the rows on screen, so it never blinks back to blank.
-    var refreshing by mutableStateOf(false)
-    var refreshKey by mutableIntStateOf(0)
     var query by mutableStateOf("")
     var searchOpen by mutableStateOf(false)
     var version by mutableIntStateOf(0)
@@ -162,8 +157,7 @@ private class ManageState(private val context: Context, private val scope: Corou
     private var derivedFor by mutableIntStateOf(-1)
 
     suspend fun load() {
-        // A pull re-reads by definition; everything else reads once per version.
-        if (!refreshing && loadedFor == version) return
+        if (loadedFor == version) return
 
         loading = true
         listed =
@@ -172,7 +166,6 @@ private class ManageState(private val context: Context, private val scope: Corou
             }
         loadedFor = version
         loading = false
-        refreshing = false
     }
 
     suspend fun loadLauncherless() {
@@ -186,15 +179,9 @@ private class ManageState(private val context: Context, private val scope: Corou
         derivedFor = version
     }
 
-    fun refresh() {
-        refreshing = true
-        derivedFor = -1
-        refreshKey++
-    }
-
     /**
-     * A refresh replaces [apps] while the list can still hand back the rows it drew from the old ones for a frame;
-     * those are read from their uid.
+     * A reload replaces [apps] while the list can still hand back the rows it drew from the old ones for a frame; those
+     * are read from their uid.
      */
     fun copyOf(pi: PackageInfo): UserPackage = copies[pi] ?: pi.userPackageOrOwn()
 
@@ -249,7 +236,7 @@ fun ManageScreen(
     val sort = rememberAppSort("APP_OPS")
     var open by rememberSaveable(stateSaver = UserPackageSaver) { mutableStateOf<UserPackage?>(null) }
 
-    LaunchedEffect(state.version, state.refreshKey) { state.load() }
+    LaunchedEffect(state.version) { state.load() }
     LaunchedEffect(state.apps, state.version) { state.loadLauncherless() }
 
     val rowUsers = remember(state.apps) { state.apps.mapTo(HashSet()) { state.copyOf(it).user } }
@@ -308,41 +295,35 @@ fun ManageScreen(
 
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             val listState = rememberLazyListState()
-            RefreshBox(
-                isRefreshing = state.refreshing,
-                onRefresh = state::refresh,
+            LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
+                contentPadding =
+                    PaddingValues(
+                        start = 16.dp,
+                        top = 4.dp,
+                        end = 16.dp,
+                        bottom = bottomPadding,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding =
-                        PaddingValues(
-                            start = 16.dp,
-                            top = 4.dp,
-                            end = 16.dp,
-                            bottom = bottomPadding,
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(shown, key = { state.copyOf(it).rowKey() }) { pi ->
-                        val app = state.copyOf(pi)
-                        ManageRow(
-                            state,
-                            pi,
-                            app,
-                            removed = pi.applicationInfo == null,
-                            onOpen = { open = app },
-                        )
-                    }
+                items(shown, key = { state.copyOf(it).rowKey() }) { pi ->
+                    val app = state.copyOf(pi)
+                    ManageRow(
+                        state,
+                        pi,
+                        app,
+                        removed = pi.applicationInfo == null,
+                        onOpen = { open = app },
+                    )
                 }
+            }
 
-                if (shown.isEmpty()) {
-                    if (state.loading) {
-                        LoadingMessage()
-                    } else {
-                        EmptyMessage(stringResource(emptyManageRes(state.query, filter.value)))
-                    }
+            if (shown.isEmpty()) {
+                if (state.loading) {
+                    LoadingMessage()
+                } else {
+                    EmptyMessage(stringResource(emptyManageRes(state.query, filter.value)))
                 }
             }
 
@@ -416,7 +397,6 @@ private fun ManageTopBar(
                     contentDescription = stringResource(R.string.search_apps),
                 )
             }
-            TelevisionRefreshButton(state.refreshing, state::refresh)
             FilterButton(filter)
             AppDisplayButton(sort)
         },
