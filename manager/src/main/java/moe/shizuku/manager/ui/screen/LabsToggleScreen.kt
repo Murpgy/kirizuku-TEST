@@ -174,21 +174,13 @@ private class ToggleListState(
         // A hiding list has no switch: it hides from what it names, and an empty one hides nothing.
         feature.signal != null || BlockedGates.isEnabled(feature.name)
 
-    /** Autostart still acts on the running user's copy only; the firewall and the hiding lists act per copy. */
-    private val perCopy: Boolean
-        get() = feature == FIREWALL || feature.signal != null
-
-    fun slotKey(pi: PackageInfo): UserPackage =
-        if (perCopy) {
-            pi.userPackage() ?: UserPackage(UserId.self(), pi.packageName)
-        } else {
-            UserPackage(UserId.self(), pi.packageName)
-        }
+    /** Every list acts per copy; an app without application info is read as this user's. */
+    fun slotKey(pi: PackageInfo): UserPackage = pi.userPackage() ?: UserPackage(UserId.self(), pi.packageName)
 
     private suspend fun writeBlocked(app: UserPackage, shouldBlock: Boolean): Boolean =
         when {
             feature.signal != null -> HidingLists.setOnList(feature.signal, app, shouldBlock)
-            feature == AUTOSTART -> AppOps.setOpBlocked(app.packageName, feature.op, shouldBlock)
+            feature == AUTOSTART -> AppOps.setOpBlocked(app, feature.op, shouldBlock)
             else -> AppFirewall.setNetworkBlocked(context, app, shouldBlock)
         }
 
@@ -197,14 +189,7 @@ private class ToggleListState(
     suspend fun load() {
         loading = true
 
-        apps =
-            withContext(Dispatchers.IO) {
-                if (perCopy) {
-                    UserApps.installed(context, 0)
-                } else {
-                    InstalledPackages.all(context, 0)
-                }
-            }
+        apps = withContext(Dispatchers.IO) { UserApps.installed(context, 0) }
         blocked = readBlockedOffMain()
         loadedBlocked = blocked
         mobileOnly =
@@ -894,18 +879,16 @@ private fun BulkResultDialog(
     }
 }
 
-internal suspend fun readBlocked(feature: AppToggleFeature): Set<UserPackage> {
-    val self = UserId.self()
-    return when {
+internal suspend fun readBlocked(feature: AppToggleFeature): Set<UserPackage> =
+    when {
         feature.signal != null -> HidingLists.appsFor(feature.signal)
 
         !BlockedGates.isEnabled(feature.name) -> BlockedGates.kept(feature.name)
 
-        feature == AUTOSTART -> AppOps.readOpDeniedInstalled(feature.op).mapTo(mutableSetOf()) { UserPackage(self, it) }
+        feature == AUTOSTART -> AppOps.readOpDeniedInstalled(feature.op)
 
         else -> FirewallList.readFirewallBlockedInstalled()
     }
-}
 
 @Composable
 private fun bulkStateText(feature: AppToggleFeature, request: BulkToggleRequest): String =

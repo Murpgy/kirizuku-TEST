@@ -229,7 +229,11 @@ private class ManageState(private val context: Context, private val scope: Corou
                 val changed =
                     withContext(Dispatchers.IO) {
                         runCatching {
-                                AppOps.setOp(target.packageName, request.choice.name, request.mode)
+                                AppOps.setOp(
+                                    UserPackage(UserId.self(), target.packageName),
+                                    request.choice.name,
+                                    request.mode,
+                                )
                             }
                             .getOrDefault(false)
                     }

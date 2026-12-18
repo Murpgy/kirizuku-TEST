@@ -1,6 +1,9 @@
 package moe.shizuku.manager.manage
 
 import android.content.Context
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.Users
 import moe.shizuku.manager.utils.Shell
 import moe.shizuku.manager.utils.ShizukuShell
 
@@ -60,27 +63,43 @@ object AppOps {
     private fun isOpName(text: String): Boolean =
         text.isNotEmpty() && text.all { it.isUpperCase() || it == '_' || it.isDigit() }
 
-    private fun readOp(packageName: String, op: String, shell: Shell): OpMode {
-        val output = shell.output("cmd appops get $packageName $op") ?: return DEFAULT
+    private fun readOp(app: UserPackage, op: String, shell: Shell): OpMode {
+        val output = shell.output("cmd appops get ${app.user.shellArg()} ${app.packageName} $op") ?: return DEFAULT
         val line = output.lineSequence().lastOrNull { it.isNotBlank() } ?: return DEFAULT
         val value = line.substringAfterLast(':').trim().substringBefore(';').trim().substringBefore(' ')
         return OpMode.from(value)
     }
 
-    fun setOp(packageName: String, op: String, mode: OpMode, shell: Shell = ShizukuShell): Boolean {
-        shell.ok("cmd appops set $packageName $op ${mode.id}")
-        return readOp(packageName, op, shell) == mode
+    /** `set [--user <USER_ID>] <PACKAGE> <OP> <MODE>`; without the user it acts in the foreground user. */
+    fun setOp(app: UserPackage, op: String, mode: OpMode, shell: Shell = ShizukuShell): Boolean {
+        shell.ok("cmd appops set ${app.user.shellArg()} ${app.packageName} $op ${mode.id}")
+        return readOp(app, op, shell) == mode
     }
 
     fun setOpBlocked(
-        packageName: String,
+        app: UserPackage,
         op: String,
         blocked: Boolean,
         shell: Shell = ShizukuShell,
-    ): Boolean = setOp(packageName, op, if (blocked) DENY else ALLOW, shell)
+    ): Boolean = setOp(app, op, if (blocked) DENY else ALLOW, shell)
 
+    /** Every user's at once: `query-op` reads `--user` and then ignores it, and prints bare package names. */
     private fun readOpDenied(op: String, shell: Shell): Set<String> =
         parseOpDenied(shell.output("cmd appops query-op $op deny"))
+
+    /** [sure] needs no more asking; each of [toAsk] shares its package with another user's copy. */
+    internal data class DeniedCopies(val sure: Set<UserPackage>, val toAsk: Set<UserPackage>)
+
+    /**
+     * Which copies the bare names of [denied] stand for: a name installed in one user only is that user's copy, and a
+     * name installed in several has to be asked of each.
+     */
+    internal fun deniedCopies(denied: Set<String>, installed: Map<UserId, Set<String>>): DeniedCopies {
+        val copies = installed.flatMap { (user, packages) -> (packages intersect denied).map { UserPackage(user, it) } }
+        val shared = copies.groupingBy { it.packageName }.eachCount().filterValues { it > 1 }.keys
+        val (toAsk, sure) = copies.partition { it.packageName in shared }
+        return DeniedCopies(sure.toSet(), toAsk.toSet())
+    }
 
     /** An unknown op makes `query-op` print an error, which must not count as a package. */
     internal fun parseOpDenied(output: String?): Set<String> =
@@ -90,15 +109,23 @@ object AppOps {
             ?.filter { it.isNotEmpty() && it.none { c -> c.isWhitespace() } && !it.startsWith("-") }
             ?.toSet() ?: emptySet()
 
-    private fun installedPackageNames(shell: Shell): Set<String> =
+    private fun installedPackageNames(user: UserId, shell: Shell): Set<String> =
         shell
-            .output("pm list packages")
+            .output("pm list packages ${user.shellArg()}")
             ?.lineSequence()
             ?.map { it.trim().removePrefix("package:") }
             ?.filter { it.isNotEmpty() }
             ?.toSet() ?: emptySet()
 
-    /** Op records outlive uninstalls, so counts are limited to installed packages. */
-    fun readOpDeniedInstalled(op: String, shell: Shell = ShizukuShell): Set<String> =
-        readOpDenied(op, shell) intersect installedPackageNames(shell)
+    /** Op records outlive uninstalls, so counts are limited to installed copies. */
+    fun readOpDeniedInstalled(
+        op: String,
+        users: Collection<UserId> = Users.all().map { it.id },
+        shell: Shell = ShizukuShell,
+    ): Set<UserPackage> {
+        val denied = readOpDenied(op, shell)
+        if (denied.isEmpty()) return emptySet()
+        val copies = deniedCopies(denied, users.associateWith { installedPackageNames(it, shell) })
+        return copies.sure + copies.toAsk.filter { readOp(it, op, shell) == DENY }
+    }
 }

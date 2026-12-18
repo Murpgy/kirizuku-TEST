@@ -723,7 +723,9 @@ private fun AppDetailDialogs(state: AppDetailState, label: String) {
             onDismiss = { state.opPicker = null },
         ) { mode ->
             state.opPicker = null
-            state.runAction(R.string.app_op_set) { AppOps.setOp(state.packageName, op.name, mode) }
+            state.runAction(R.string.app_op_set) {
+                AppOps.setOp(UserPackage(UserId.self(), state.packageName), op.name, mode)
+            }
         }
     }
 

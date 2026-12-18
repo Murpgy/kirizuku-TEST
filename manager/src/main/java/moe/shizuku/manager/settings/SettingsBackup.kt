@@ -17,6 +17,8 @@ import moe.shizuku.manager.manage.gate.AutoStartGate
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.service.RingerLockService
 import moe.shizuku.manager.shell.ShellBookmarks
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.worker.UpdateCheckWorker
 import org.json.JSONArray
 import org.json.JSONObject
@@ -91,8 +93,11 @@ object SettingsBackup {
     data class Backup(
         val settings: Map<String, Value>,
         val accessibility: Map<String, Value>,
-        /** Null means it was not read because Shizuku was not running, so do not touch it. */
-        val autostart: Set<String>?,
+        /**
+         * Null means it was not read because Shizuku was not running, so do not touch it. Stored as the lists store
+         * copies, so a backup written before lists spanned users names the main copies.
+         */
+        val autostart: Set<UserPackage>?,
         /** Null means the backup predates bookmark support, so leave the current list alone. */
         val bookmarks: Map<String, Value>?,
     ) {
@@ -167,7 +172,10 @@ object SettingsBackup {
                         .put(KEY_SETTINGS, settings)
                         .put(KEY_ACCESSIBILITY, accessibility)
                         .put(KEY_BOOKMARKS, bookmarks)
-                autostart?.let { root.put(KEY_AUTOSTART, JSONArray(it.sorted())) }
+                autostart?.let { apps ->
+                    val self = UserId.self()
+                    root.put(KEY_AUTOSTART, JSONArray(apps.map { it.stored(self) }.sorted()))
+                }
 
                 context.contentResolver.openOutputStream(uri)?.use { output ->
                     output.write(root.toString(2).toByteArray(Charsets.UTF_8))
@@ -231,12 +239,9 @@ object SettingsBackup {
         UpdateCheckWorker.schedule(context)
 
         if (backup.autostart != null && oldAutostart != null) {
-            (oldAutostart - backup.autostart).forEach { packageName ->
-                AppOps.setOpBlocked(packageName, AutoStartGate.OP, false)
-            }
-            (backup.autostart - oldAutostart).forEach { packageName ->
-                AppOps.setOpBlocked(packageName, AutoStartGate.OP, true)
-            }
+            // A copy of a user this device lacks fails to write and changes nothing: the platform is the record.
+            (oldAutostart - backup.autostart).forEach { app -> AppOps.setOpBlocked(app, AutoStartGate.OP, false) }
+            (backup.autostart - oldAutostart).forEach { app -> AppOps.setOpBlocked(app, AutoStartGate.OP, true) }
         }
 
         // The firewall list is this app's own record; the platform has to be asked to apply it.
@@ -287,10 +292,11 @@ object SettingsBackup {
 
     private fun shellAvailable(): Boolean = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
 
-    private fun decodePackages(array: JSONArray): Set<String>? =
-        decodeStrings(array)?.filterTo(mutableSetOf()) {
-            it.isNotBlank()
-        }
+    /** An entry that names no app is dropped, as the lists drop one. */
+    private fun decodePackages(array: JSONArray): Set<UserPackage>? {
+        val self = UserId.self()
+        return decodeStrings(array)?.mapNotNullTo(mutableSetOf()) { UserPackage.parse(it.trim(), self) }
+    }
 
     /** Every item of [array] as a string, or null when one is not a string. */
     private fun decodeStrings(array: JSONArray): Set<String>? {
