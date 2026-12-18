@@ -77,8 +77,9 @@ import moe.shizuku.manager.ui.component.WatchDialogPanel
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
-import moe.shizuku.manager.users.InstalledPackages
-import moe.shizuku.manager.users.ui.packageLine
+import moe.shizuku.manager.users.UserApps
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.ui.AlsoInNote
 import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
@@ -92,6 +93,8 @@ private fun RotationMode.icon(): ImageVector =
 
 private class RotationState(private val context: Context, private val scope: CoroutineScope) {
     var apps by mutableStateOf<List<PackageInfo>>(emptyList())
+    /** By package: the mode is the package's, so one row stands for every user's copy. */
+    var alsoIn by mutableStateOf<Map<String, List<UserId>>>(emptyMap())
     var modes by mutableStateOf<Map<String, RotationMode>>(emptyMap())
     var loading by mutableStateOf(true)
     var query by mutableStateOf("")
@@ -103,19 +106,9 @@ private class RotationState(private val context: Context, private val scope: Cor
 
     suspend fun load() {
         loading = true
-        val pm = context.packageManager
-        apps =
-            withContext(Dispatchers.IO) {
-                val all = InstalledPackages.all(context, 0)
-                val launchable = InstalledPackages.launchable()
-                if (launchable != null) {
-                    all.filter { it.packageName in launchable }
-                } else {
-                    all.filter {
-                        runCatching { pm.getLaunchIntentForPackage(it.packageName) != null }.getOrDefault(false)
-                    }
-                }
-            }
+        val shared = withContext(Dispatchers.IO) { UserApps.launchablePerPackage(context) }
+        apps = shared.map { it.info }
+        alsoIn = shared.associate { it.info.packageName to it.alsoIn }
         gateOn = withContext(Dispatchers.IO) { RotationOverride.isEnabled() }
         modes = withContext(Dispatchers.IO) { RotationOverride.modes() }
         running = ShizukuStateMachine.isRunning()
@@ -359,7 +352,12 @@ private fun RotationRow(state: RotationState, pi: PackageInfo) {
             onClick = { state.picking = pi },
             enabled = state.running && state.gateOn,
             leadingContent = { AppIcon(pi) },
-            supportingContent = { AppRowLine(pi.packageLine()) { AppStatusChips(pi, hidden = false) } },
+            supportingContent = {
+                Column {
+                    AppRowLine(pi.packageName) { AppStatusChips(pi, hidden = false) }
+                    AlsoInNote(state.alsoIn[pi.packageName].orEmpty())
+                }
+            },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(

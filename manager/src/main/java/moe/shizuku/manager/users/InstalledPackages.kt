@@ -52,12 +52,18 @@ object InstalledPackages {
         )
 
     /** Null without a shell. `getLaunchIntentForPackage` is blind to invisible packages, which would read as hidden. */
-    fun launchable(): Set<String>? {
+    fun launchable(): Set<String>? = launchableFor(userArg = "")
+
+    /** Launchable in any of [users]; null only when no user's query answered. */
+    fun launchableIn(users: Collection<UserId>): Set<String>? =
+        users.mapNotNull { launchableFor(" " + it.shellArg()) }.takeIf { it.isNotEmpty() }?.flatten()?.toSet()
+
+    private fun launchableFor(userArg: String): Set<String>? {
         if (!ShizukuStateMachine.isRunning()) return null
 
         val found = mutableSetOf<String>()
         LauncherCategories.forEach { category ->
-            val command = "cmd package query-activities --brief" + " -a android.intent.action.MAIN -c $category"
+            val command = "cmd package query-activities --brief$userArg" + " -a android.intent.action.MAIN -c $category"
             val output = runShellCommand(command) ?: return null
 
             output

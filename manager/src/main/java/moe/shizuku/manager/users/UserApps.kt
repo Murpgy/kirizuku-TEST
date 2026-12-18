@@ -20,4 +20,22 @@ object UserApps {
                 .map { (_, pi) -> pi }
         return packages.ifEmpty { InstalledPackages.all(context, flags) }
     }
+
+    /**
+     * Launchable apps of every user, one per package, for settings that apply to every user's copy alike. Without a
+     * shell only this user's apps are listed, and checked with its own package manager.
+     */
+    fun launchablePerPackage(context: Context): List<SharedApp> {
+        val all = installed(context, 0)
+        val users = all.mapNotNullTo(mutableSetOf()) { it.userPackage()?.user }
+        val launchable = InstalledPackages.launchableIn(users)
+        val pm = context.packageManager
+        val kept =
+            if (launchable != null) {
+                all.filter { it.packageName in launchable }
+            } else {
+                all.filter { runCatching { pm.getLaunchIntentForPackage(it.packageName) != null }.getOrDefault(false) }
+            }
+        return sharedApps(kept, UserId.self())
+    }
 }

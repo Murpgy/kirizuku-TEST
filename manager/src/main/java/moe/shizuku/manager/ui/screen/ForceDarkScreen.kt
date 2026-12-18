@@ -53,13 +53,17 @@ import moe.shizuku.manager.ui.component.TitleWithSubtitle
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
-import moe.shizuku.manager.users.InstalledPackages
+import moe.shizuku.manager.users.UserApps
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.ui.AlsoInNote
 import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
 @Stable
 private class ForceDarkState(private val context: Context, private val scope: CoroutineScope) {
     var apps by mutableStateOf<List<PackageInfo>>(emptyList())
+    /** By package: the setting is the package's, so one row stands for every user's copy. */
+    var alsoIn by mutableStateOf<Map<String, List<UserId>>>(emptyMap())
     var forced by mutableStateOf<Set<String>>(emptySet())
     var loading by mutableStateOf(true)
     var query by mutableStateOf("")
@@ -78,7 +82,9 @@ private class ForceDarkState(private val context: Context, private val scope: Co
 
     suspend fun load() {
         loading = true
-        apps = withContext(Dispatchers.IO) { launchableApps(context) }
+        val shared = withContext(Dispatchers.IO) { UserApps.launchablePerPackage(context) }
+        apps = shared.map { it.info }
+        alsoIn = shared.associate { it.info.packageName to it.alsoIn }
         forced = withContext(Dispatchers.IO) { ForceDark.apps() }
         running = ShizukuStateMachine.isRunning()
         gateOn = ForceDark.isEnabled()
@@ -128,18 +134,6 @@ private class ForceDarkState(private val context: Context, private val scope: Co
                 HidingWatchService.refresh(context)
             }
         }
-    }
-}
-
-/** Only launchable apps: force dark matters for an app somebody sits in front of. */
-internal fun launchableApps(context: Context): List<PackageInfo> {
-    val pm = context.packageManager
-    val all = InstalledPackages.all(context, 0)
-    val launchable = InstalledPackages.launchable()
-    return if (launchable != null) {
-        all.filter { it.packageName in launchable }
-    } else {
-        all.filter { runCatching { pm.getLaunchIntentForPackage(it.packageName) != null }.getOrDefault(false) }
     }
 }
 
@@ -305,20 +299,23 @@ private fun ForceDarkRow(state: ForceDarkState, pi: PackageInfo) {
             leadingContent = { AppIcon(pi) },
             content = { Text(appLabel(pm, pi)) },
             supportingContent = {
-                AppRowLine(
-                    text =
-                        if (state.justToggled == pi.packageName) {
-                            stringResource(R.string.force_dark_toggled)
-                        } else {
-                            pi.packageName
-                        }
-                ) {
-                    AppStatusChips(pi, hidden = false)
-                    ExpressiveSwitch(
-                        checked = pi.packageName in state.forced,
-                        enabled = state.running && state.gateOn,
-                        onCheckedChange = { checked -> state.toggle(pi.packageName, checked) },
-                    )
+                Column {
+                    AppRowLine(
+                        text =
+                            if (state.justToggled == pi.packageName) {
+                                stringResource(R.string.force_dark_toggled)
+                            } else {
+                                pi.packageName
+                            }
+                    ) {
+                        AppStatusChips(pi, hidden = false)
+                        ExpressiveSwitch(
+                            checked = pi.packageName in state.forced,
+                            enabled = state.running && state.gateOn,
+                            onCheckedChange = { checked -> state.toggle(pi.packageName, checked) },
+                        )
+                    }
+                    AlsoInNote(state.alsoIn[pi.packageName].orEmpty())
                 }
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
