@@ -17,17 +17,9 @@ object ShizukuSystemApis {
 
     private val users = arrayListOf<UserInfoCompat>()
 
-    // A hidden API behind a binder can fail in any way; the current user alone is the answer then.
-    @Suppress("TooGenericExceptionCaught", "SwallowedException")
-    private fun readUsers(): List<UserInfoCompat> {
-        val currentUserOnly = listOf(UserInfoCompat(UserHandleCompat.myUserId(), "Owner"))
-        if (!ShizukuStateMachine.isRunning()) return currentUserOnly
-        return try {
-            UserManagerApis.getUsers(true, true, true).map { UserInfoCompat(it.id, it.name) }
-        } catch (e: Exception) {
-            currentUserOnly
-        }
-    }
+    /** The current user alone when the hidden API fails, a NoSuchMethodError on a changed ROM included. */
+    private fun readUsers(): List<UserInfoCompat> =
+        getUsersOrNull() ?: listOf(UserInfoCompat(UserHandleCompat.myUserId(), "Owner"))
 
     fun getUsers(): List<UserInfoCompat> {
         synchronized(users) {
