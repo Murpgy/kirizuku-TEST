@@ -9,7 +9,6 @@ import androidx.annotation.StringRes
 import java.security.MessageDigest
 import moe.shizuku.manager.R
 import moe.shizuku.manager.users.InstalledPackages
-import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.utils.Shell
 import moe.shizuku.manager.utils.ShizukuShell
@@ -303,7 +302,7 @@ object PackageTools {
     }
 
     private fun readBucket(app: UserPackage, shell: Shell): StandbyBucket? =
-        StandbyBucket.from(shell.output("am get-standby-bucket ${app.user.shellArg()} ${app.packageName}"))
+        StandbyBucket.from(shell.output("am get-standby-bucket ${app.shellArgs()}"))
 
     /** The device-idle allow-list is the package's, in every user. */
     private fun isBatteryUnrestricted(packageName: String, shell: Shell): Boolean {
@@ -331,7 +330,7 @@ object PackageTools {
 
     /** This app's package manager answers for its own user only; another user's copy has no installer here. */
     private fun installerOf(context: Context, app: UserPackage): String? =
-        if (app.user == UserId.self()) {
+        if (app.isOwn()) {
             runCatching { context.packageManager.getInstallSourceInfo(app.packageName).installingPackageName }
                 .getOrNull()
         } else {
@@ -339,7 +338,7 @@ object PackageTools {
         }
 
     private fun hasLauncher(context: Context, app: UserPackage): Boolean =
-        if (app.user == UserId.self()) {
+        if (app.isOwn()) {
             runCatching { context.packageManager.getLaunchIntentForPackage(app.packageName) != null }
                 .getOrDefault(false)
         } else {
@@ -376,12 +375,12 @@ object PackageTools {
         if (granted(context, app, permission) == grant) return true
 
         val verb = if (grant) "grant" else "revoke"
-        shell.ok("pm $verb ${app.user.shellArg()} ${app.packageName} $permission")
+        shell.ok("pm $verb ${app.shellArgs()} $permission")
         return granted(context, app, permission) == grant
     }
 
     fun setBucket(app: UserPackage, bucket: StandbyBucket, shell: Shell = ShizukuShell): Boolean {
-        shell.ok("am set-standby-bucket ${app.user.shellArg()} ${app.packageName} ${bucket.id}")
+        shell.ok("am set-standby-bucket ${app.shellArgs()} ${bucket.id}")
         return readBucket(app, shell) == bucket
     }
 
@@ -394,33 +393,31 @@ object PackageTools {
     }
 
     /** `am force-stop` without `--user` stops the app in every user, work profile included. */
-    fun forceStop(app: UserPackage, shell: Shell = ShizukuShell): Boolean =
-        shell.ok("am force-stop ${app.user.shellArg()} ${app.packageName}")
+    fun forceStop(app: UserPackage, shell: Shell = ShizukuShell): Boolean = shell.ok("am force-stop ${app.shellArgs()}")
 
-    fun clearData(app: UserPackage, shell: Shell = ShizukuShell): Boolean =
-        shell.ok("pm clear ${app.user.shellArg()} ${app.packageName}")
+    fun clearData(app: UserPackage, shell: Shell = ShizukuShell): Boolean = shell.ok("pm clear ${app.shellArgs()}")
 
     fun setSuspended(app: UserPackage, suspended: Boolean, shell: Shell = ShizukuShell): Boolean {
         val verb = if (suspended) "suspend" else "unsuspend"
-        return shell.ok("pm $verb ${app.user.shellArg()} ${app.packageName}")
+        return shell.ok("pm $verb ${app.shellArgs()}")
     }
 
     /** Checked against the package manager's state in the copy's user, not only the exit code. */
     fun setDisabled(context: Context, app: UserPackage, disabled: Boolean, shell: Shell = ShizukuShell): Boolean {
         val verb = if (disabled) "disable-user" else "enable"
-        shell.ok("pm $verb ${app.user.shellArg()} ${app.packageName}")
+        shell.ok("pm $verb ${app.shellArgs()}")
         val now = InstalledPackages.one(context, app, 0)?.applicationInfo?.enabled ?: return false
         return now != disabled
     }
 
     /** That user's copy only; the others stay installed. */
     fun uninstallForUser(context: Context, app: UserPackage, shell: Shell = ShizukuShell): Boolean {
-        shell.ok("pm uninstall ${app.user.shellArg()} ${app.packageName}")
+        shell.ok("pm uninstall ${app.shellArgs()}")
         return InstalledPackages.one(context, app, 0) == null
     }
 
     fun restoreSystemApp(context: Context, app: UserPackage, shell: Shell = ShizukuShell): Boolean {
-        shell.ok("pm install-existing ${app.user.shellArg()} ${app.packageName}")
+        shell.ok("pm install-existing ${app.shellArgs()}")
         return InstalledPackages.one(context, app, 0) != null
     }
 }

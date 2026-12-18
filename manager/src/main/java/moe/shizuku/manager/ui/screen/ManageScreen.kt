@@ -38,7 +38,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -93,13 +92,11 @@ import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.InstalledPackages
 import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserPackage
-import moe.shizuku.manager.users.Users
 import moe.shizuku.manager.users.ui.UserChips
 import moe.shizuku.manager.users.ui.UserPackageSaver
 import moe.shizuku.manager.users.ui.line
-import moe.shizuku.manager.users.ui.rememberUserFilter
+import moe.shizuku.manager.users.ui.rememberUserChoice
 import moe.shizuku.manager.users.ui.rowKey
-import moe.shizuku.manager.users.unreadUser
 
 private fun ManageFilter.next(): ManageFilter =
     when (this) {
@@ -277,12 +274,9 @@ fun ManageScreen(
 
     val kinds = remember(state.apps) { PackageKinds(state.apps) }
 
-    val known by Users.known.collectAsState()
     val userCounts = remember(state.apps) { state.apps.groupingBy { state.copyOf(it).user }.eachCount() }
-    val users =
-        remember(userCounts, known) { userCounts.keys.sortedBy { it.value }.map { known[it] ?: unreadUser(it) } }
-    val userFilterState = rememberUserFilter("APP_OPS")
-    val userFilter = userFilterState.within(userCounts.keys)
+    val userChoice = rememberUserChoice("APP_OPS", userCounts)
+    val userFilter = userChoice.filter
 
     val shown =
         remember(
@@ -328,12 +322,7 @@ fun ManageScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         ManageTopBar(state, shown, sort, onBack)
         if (!LocalWatch.current) {
-            UserChips(
-                users = users,
-                counts = userCounts,
-                filter = userFilter,
-                onFilterChange = userFilterState::choose,
-            )
+            UserChips(userChoice)
         }
         ManageFilters(state, kinds)
         ListSearch(

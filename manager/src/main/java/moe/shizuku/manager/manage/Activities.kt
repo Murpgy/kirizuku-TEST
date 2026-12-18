@@ -83,7 +83,7 @@ object Activities {
                     packageManager.getLaunchIntentForPackage(info.packageName)?.component?.className
                 }
                 .getOrNull()
-                ?.takeIf { user == UserId.self() }
+                ?.takeIf { user.isSelf() }
 
         // An inherited app label says nothing inside the app's own list; the class name heads the row instead.
         val appLabel =
@@ -115,7 +115,7 @@ object Activities {
 
     /** Null when the app no longer declares it. Saved activities are this user's. */
     fun one(context: Context, packageName: String, name: String): Activity? =
-        of(context, UserPackage(UserId.self(), packageName)).firstOrNull { it.name == name }
+        of(context, UserPackage.own(packageName)).firstOrNull { it.name == name }
 
     private fun activity(
         packageManager: PackageManager,
@@ -142,7 +142,7 @@ object Activities {
         user: UserId = UserId.self(),
         shell: Shell = ShizukuShell,
     ): Outcome {
-        if (user != UserId.self()) {
+        if (!user.isSelf()) {
             val outcome = ActivitiesInUser.start(activity, user, shell)
             note(if (outcome == STARTED) STARTED_IN_USER else REFUSED_IN_USER, activity.key)
             return outcome

@@ -10,7 +10,6 @@ import moe.shizuku.manager.log.HidingEvent
 import moe.shizuku.manager.log.HidingWhat
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PackageName
-import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.utils.Shell
 import moe.shizuku.manager.utils.ShizukuShell
@@ -36,7 +35,7 @@ object HidingOpening {
      * this app's own launch intent.
      */
     fun openWithHiding(signal: Signal, packageName: String): Boolean {
-        val app = UserPackage(UserId.self(), packageName)
+        val app = UserPackage.own(packageName)
         val hidden = Hiding.hide(signal, app)
 
         val intent =

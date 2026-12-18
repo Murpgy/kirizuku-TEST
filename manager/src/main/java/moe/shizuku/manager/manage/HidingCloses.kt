@@ -3,7 +3,6 @@ package moe.shizuku.manager.manage
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import moe.shizuku.manager.ShizukuApplication
-import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 
 object HidingCloses {
@@ -13,7 +12,7 @@ object HidingCloses {
      * copy is never seen closed and its hold runs out instead.
      */
     private fun userCloseSince(app: UserPackage, sinceMillis: Long): Long? {
-        if (sinceMillis == 0L || app.user != UserId.self()) return null
+        if (sinceMillis == 0L || !app.isOwn()) return null
 
         return runCatching {
                 val manager =

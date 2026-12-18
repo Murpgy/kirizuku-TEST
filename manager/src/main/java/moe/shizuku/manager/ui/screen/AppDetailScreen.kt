@@ -90,7 +90,6 @@ import moe.shizuku.manager.ui.component.WatchDialogPanel
 import moe.shizuku.manager.ui.component.statusChipMinWidth
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
-import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.ui.line
 import moe.shizuku.manager.utils.ShizukuStateMachine
@@ -121,10 +120,6 @@ private class AppDetailState(
     /** For what is the package's in every user: rotation, the battery allow-list, the data archive. */
     val packageName: String
         get() = app.packageName
-
-    /** This app's own package manager, settings page and file access reach only its own user's copy. */
-    val isOwnUsers: Boolean
-        get() = app.user == UserId.self()
 
     val snackbarHostState = SnackbarHostState()
     var detail by mutableStateOf<AppDetail?>(null)
@@ -294,7 +289,8 @@ fun AppDetailScreen(
                 BackButton(onClick = onBack)
             },
             actions = {
-                if (loaded?.uninstalled != true && state.isOwnUsers) {
+                // The settings page opens this user's copy only.
+                if (loaded?.uninstalled != true && app.isOwn()) {
                     IconAction(
                         Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = stringResource(R.string.app_info),
@@ -352,7 +348,8 @@ private fun AppDetailContent(
         opsSection(app, state, running)
         rotationSection(app, state, enabled = running && !state.busy && rotationOn, rotationOn)
         actionsSection(app, state, enabled = running && !state.busy)
-        if (!app.uninstalled && state.isOwnUsers) dataSection(running, busy = state.busy, onExport, onImport)
+        // This app's file access reaches its own user's storage only.
+        if (!app.uninstalled && state.app.isOwn()) dataSection(running, busy = state.busy, onExport, onImport)
         batterySection(app, state, running)
         networkSection(app, state, running)
         item { DetailSectionHeader(R.string.app_section_info) }

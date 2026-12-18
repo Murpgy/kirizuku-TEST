@@ -324,8 +324,7 @@ class HidingWatchService : Service() {
         hidingFor.set(hiding)
         showHolds(reconciled?.grace?.state ?: GraceState.EMPTY)
 
-        restartedFor =
-            HidingOpening.restartMarkerAfter(restartedFor, foreground, UserPackage(UserId.self(), packageName))
+        restartedFor = HidingOpening.restartMarkerAfter(restartedFor, foreground, UserPackage.own(packageName))
         // A close ends the session even while the app is still named in front.
         HidingCloses.takeUserClose()?.let { closed ->
             if (restartedFor == closed.first) restartedFor = null

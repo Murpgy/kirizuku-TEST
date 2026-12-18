@@ -8,26 +8,17 @@ import moe.shizuku.manager.utils.ShizukuSystemApis
 /** Every user's installed apps, one entry per copy. */
 object UserApps {
 
-    /** The running user's list alone without a shell, or when no user's listing came back. */
-    fun installed(context: Context, flags: Int): List<PackageInfo> {
-        if (!ShizukuStateMachine.isRunning()) return InstalledPackages.all(context, flags)
-
-        val packages =
-            Users.all()
-                .flatMap { ShizukuSystemApis.getInstalledPackagesAsShell(flags.toLong(), it.id.value) }
-                .mapNotNull { pi -> pi.userPackage()?.let { it to pi } }
-                .distinctBy { (app, _) -> app }
-                .map { (_, pi) -> pi }
-        return packages.ifEmpty { InstalledPackages.all(context, flags) }
-    }
+    /** Every copy that carries application info: [installedCopies] minus copies uninstalled with their data kept. */
+    fun installed(context: Context, flags: Int): List<PackageInfo> =
+        installedCopies(context, flags).values.filter { it.applicationInfo != null }
 
     /**
      * Every user's copies by the user each was listed for, so a copy uninstalled with its data kept, which carries no
-     * application info and so no uid, still has its key.
+     * application info and so no uid, still has its key. The running user's list alone without a shell, or when no
+     * user's listing came back.
      */
     fun installedCopies(context: Context, flags: Int): Map<UserPackage, PackageInfo> {
-        val self = UserId.self()
-        val own = { InstalledPackages.all(context, flags).associateBy { UserPackage(self, it.packageName) } }
+        val own = { InstalledPackages.all(context, flags).associateBy { UserPackage.own(it.packageName) } }
         if (!ShizukuStateMachine.isRunning()) return own()
 
         val copies =
@@ -54,7 +45,7 @@ object UserApps {
             if (launchable != null) {
                 all.filter { it.packageName in launchable }
             } else {
-                all.filter { runCatching { pm.getLaunchIntentForPackage(it.packageName) != null }.getOrDefault(false) }
+                all.filter { InstalledPackages.launchableLocally(pm, it.packageName) == true }
             }
         return sharedApps(kept, UserId.self())
     }

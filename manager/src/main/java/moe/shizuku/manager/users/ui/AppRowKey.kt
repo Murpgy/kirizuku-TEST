@@ -11,6 +11,7 @@ import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.Users
 import moe.shizuku.manager.users.userPackage
+import moe.shizuku.manager.users.userPackageOrOwn
 
 /**
  * A key a lazy list can save, one per copy: lists span every user (work profile, Secure Folder), so the package name
@@ -18,8 +19,7 @@ import moe.shizuku.manager.users.userPackage
  */
 fun UserPackage.rowKey(): String = "${user.value}:$packageName"
 
-/** Without application info a package was listed for this user, which is what this app's own listing reads. */
-fun PackageInfo.rowKey(): String = (userPackage() ?: UserPackage(UserId.self(), packageName)).rowKey()
+fun PackageInfo.rowKey(): String = userPackageOrOwn().rowKey()
 
 /** [text], then the user's name when [app] is another user's copy: a list spanning users must say whose a row is. */
 fun withUserOf(app: UserPackage, text: String, self: UserId, userName: (UserId) -> String): String =

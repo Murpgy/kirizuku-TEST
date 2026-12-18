@@ -6,8 +6,8 @@ import moe.shizuku.manager.log.FirewallEvent
 import moe.shizuku.manager.log.FirewallWhat
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PackageName
+import moe.shizuku.manager.users.InstalledPackages
 import moe.shizuku.manager.users.UserApps
-import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.userPackage
 import moe.shizuku.manager.utils.Shell
@@ -57,8 +57,7 @@ object AppFirewall {
 
         // The command knows only this user's packages and not the metered chain.
         val fromCommand =
-            if (chain == FirewallApi.CHAIN && app.user == UserId.self()) commandBlocked(app.packageName, shell)
-            else null
+            if (chain == FirewallApi.CHAIN && app.isOwn()) commandBlocked(app.packageName, shell) else null
 
         // Some ROMs lack the command.
         return fromCommand ?: uidOf(context, app)?.let { FirewallApi.isBlocked(FirewallApi.blockedRule(it, chain)) }
@@ -88,16 +87,9 @@ object AppFirewall {
             val info = shellResult.getOrNull()
             UidLookup(uid = info?.applicationInfo?.uid, confirmedAbsent = info == null)
         } else {
-            UidLookup(uid = localUid(context, app), confirmedAbsent = false)
+            UidLookup(uid = InstalledPackages.local(context, app, 0)?.applicationInfo?.uid, confirmedAbsent = false)
         }
     }
-
-    private fun localUid(context: Context, app: UserPackage): Int? =
-        if (app.user == UserId.self()) {
-            runCatching { context.packageManager.getPackageInfo(app.packageName, 0)?.applicationInfo?.uid }.getOrNull()
-        } else {
-            null
-        }
 
     /** Through the shell, so hidden and other-user packages resolve. */
     private fun uidOf(context: Context, app: UserPackage): Int? = lookupUid(context, app).uid
@@ -130,8 +122,7 @@ object AppFirewall {
         val uid = lookup.uid
         return when {
             uid == null -> dropMissing(app, blocked, lookup.confirmedAbsent)
-            chain == FirewallApi.CHAIN && app.user == UserId.self() && blockByCommand(context, app, blocked, shell) ->
-                true
+            chain == FirewallApi.CHAIN && app.isOwn() && blockByCommand(context, app, blocked, shell) -> true
             else -> blockByInterface(app, uid, chain, blocked)
         }
     }

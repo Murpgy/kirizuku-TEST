@@ -47,7 +47,7 @@ class HidingLaunchActivity : Activity() {
          * (a work profile, Island) but not a second full user's.
          */
         internal fun opener(context: Context, app: UserPackage): (() -> Unit)? =
-            if (app.user == UserId.self()) {
+            if (app.isOwn()) {
                 context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { launch ->
                     { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }

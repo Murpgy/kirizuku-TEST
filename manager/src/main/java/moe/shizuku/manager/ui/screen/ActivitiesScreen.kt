@@ -88,13 +88,15 @@ import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.UserState
 import moe.shizuku.manager.users.Users
+import moe.shizuku.manager.users.stateOf
 import moe.shizuku.manager.users.ui.UserChips
+import moe.shizuku.manager.users.ui.notRunningText
 import moe.shizuku.manager.users.ui.packageLine
-import moe.shizuku.manager.users.ui.rememberUserFilter
+import moe.shizuku.manager.users.ui.rememberUserChoice
 import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.users.ui.userName
-import moe.shizuku.manager.users.unreadUser
 import moe.shizuku.manager.users.userPackage
+import moe.shizuku.manager.users.userPackageOrOwn
 import rikka.core.util.ClipboardUtils
 
 private enum class ActivitiesTab {
@@ -115,7 +117,7 @@ internal fun Activities.Outcome.problem(@StringRes refused: Int): Int? =
 /** A paused or stopped user's apps cannot run, so a start would fail without a word. */
 internal fun startable(chosen: UserPackage?, known: Map<UserId, AppUser>): Boolean {
     val user = chosen?.user ?: return true
-    return user == UserId.self() || (known[user]?.state ?: UserState.RUNNING) == UserState.RUNNING
+    return user.isSelf() || known.stateOf(user) == UserState.RUNNING
 }
 
 @Stable
@@ -127,9 +129,12 @@ private class ActivitiesState(
     var apps by mutableStateOf<List<PackageInfo>>(emptyList())
     var chosen by mutableStateOf<UserPackage?>(null)
 
-    /** Saved activities and the intent builder start in this user, so only its apps feed them. */
-    val chosenOwn: Boolean
-        get() = chosen?.user?.let { it == UserId.self() } ?: true
+    /**
+     * Whether what is picked now starts in this user, as saved activities and the intent builder do; true before an app
+     * is chosen.
+     */
+    val opensInThisUser: Boolean
+        get() = chosen?.isOwn() ?: true
 
     var activities by mutableStateOf<List<Activities.Activity>>(emptyList())
     var loading by mutableStateOf(true)
@@ -346,7 +351,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             },
             onCopy = { copyName(context, activity.name) },
             onBuild =
-                if (state.chosenOwn) {
+                if (state.opensInThisUser) {
                     {
                         state.details = null
                         state.prefill(activity)
@@ -464,17 +469,14 @@ private fun ActivitiesSearch(state: ActivitiesState) {
 private fun ActivitiesLists(state: ActivitiesState, bottomPadding: Dp) {
     val pm = LocalContext.current.packageManager
     val query = state.query
-    val self = UserId.self()
     val known by Users.known.collectAsState()
-    val userCounts = remember(state.apps) { state.apps.groupingBy { it.userPackage()?.user ?: self }.eachCount() }
-    val users =
-        remember(userCounts, known) { userCounts.keys.sortedBy { it.value }.map { known[it] ?: unreadUser(it) } }
-    val userFilterState = rememberUserFilter("ACTIVITIES")
+    val userCounts = remember(state.apps) { state.apps.groupingBy { it.userPackageOrOwn().user }.eachCount() }
+    val userChoice = rememberUserChoice("ACTIVITIES", userCounts)
     // The builder starts what it is handed in this user, so a pick comes from this user's apps.
-    val userFilter = if (state.picking) UserFilter.Only(self) else userFilterState.within(userCounts.keys)
+    val userFilter = if (state.picking) UserFilter.Only(UserId.self()) else userChoice.filter
     val shownApps =
         remember(state.apps, query, userFilter) {
-            state.apps.filter { userFilter.admits(it.userPackage()?.user ?: self) }.sortedMatching(query, pm)
+            state.apps.filter { userFilter.admits(it.userPackageOrOwn().user) }.sortedMatching(query, pm)
         }
     val shownActivities =
         remember(state.activities, query) { state.activities.matching(query) { listOf(it.title, it.name) } }
@@ -488,12 +490,7 @@ private fun ActivitiesLists(state: ActivitiesState, bottomPadding: Dp) {
     val startable = startable(state.chosen, known)
 
     if (onApps && !state.picking && !LocalWatch.current) {
-        UserChips(
-            users = users,
-            counts = userCounts,
-            filter = userFilter,
-            onFilterChange = userFilterState::choose,
-        )
+        UserChips(userChoice)
     }
 
     ScrollingList(
@@ -528,15 +525,11 @@ private fun ActivitiesLists(state: ActivitiesState, bottomPadding: Dp) {
 /** For another user's app: what can be opened there, and why nothing can while that user is not running. */
 @Composable
 private fun chosenUserNotes(user: UserId?, known: Map<UserId, AppUser>): List<String> {
-    if (user == null || user == UserId.self()) return emptyList()
+    if (user == null || user.isSelf()) return emptyList()
     val name = userName(user, known[user]?.name)
-    val running =
-        when (known[user]?.state ?: UserState.RUNNING) {
-            RUNNING -> null
-            PAUSED -> stringResource(R.string.activities_user_paused, name)
-            STOPPED -> stringResource(R.string.activities_user_stopped, name)
-        }
-    return listOfNotNull(running, stringResource(R.string.activities_other_user, name))
+    val notRunning =
+        notRunningText(known.stateOf(user), name, R.string.activities_user_paused, R.string.activities_user_stopped)
+    return listOfNotNull(notRunning, stringResource(R.string.activities_other_user, name))
 }
 
 private fun LazyListScope.appsList(
@@ -548,7 +541,7 @@ private fun LazyListScope.appsList(
         item(key = "saved_heading") { Note(stringResource(R.string.activities_saved), Modifier.padding(bottom = 4.dp)) }
 
         items(shownSaved, key = { "saved:" + it.key }) { entry ->
-            val own = UserPackage(UserId.self(), entry.packageName)
+            val own = UserPackage.own(entry.packageName)
             SavedRow(entry, pi = state.apps.firstOrNull { it.userPackage() == own }, state)
         }
 
@@ -556,10 +549,7 @@ private fun LazyListScope.appsList(
     }
 
     items(shownApps, key = { it.rowKey() }) { pi ->
-        AppPickRow(
-            pi,
-            onClick = { state.choose(pi.userPackage() ?: UserPackage(UserId.self(), pi.packageName)) },
-        )
+        AppPickRow(pi, onClick = { state.choose(pi.userPackageOrOwn()) })
     }
 }
 
@@ -589,7 +579,7 @@ private fun LazyListScope.activitiesList(
             onClick = { if (state.picking) state.prefill(activity) else state.start(activity) },
             onLongClick = { state.details = activity },
             // Saved activities reopen in this user.
-            onToggleSaved = if (state.chosenOwn) ({ state.saved.toggle(activity) }) else null,
+            onToggleSaved = if (state.opensInThisUser) ({ state.saved.toggle(activity) }) else null,
         )
     }
 }
@@ -632,8 +622,8 @@ private fun AppPickRow(pi: PackageInfo, onClick: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val ownUser = pi.userPackage()?.user?.let { it == UserId.self() } ?: true
-                    StatusChip(text = pi.activities.orEmpty().count { ownUser || it.exported }.toString())
+                    val own = pi.userPackageOrOwn().isOwn()
+                    StatusChip(text = pi.activities.orEmpty().count { own || it.exported }.toString())
                     Icon(Icons.Filled.ChevronRight, contentDescription = null)
                 }
             },

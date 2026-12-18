@@ -1,9 +1,11 @@
 package moe.shizuku.manager.users.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +20,9 @@ import moe.shizuku.manager.ui.component.FilterRow
 import moe.shizuku.manager.users.AppUser
 import moe.shizuku.manager.users.UserFilter
 import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserState
+import moe.shizuku.manager.users.Users
+import moe.shizuku.manager.users.unreadUser
 
 /** All, then one chip per user; nothing on a device with one user, so its lists look as they always did. */
 @Composable
@@ -53,13 +58,39 @@ fun UserChips(
 }
 
 @Composable
+fun UserChips(choice: UserChoice, modifier: Modifier = Modifier, enabled: Boolean = true) =
+    UserChips(choice.users, choice.counts, choice.filter, choice.choose, modifier, enabled)
+
+@Composable
 private fun chipLabel(user: AppUser): String {
     val name = userName(user.id, user.name)
-    return when (user.state) {
-        RUNNING -> name
-        PAUSED -> stringResource(R.string.user_chip_paused, name)
-        STOPPED -> stringResource(R.string.user_chip_stopped, name)
+    return notRunningText(user.state, name, R.string.user_chip_paused, R.string.user_chip_stopped) ?: name
+}
+
+/** What a list says of a user that is not running, given the user's [name]; null for a running one. */
+@Composable
+fun notRunningText(state: UserState, name: String, @StringRes paused: Int, @StringRes stopped: Int): String? =
+    when (state) {
+        RUNNING -> null
+        PAUSED -> stringResource(paused, name)
+        STOPPED -> stringResource(stopped, name)
     }
+
+/** The chips a list shows, from the users of [counts], and the filter they leave the list with. */
+class UserChoice(
+    val users: List<AppUser>,
+    val counts: Map<UserId, Int>,
+    val filter: UserFilter,
+    val choose: (UserFilter) -> Unit,
+)
+
+/** [counts] are the list's rows per user; the choice is remembered under [listKey]. */
+@Composable
+fun rememberUserChoice(listKey: String, counts: Map<UserId, Int>): UserChoice {
+    val known by Users.known.collectAsState()
+    val users = remember(counts, known) { counts.keys.sortedBy { it.value }.map { known[it] ?: unreadUser(it) } }
+    val state = rememberUserFilter(listKey)
+    return UserChoice(users, counts, state.within(counts.keys), state::choose)
 }
 
 /** Per list, prefixed so the keys cannot collide with another setting. */

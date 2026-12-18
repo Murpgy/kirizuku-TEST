@@ -12,7 +12,7 @@ object AppOps {
 
     /** Curated [APP_OPS] first, then every other op the platform reports (#147). */
     internal fun readOps(context: Context, app: UserPackage, shell: Shell = ShizukuShell): List<AppOp> {
-        val target = "${app.user.shellArg()} ${app.packageName}"
+        val target = app.shellArgs()
         val modes = parseOpModes(shell.output("cmd appops get $target") ?: shell.output("appops get $target"))
 
         // A curated op the platform did not print is shown at its default.
@@ -65,7 +65,7 @@ object AppOps {
         text.isNotEmpty() && text.all { it.isUpperCase() || it == '_' || it.isDigit() }
 
     private fun readOp(app: UserPackage, op: String, shell: Shell): OpMode {
-        val output = shell.output("cmd appops get ${app.user.shellArg()} ${app.packageName} $op") ?: return DEFAULT
+        val output = shell.output("cmd appops get ${app.shellArgs()} $op") ?: return DEFAULT
         val line = output.lineSequence().lastOrNull { it.isNotBlank() } ?: return DEFAULT
         val value = line.substringAfterLast(':').trim().substringBefore(';').trim().substringBefore(' ')
         return OpMode.from(value)
@@ -73,7 +73,7 @@ object AppOps {
 
     /** `set [--user <USER_ID>] <PACKAGE> <OP> <MODE>`; without the user it acts in the foreground user. */
     fun setOp(app: UserPackage, op: String, mode: OpMode, shell: Shell = ShizukuShell): Boolean {
-        shell.ok("cmd appops set ${app.user.shellArg()} ${app.packageName} $op ${mode.id}")
+        shell.ok("cmd appops set ${app.shellArgs()} $op ${mode.id}")
         return readOp(app, op, shell) == mode
     }
 

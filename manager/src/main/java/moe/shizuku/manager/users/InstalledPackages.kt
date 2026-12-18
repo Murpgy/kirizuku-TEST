@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.ShellEvent
@@ -33,13 +34,34 @@ object InstalledPackages {
             .getOrDefault(emptyList())
     }
 
-    /** This app's own package manager stands in only for this user's copy: it cannot see another user's. */
-    fun one(context: Context, app: UserPackage, flags: Int): PackageInfo? {
-        val fromShell = ShizukuSystemApis.getPackageInfoAsShell(app.packageName, flags.toLong(), app.user.value)
-        if (fromShell != null || app.user != UserId.self()) return fromShell
+    fun one(context: Context, app: UserPackage, flags: Int): PackageInfo? =
+        ShizukuSystemApis.getPackageInfoAsShell(app.packageName, flags.toLong(), app.user.value)
+            ?: local(context, app, flags)
 
-        return runCatching { context.packageManager.getPackageInfo(app.packageName, flags) }.getOrNull()
-    }
+    /** This app's own package manager, which sees only this user's copies: null for another user's. */
+    fun local(context: Context, app: UserPackage, flags: Int): PackageInfo? =
+        if (app.isOwn()) {
+            runCatching { context.packageManager.getPackageInfo(app.packageName, flags) }.getOrNull()
+        } else {
+            null
+        }
+
+    /**
+     * Without a shell: this app's own package manager, which may not see the package and then says no. Null when the
+     * question failed, which each list counts its own way.
+     */
+    fun launchableLocally(pm: PackageManager, packageName: String): Boolean? =
+        runCatching {
+                pm.getLaunchIntentForPackage(packageName) != null ||
+                    pm.queryIntentActivities(
+                            Intent(Intent.ACTION_MAIN)
+                                .addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+                                .setPackage(packageName),
+                            0,
+                        )
+                        .isNotEmpty()
+            }
+            .getOrNull()
 
     private val LauncherCategories =
         listOf(
@@ -85,21 +107,7 @@ object InstalledPackages {
         }
 
         val pm = context.packageManager
-        return apps
-            .filterNot { pi ->
-                runCatching {
-                        pm.getLaunchIntentForPackage(pi.packageName) != null ||
-                            pm.queryIntentActivities(
-                                    Intent(Intent.ACTION_MAIN)
-                                        .addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
-                                        .setPackage(pi.packageName),
-                                    0,
-                                )
-                                .isNotEmpty()
-                    }
-                    .getOrDefault(true)
-            }
-            .map { it.packageName }
-            .toSet()
+        // A failed question is not read as hidden.
+        return apps.filter { launchableLocally(pm, it.packageName) == false }.map { it.packageName }.toSet()
     }
 }

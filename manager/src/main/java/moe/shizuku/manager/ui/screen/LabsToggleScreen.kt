@@ -30,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,15 +96,12 @@ import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.InstalledPackages
 import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserFilter
-import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
-import moe.shizuku.manager.users.Users
 import moe.shizuku.manager.users.ui.UserChips
 import moe.shizuku.manager.users.ui.packageLine
-import moe.shizuku.manager.users.ui.rememberUserFilter
+import moe.shizuku.manager.users.ui.rememberUserChoice
 import moe.shizuku.manager.users.ui.rowKey
-import moe.shizuku.manager.users.unreadUser
-import moe.shizuku.manager.users.userPackage
+import moe.shizuku.manager.users.userPackageOrOwn
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
 /** Neither chip chosen means both. */
@@ -175,7 +171,7 @@ private class ToggleListState(
         feature.signal != null || BlockedGates.isEnabled(feature.name)
 
     /** Every list acts per copy; an app without application info is read as this user's. */
-    fun slotKey(pi: PackageInfo): UserPackage = pi.userPackage() ?: UserPackage(UserId.self(), pi.packageName)
+    fun slotKey(pi: PackageInfo): UserPackage = pi.userPackageOrOwn()
 
     private suspend fun writeBlocked(app: UserPackage, shouldBlock: Boolean): Boolean =
         when {
@@ -382,14 +378,9 @@ fun LabsToggleScreen(
 
     val kinds = remember(state.apps) { PackageKinds(state.apps) }
 
-    val known by Users.known.collectAsState()
     val userCounts = remember(state.apps) { state.apps.groupingBy { state.slotKey(it).user }.eachCount() }
-    val users =
-        remember(userCounts, known) {
-            userCounts.keys.sortedBy { it.value }.map { known[it] ?: unreadUser(it) }
-        }
-    val userFilterState = rememberUserFilter(feature.name)
-    val userFilter = userFilterState.within(userCounts.keys)
+    val userChoice = rememberUserChoice(feature.name, userCounts)
+    val userFilter = userChoice.filter
 
     val shown =
         remember(
@@ -424,14 +415,7 @@ fun LabsToggleScreen(
 
         // Two chip rows would leave a watch no list, so it keeps only the state row.
         if (!LocalWatch.current) {
-            UserChips(
-                users = users,
-                counts = userCounts,
-                filter = userFilter,
-                onFilterChange = userFilterState::choose,
-                modifier = Modifier.alpha(contentAlpha),
-                enabled = state.gateOn,
-            )
+            UserChips(userChoice, Modifier.alpha(contentAlpha), enabled = state.gateOn)
             KindChips(state, kinds, Modifier.alpha(contentAlpha))
         }
 
@@ -742,7 +726,7 @@ private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: UserPackage
     // copy in its own user.
     val openWithHiding =
         state.feature.signal?.takeIf {
-            isBlocked && state.gateOn && !state.carriesSession && state.canReachPlatform && slot.user == UserId.self()
+            isBlocked && state.gateOn && !state.carriesSession && state.canReachPlatform && slot.isOwn()
         }
     if (openWithHiding != null) {
         IconAction(Icons.Outlined.OpenInNew, contentDescription = stringResource(R.string.hiding_open_with_hiding)) {
@@ -752,7 +736,7 @@ private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: UserPackage
 
     AppStatusChips(
         pi,
-        hidden = slot.user == UserId.self() && pi.packageName in state.launcherless,
+        hidden = slot.isOwn() && pi.packageName in state.launcherless,
     )
     if (state.feature == FIREWALL && AppFirewall.supportsMobileOnly()) {
         MobileOnlyButton(state, slot)

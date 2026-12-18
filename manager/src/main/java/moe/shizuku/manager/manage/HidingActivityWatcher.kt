@@ -13,9 +13,9 @@ import moe.shizuku.manager.log.HidingEvent
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PackageName
 import moe.shizuku.manager.manage.HidingWatchCore.Hook
+import moe.shizuku.manager.users.InstalledPackages
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
-import moe.shizuku.manager.utils.ShizukuSystemApis
 import rikka.shizuku.UserServices
 import rikka.shizuku.protocol.UserServiceId
 import rikka.shizuku.protocol.UserServiceOptions
@@ -147,17 +147,10 @@ object HidingActivityWatcher {
         }
 
     /** Another user's copy has its own uid, which only the shell can look up. */
-    private fun uidsOf(apps: Set<UserPackage>): Set<Int> {
-        val pm = ShizukuApplication.appContext.packageManager
-        val self = UserId.self()
-        return apps.mapNotNullTo(mutableSetOf()) { app ->
-            if (app.user == self) {
-                runCatching { pm.getPackageUid(app.packageName, 0) }.getOrNull()
-            } else {
-                ShizukuSystemApis.getPackageInfoAsShell(app.packageName, 0L, app.user.value)?.applicationInfo?.uid
-            }
+    private fun uidsOf(apps: Set<UserPackage>): Set<Int> =
+        apps.mapNotNullTo(mutableSetOf()) {
+            InstalledPackages.one(ShizukuApplication.appContext, it, 0)?.applicationInfo?.uid
         }
-    }
 
     private fun update(current: IHidingActivityWatcher, packages: Set<String>): Hook =
         runCatching {

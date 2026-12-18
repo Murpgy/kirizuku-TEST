@@ -40,6 +40,9 @@ fun appUser(id: Int, name: String?, userType: String?, flags: Int, startedState:
 /** A user nothing could be read about: no name, and running, so nothing is refused on its account. */
 fun unreadUser(id: UserId): AppUser = AppUser(id, null, UserKind.of(id.value, null, 0), UserState.RUNNING)
 
+/** A user not read is taken as running, as [unreadUser] is: nothing is refused on its account. */
+fun Map<UserId, AppUser>.stateOf(user: UserId): UserState = this[user]?.state ?: UserState.RUNNING
+
 /** The user running kirizuku alone when the list could not be read, or read as empty. */
 fun usersOrSelf(read: List<AppUser>?, self: UserId): List<AppUser> =
     read?.takeIf { it.isNotEmpty() } ?: listOf(unreadUser(self))
