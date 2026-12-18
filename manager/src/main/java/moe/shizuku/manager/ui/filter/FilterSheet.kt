@@ -20,9 +20,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ui.component.BackButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.SegmentedChoice
 
 /** Open while [ListFilterState.page] is set: the list's fields, or one field's values with their counts over [rows]. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,19 +93,14 @@ internal fun <R, V : Any> ColumnScope.ValuesPage(filter: ListFilterState<R>, fie
         }
     }
 
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Operator.entries.forEachIndexed { index, option ->
-            SegmentedButton(
-                selected = option == operator,
-                onClick = {
-                    if (clause == null) pending = option else filter.set(filter.value.withOperator(field.id, option))
-                },
-                shape = SegmentedButtonDefaults.itemShape(index, Operator.entries.size),
-            ) {
-                Text(operatorText(option, valueCount = 1))
-            }
-        }
-    }
+    SegmentedChoice(
+        options = Operator.entries,
+        selected = operator,
+        onSelect = { option ->
+            if (clause == null) pending = option else filter.set(filter.value.withOperator(field.id, option))
+        },
+        label = { operatorText(it, valueCount = 1) },
+    )
 
     LazyColumn {
         items(filter.value.options(field, rows, filter.fields), key = { it.key }) { option ->

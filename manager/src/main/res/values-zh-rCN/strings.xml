@@ -219,7 +219,10 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="force_dark_filter_forced">已强制</string>
     <string name="force_dark_filter_not">未强制</string>
     <string name="force_dark_empty">没有应用被强制深色。</string>
-    <string name="force_dark_system_theme">改为切换系统主题</string>
+    <string name="force_dark_method_apps">仅应用</string>
+    <string name="force_dark_method_phone">整部手机</string>
+    <string name="force_dark_method_apps_detail">让前台应用以深色绘制。大多数面向 Android 10 及以上的应用会忽略此设置。</string>
+    <string name="force_dark_method_phone_detail">在列表中的应用处于前台时，同时开启系统深色主题，所有应用都会跟随。</string>
     <string name="force_dark_toggled">已强制关闭该应用</string>
     <string name="force_dark_notification_title">强制深色模式已开启</string>
     <string name="force_dark_notification_text">强制深色模式列表中的一个应用已打开。</string>

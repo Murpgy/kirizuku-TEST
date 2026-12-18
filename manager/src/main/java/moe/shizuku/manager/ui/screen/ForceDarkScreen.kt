@@ -3,12 +3,14 @@ package moe.shizuku.manager.ui.screen
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +36,7 @@ import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.ForceDark
 import moe.shizuku.manager.manage.ForceDarkHold
+import moe.shizuku.manager.manage.ForceDarkMethod
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
@@ -49,6 +52,7 @@ import moe.shizuku.manager.ui.component.MainSwitchBar
 import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SegmentedCard
+import moe.shizuku.manager.ui.component.SegmentedChoice
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.filter.FilterButton
 import moe.shizuku.manager.ui.filter.FilterPills
@@ -78,7 +82,7 @@ private class ForceDarkState(private val context: Context, private val scope: Co
     var version by mutableIntStateOf(0)
     var running by mutableStateOf(ShizukuStateMachine.isRunning())
     var gateOn by mutableStateOf(ForceDark.isEnabled())
-    var systemTheme by mutableStateOf(ForceDark.usesSystemTheme())
+    var method by mutableStateOf(ForceDark.method())
     var justToggled by mutableStateOf<String?>(null)
 
     fun openSearch(open: Boolean) {
@@ -92,7 +96,7 @@ private class ForceDarkState(private val context: Context, private val scope: Co
         forced = withContext(Dispatchers.IO) { ForceDark.apps() }
         running = ShizukuStateMachine.isRunning()
         gateOn = ForceDark.isEnabled()
-        systemTheme = ForceDark.usesSystemTheme()
+        method = ForceDark.method()
         // The watch may have stood down while Shizuku was away.
         if (ForceDark.hasWorkToDo()) {
             withContext(Dispatchers.IO) { HidingWatchService.refresh(context) }
@@ -129,12 +133,12 @@ private class ForceDarkState(private val context: Context, private val scope: Co
         }
     }
 
-    fun applySystemTheme(checked: Boolean) {
-        systemTheme = checked
+    fun applyMethod(chosen: ForceDarkMethod) {
+        method = chosen
         scope.launch {
             withContext(Dispatchers.IO) {
-                ForceDark.setUsesSystemTheme(checked)
-                if (!checked) ForceDarkHold.restoreAlways()
+                ForceDark.setMethod(chosen)
+                if (chosen == ForceDarkMethod.SWITCHES) ForceDarkHold.restoreAlways()
                 HidingWatchService.refresh(context)
             }
         }
@@ -199,15 +203,18 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
             onCheckedChange = state::applyGate,
         )
 
-        SegmentedCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            ListItem(
-                content = { Text(stringResource(R.string.force_dark_system_theme)) },
-                trailingContent = {
-                    ExpressiveSwitch(checked = state.systemTheme, onCheckedChange = state::applySystemTheme)
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            )
-        }
+        SegmentedChoice(
+            options = ForceDarkMethod.entries,
+            selected = state.method,
+            onSelect = state::applyMethod,
+            label = { stringResource(it.labelRes()) },
+        )
+        Text(
+            stringResource(state.method.detailRes()),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
+        )
 
         FilterPills(filter, Modifier.alpha(contentAlpha), enabled = state.gateOn)
         ForceDarkSearch(state, contentAlpha)
@@ -308,3 +315,17 @@ private fun ForceDarkRow(state: ForceDarkState, pi: PackageInfo) {
         )
     }
 }
+
+@StringRes
+private fun ForceDarkMethod.labelRes(): Int =
+    when (this) {
+        SWITCHES -> R.string.force_dark_method_apps
+        SYSTEM_THEME -> R.string.force_dark_method_phone
+    }
+
+@StringRes
+private fun ForceDarkMethod.detailRes(): Int =
+    when (this) {
+        SWITCHES -> R.string.force_dark_method_apps_detail
+        SYSTEM_THEME -> R.string.force_dark_method_phone_detail
+    }

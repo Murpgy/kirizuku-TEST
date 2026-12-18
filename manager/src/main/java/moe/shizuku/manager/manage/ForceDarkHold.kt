@@ -47,7 +47,7 @@ object ForceDarkHold {
     }
 
     private fun apply(on: Boolean) {
-        val theme = if (ForceDark.usesSystemTheme()) systemTheme(on) else ""
+        val theme = if (ForceDark.method() == ForceDarkMethod.SYSTEM_THEME) systemTheme(on) else ""
         Log.event(HidingEvent(if (on) FORCE_DARK_ON else FORCE_DARK_OFF))
         runShellCommand(switches(on) + theme)
         prefs().edit { putBoolean(PREF_APPLIED, on) }

@@ -201,7 +201,10 @@
     <string name="force_dark_filter_forced">Forced</string>
     <string name="force_dark_filter_not">Not forced</string>
     <string name="force_dark_empty">Nothing is forced dark.</string>
-    <string name="force_dark_system_theme">Switch system theme instead</string>
+    <string name="force_dark_method_apps">Apps only</string>
+    <string name="force_dark_method_phone">Whole phone</string>
+    <string name="force_dark_method_apps_detail">Asks the app in front to draw dark. Most apps made for Android 10 or later ignore it.</string>
+    <string name="force_dark_method_phone_detail">Also turns on the system dark theme while a listed app is in front, which every app follows.</string>
     <string name="force_dark_toggled">Force closed the app</string>
     <string name="force_dark_notification_title">Force dark mode is on</string>
     <string name="force_dark_notification_text">An app on the force dark mode list is open.</string>

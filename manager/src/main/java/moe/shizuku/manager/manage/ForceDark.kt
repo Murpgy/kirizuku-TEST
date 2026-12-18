@@ -43,11 +43,11 @@ object ForceDark {
 
     fun hasWorkToDo(): Boolean = isEnabled() && apps().isNotEmpty()
 
-    /** Separate: this darkens the whole phone. */
-    fun usesSystemTheme(): Boolean = prefs().getBoolean(PREF_SYSTEM_THEME, false)
+    fun method(): ForceDarkMethod =
+        if (prefs().getBoolean(PREF_SYSTEM_THEME, false)) ForceDarkMethod.SYSTEM_THEME else ForceDarkMethod.SWITCHES
 
-    fun setUsesSystemTheme(on: Boolean) {
-        prefs().edit { putBoolean(PREF_SYSTEM_THEME, on) }
+    fun setMethod(method: ForceDarkMethod) {
+        prefs().edit { putBoolean(PREF_SYSTEM_THEME, method == ForceDarkMethod.SYSTEM_THEME) }
     }
 
     /** The switches are read at app start. */
@@ -56,4 +56,13 @@ object ForceDark {
         val _ = PackageTools.forceStop(UserPackage.own(packageName))
         Log.event(HidingEvent(FORCE_DARK_RESTARTED, app = PackageName(packageName)))
     }
+}
+
+/** How far the dark goes while a listed app is in front. */
+enum class ForceDarkMethod {
+    /** The force-dark switches alone: most apps made for Android 10 or later opt out of them. */
+    SWITCHES,
+
+    /** The switches and the system dark theme, which every app follows but which darkens the whole phone. */
+    SYSTEM_THEME,
 }
