@@ -99,7 +99,9 @@ import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.component.watchWindowHeight
 import moe.shizuku.manager.ui.theme.LocalWatch
-import moe.shizuku.manager.users.InstalledPackages
+import moe.shizuku.manager.users.UserApps
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.sharedApps
 import moe.shizuku.manager.users.ui.packageLine
 import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.utils.ShizukuStateMachine
@@ -680,7 +682,8 @@ private fun AppPickerDialog(onDismiss: () -> Unit, onPick: (Logcat.Scope.App) ->
     var query by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
-        apps = withContext(Dispatchers.IO) { InstalledPackages.all(context, 0) }
+        // One row per package: this user's copy where there is one, so a work-only app can be picked too.
+        apps = withContext(Dispatchers.IO) { sharedApps(UserApps.installed(context, 0), UserId.self()).map { it.info } }
     }
 
     val shown =

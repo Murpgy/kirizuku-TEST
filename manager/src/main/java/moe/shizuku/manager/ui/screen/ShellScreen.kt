@@ -140,7 +140,9 @@ import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.stripHtmlTags
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
-import moe.shizuku.manager.users.InstalledPackages
+import moe.shizuku.manager.users.UserApps
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.sharedApps
 import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import rikka.shizuku.Shizuku
@@ -396,10 +398,12 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val suggestions = remember(state.installed) { ShellSuggestions.from(context.packageManager, state.installed) }
 
     LaunchedEffect(Unit) {
-        // The shell's view of packages, not this app's: suggestions cover apps this app cannot see.
+        // The shell's view of packages, not this app's: suggestions cover apps this app cannot see, in every user,
+        // one per package.
         state.installed =
             withContext(Dispatchers.IO) {
-                @Suppress("DEPRECATION") InstalledPackages.all(context, PackageManager.GET_PERMISSIONS)
+                @Suppress("DEPRECATION")
+                sharedApps(UserApps.installed(context, PackageManager.GET_PERMISSIONS), UserId.self()).map { it.info }
             }
         state.uid =
             withContext(Dispatchers.IO) {
