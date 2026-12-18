@@ -21,4 +21,11 @@
 
     <style name="ThemeOverlay.DynamicColors.Dark" parent="ThemeOverlay.Material3.DynamicColors.Dark.Shizuku"/>
 
+    <!-- The framework time picker's buttons are plain Buttons (no AppCompat here to make them MaterialButtons), and
+         Material 3 Expressive's button-bar style pads with attributes only a MaterialButton's size overlay defines:
+         they fail to inflate (#26). The framework's own button-bar style needs none. -->
+    <style name="ThemeOverlay.TimePickerDialog" parent="ThemeOverlay.MaterialComponents.Dialog">
+        <item name="android:buttonBarButtonStyle">@android:style/Widget.Material.Button.Borderless.Colored</item>
+    </style>
+
 </resources>

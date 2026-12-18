@@ -10,6 +10,7 @@
         <item name="android:forceDarkAllowed">false</item>
 
         <item name="appColorPrimary">@color/app_color_light</item>
+        <item name="android:timePickerDialogTheme">@style/ThemeOverlay.TimePickerDialog</item>
 
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
@@ -31,6 +32,7 @@
         <item name="android:forceDarkAllowed">false</item>
         
         <item name="appColorPrimary">@color/app_color_dark</item>
+        <item name="android:timePickerDialogTheme">@style/ThemeOverlay.TimePickerDialog</item>
 
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
