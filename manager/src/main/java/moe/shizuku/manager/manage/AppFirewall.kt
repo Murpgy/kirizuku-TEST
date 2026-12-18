@@ -6,8 +6,11 @@ import moe.shizuku.manager.log.FirewallEvent
 import moe.shizuku.manager.log.FirewallWhat
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PackageName
+import moe.shizuku.manager.users.UserApps
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.userPackage
 import moe.shizuku.manager.utils.ShizukuSystemApis
-import moe.shizuku.manager.utils.UserHandleCompat
 import moe.shizuku.manager.utils.runShellCommand
 
 object AppFirewall {
@@ -15,19 +18,19 @@ object AppFirewall {
     fun supportsMobileOnly(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
     /** Cleared on the old chain first (a uid can be in both); restored if the new one will not take. */
-    fun setFirewallMobileOnly(context: Context, key: String, mobileOnly: Boolean): Boolean {
+    fun setFirewallMobileOnly(context: Context, app: UserPackage, mobileOnly: Boolean): Boolean {
         if (!supportsMobileOnly()) return false
 
-        if ((key in FirewallList.readFirewallMobileOnly()) == mobileOnly) return true
+        if ((app in FirewallList.readFirewallMobileOnly()) == mobileOnly) return true
 
-        val blocked = key in FirewallList.readFirewallBlocked() || readNetworkBlocked(context, key) == true
-        val moved = !blocked || moveChain(context, key, mobileOnly)
-        if (moved) FirewallList.rememberMobileOnly(key, mobileOnly)
+        val blocked = app in FirewallList.readFirewallBlocked() || readNetworkBlocked(context, app) == true
+        val moved = !blocked || moveChain(context, app, mobileOnly)
+        if (moved) FirewallList.rememberMobileOnly(app, mobileOnly)
         return moved
     }
 
-    private fun moveChain(context: Context, key: String, mobileOnly: Boolean): Boolean {
-        val uid = uidOf(context, FirewallKey.packageOf(key), FirewallKey.userIdOf(key)) ?: return false
+    private fun moveChain(context: Context, app: UserPackage, mobileOnly: Boolean): Boolean {
+        val uid = uidOf(context, app) ?: return false
         val oldChain = if (mobileOnly) FirewallApi.CHAIN else FirewallApi.CHAIN_METERED
         val newChain = if (mobileOnly) FirewallApi.CHAIN_METERED else FirewallApi.CHAIN
 
@@ -42,20 +45,16 @@ object AppFirewall {
     }
 
     /** Asked, not remembered: other apps (ShizuWall) set it too. */
-    private fun readNetworkBlocked(context: Context, key: String): Boolean? {
+    private fun readNetworkBlocked(context: Context, app: UserPackage): Boolean? {
 
-        val packageName = FirewallKey.packageOf(key)
-        val userId = FirewallKey.userIdOf(key)
-        val chain = firewallChain(key)
+        val chain = firewallChain(app)
 
         // The command knows only this user's packages and not the metered chain.
         val fromCommand =
-            if (chain == FirewallApi.CHAIN && userId == UserHandleCompat.myUserId()) commandBlocked(packageName)
-            else null
+            if (chain == FirewallApi.CHAIN && app.user == UserId.self()) commandBlocked(app.packageName) else null
 
         // Some ROMs lack the command.
-        return fromCommand
-            ?: uidOf(context, packageName, userId)?.let { FirewallApi.isBlocked(FirewallApi.blockedRule(it, chain)) }
+        return fromCommand ?: uidOf(context, app)?.let { FirewallApi.isBlocked(FirewallApi.blockedRule(it, chain)) }
     }
 
     private fun commandBlocked(packageName: String): Boolean? {
@@ -68,112 +67,107 @@ object AppFirewall {
     }
 
     /** Android 13 cannot read a rule back, so this app's record stands in. */
-    internal fun readNetworkBlockedForDisplay(context: Context, key: String): Boolean? =
-        readNetworkBlocked(context, key) ?: (key in FirewallList.readFirewallBlocked())
+    internal fun readNetworkBlockedForDisplay(context: Context, app: UserPackage): Boolean? =
+        readNetworkBlocked(context, app) ?: (app in FirewallList.readFirewallBlocked())
 
     private data class UidLookup(val uid: Int?, val confirmedAbsent: Boolean)
 
-    private fun lookupUid(context: Context, packageName: String, userId: Int): UidLookup {
-        val shellResult = ShizukuSystemApis.queryPackageInfoAsShell(packageName, 0L, userId)
+    private fun lookupUid(context: Context, app: UserPackage): UidLookup {
+        val shellResult = ShizukuSystemApis.queryPackageInfoAsShell(app.packageName, 0L, app.user.value)
         return if (shellResult.isSuccess) {
             val info = shellResult.getOrNull()
             UidLookup(uid = info?.applicationInfo?.uid, confirmedAbsent = info == null)
         } else {
-            UidLookup(uid = localUid(context, packageName, userId), confirmedAbsent = false)
+            UidLookup(uid = localUid(context, app), confirmedAbsent = false)
         }
     }
 
-    private fun localUid(context: Context, packageName: String, userId: Int): Int? =
-        if (userId == UserHandleCompat.myUserId()) {
-            runCatching { context.packageManager.getPackageInfo(packageName, 0)?.applicationInfo?.uid }.getOrNull()
+    private fun localUid(context: Context, app: UserPackage): Int? =
+        if (app.user == UserId.self()) {
+            runCatching { context.packageManager.getPackageInfo(app.packageName, 0)?.applicationInfo?.uid }.getOrNull()
         } else {
             null
         }
 
     /** Through the shell, so hidden and other-user packages resolve. */
-    private fun uidOf(context: Context, packageName: String, userId: Int): Int? =
-        lookupUid(context, packageName, userId).uid
+    private fun uidOf(context: Context, app: UserPackage): Int? = lookupUid(context, app).uid
 
     /** Only when the lookup confirmed the package is gone; a failed lookup keeps the record. */
     internal fun unblockMissingUidApplied(blocked: Boolean, confirmedAbsent: Boolean): Boolean =
         !blocked && confirmedAbsent
 
-    private fun firewallChain(key: String): Int =
-        if (supportsMobileOnly() && key in FirewallList.readFirewallMobileOnly()) {
+    private fun firewallChain(app: UserPackage): Int =
+        if (supportsMobileOnly() && app in FirewallList.readFirewallMobileOnly()) {
             FirewallApi.CHAIN_METERED
         } else {
             FirewallApi.CHAIN
         }
 
     /** The chain is switched on first and left on: turning it off would unblock what others blocked through it. */
-    fun setNetworkBlocked(context: Context, key: String, blocked: Boolean): Boolean {
+    fun setNetworkBlocked(context: Context, app: UserPackage, blocked: Boolean): Boolean {
 
         val chainOn = FirewallChain.isOn() == true || FirewallChain.setOn(true)
         // A rule on a chain that is off blocks nothing, so a block is not reported as made.
         if (blocked && !chainOn) return false
 
-        val userId = FirewallKey.userIdOf(key)
-        val chain = firewallChain(key)
-        val lookup = lookupUid(context, FirewallKey.packageOf(key), userId)
+        val chain = firewallChain(app)
+        val lookup = lookupUid(context, app)
         val uid = lookup.uid
         return when {
-            uid == null -> dropMissing(key, blocked, lookup.confirmedAbsent)
-            chain == FirewallApi.CHAIN &&
-                userId == UserHandleCompat.myUserId() &&
-                blockByCommand(context, key, blocked) -> true
-            else -> blockByInterface(key, uid, chain, blocked)
+            uid == null -> dropMissing(app, blocked, lookup.confirmedAbsent)
+            chain == FirewallApi.CHAIN && app.user == UserId.self() && blockByCommand(context, app, blocked) -> true
+            else -> blockByInterface(app, uid, chain, blocked)
         }
     }
 
-    private fun dropMissing(key: String, blocked: Boolean, confirmedAbsent: Boolean): Boolean {
+    private fun dropMissing(app: UserPackage, blocked: Boolean, confirmedAbsent: Boolean): Boolean {
         val dropped = unblockMissingUidApplied(blocked, confirmedAbsent)
-        val app = PackageName(FirewallKey.packageOf(key))
+        val name = PackageName(app.packageName)
         if (dropped) {
-            Log.event(FirewallEvent(STALE_BLOCK_DROPPED, app))
-            FirewallList.rememberFirewallBlocked(key, false)
+            Log.event(FirewallEvent(STALE_BLOCK_DROPPED, name))
+            FirewallList.rememberFirewallBlocked(app, false)
         } else {
-            Log.event(FirewallEvent(NO_UID, app))
+            Log.event(FirewallEvent(NO_UID, name))
         }
         return dropped
     }
 
     /** Read back: a ROM can accept the verb and change nothing. */
-    private fun blockByCommand(context: Context, key: String, blocked: Boolean): Boolean {
+    private fun blockByCommand(context: Context, app: UserPackage, blocked: Boolean): Boolean {
         val value = if (blocked) "false" else "true"
-        val commandWrote =
-            shellOk("cmd connectivity set-package-networking-enabled $value ${FirewallKey.packageOf(key)}")
-        val commandRead = readNetworkBlocked(context, key)
+        val commandWrote = shellOk("cmd connectivity set-package-networking-enabled $value ${app.packageName}")
+        val commandRead = readNetworkBlocked(context, app)
         val applied = FirewallApi.writeApplied(commandWrote, blocked, commandRead)
         Log.event(
             FirewallEvent(
                 FirewallWhat.SET_BY_COMMAND,
-                PackageName(FirewallKey.packageOf(key)),
+                PackageName(app.packageName),
                 blocked = blocked,
                 written = commandWrote,
                 readBack = commandRead,
             )
         )
-        if (applied) FirewallList.rememberFirewallBlocked(key, blocked)
+        if (applied) FirewallList.rememberFirewallBlocked(app, blocked)
         return applied
     }
 
-    private fun blockByInterface(key: String, uid: Int, chain: Int, blocked: Boolean): Boolean {
+    private fun blockByInterface(app: UserPackage, uid: Int, chain: Int, blocked: Boolean): Boolean {
         val wrote = FirewallApi.setBlocked(uid, blocked, chain)
         val observed = if (wrote) FirewallApi.isBlocked(FirewallApi.blockedRule(uid, chain)) else null
         val applied = FirewallApi.writeApplied(wrote = wrote, requested = blocked, observed = observed)
         val what = if (wrote) FirewallWhat.SET_BY_INTERFACE else FirewallWhat.INTERFACE_REFUSED
-        Log.event(FirewallEvent(what, PackageName(FirewallKey.packageOf(key)), blocked = blocked, readBack = observed))
+        Log.event(FirewallEvent(what, PackageName(app.packageName), blocked = blocked, readBack = observed))
 
-        if (applied) FirewallList.rememberFirewallBlocked(key, blocked)
+        if (applied) FirewallList.rememberFirewallBlocked(app, blocked)
         return applied
     }
 
     /** Recorded, still installed, and not blocked now. */
     internal fun toReapply(
-        recorded: Set<String>,
-        installed: Set<String>,
-        blockedNow: (String) -> Boolean,
-    ): Set<String> = (recorded intersect installed).filterNot(blockedNow).toSet()
+        recorded: Set<UserPackage>,
+        installed: Set<UserPackage>,
+        blockedNow: (UserPackage) -> Boolean,
+    ): Set<UserPackage> = (recorded intersect installed).filterNot(blockedNow).toSet()
 
     /**
      * Framework state, lost on a soft reboot too, so the platform is asked what is still blocked. Returns how many
@@ -186,17 +180,11 @@ object AppFirewall {
         // Android 13 cannot read, so everything is put back; elsewhere a failed read counts as blocked.
         val canRead = FirewallChain.canReadRule()
         val gone =
-            toReapply(recorded, installedFirewallKeys(context)) { key ->
-                !canRead || readNetworkBlocked(context, key) != false
-            }
+            toReapply(recorded, installedApps(context)) { app -> !canRead || readNetworkBlocked(context, app) != false }
         return gone.count { setNetworkBlocked(context, it, true) }
     }
 
     /** Including work profiles and clones. */
-    private fun installedFirewallKeys(context: Context): Set<String> =
-        InstalledPackages.allUsers(context, 0)
-            .mapNotNull { pi ->
-                pi.applicationInfo?.uid?.let { FirewallKey.fromUid(it, pi.packageName) }
-            }
-            .toSet()
+    private fun installedApps(context: Context): Set<UserPackage> =
+        UserApps.installed(context, 0).mapNotNullTo(mutableSetOf()) { it.userPackage() }
 }

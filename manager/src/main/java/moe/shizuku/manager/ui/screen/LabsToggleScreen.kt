@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,17 +55,14 @@ import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PackageName
 import moe.shizuku.manager.manage.AppFirewall
 import moe.shizuku.manager.manage.AppOps
-import moe.shizuku.manager.manage.FirewallKey
 import moe.shizuku.manager.manage.FirewallList
 import moe.shizuku.manager.manage.Hiding
 import moe.shizuku.manager.manage.HidingGrants
 import moe.shizuku.manager.manage.HidingLists
 import moe.shizuku.manager.manage.HidingOpening
 import moe.shizuku.manager.manage.HidingVpn
-import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.manage.PinnedApps
 import moe.shizuku.manager.manage.Signal
-import moe.shizuku.manager.manage.firewallKey
 import moe.shizuku.manager.manage.gate.AutoStartGate
 import moe.shizuku.manager.manage.gate.BlockedGates
 import moe.shizuku.manager.manage.gate.FirewallGate
@@ -93,13 +91,22 @@ import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.TitleWithSubtitle
 import moe.shizuku.manager.ui.component.appLabel
-import moe.shizuku.manager.ui.component.packageLine
-import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.warmAppLabels
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.users.InstalledPackages
+import moe.shizuku.manager.users.UserApps
+import moe.shizuku.manager.users.UserFilter
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.Users
+import moe.shizuku.manager.users.ui.UserChips
+import moe.shizuku.manager.users.ui.packageLine
+import moe.shizuku.manager.users.ui.rememberUserFilter
+import moe.shizuku.manager.users.ui.rowKey
+import moe.shizuku.manager.users.unreadUser
+import moe.shizuku.manager.users.userPackage
 import moe.shizuku.manager.utils.ShizukuStateMachine
-import moe.shizuku.manager.utils.UserHandleCompat
 
 /** Neither chip chosen means both. */
 private enum class ToggleFilter {
@@ -110,7 +117,7 @@ private enum class ToggleFilter {
 
 private data class BulkToggleRequest(
     val block: Boolean,
-    val packages: List<String>,
+    val packages: List<UserPackage>,
     val pinnedSkipped: Int,
 )
 
@@ -136,10 +143,10 @@ private class ToggleListState(
     private val scope: CoroutineScope,
 ) {
     var apps by mutableStateOf<List<PackageInfo>>(emptyList())
-    var blocked by mutableStateOf<Set<String>>(emptySet())
+    var blocked by mutableStateOf<Set<UserPackage>>(emptySet())
     /** [blocked] as the page loaded: rows sort by it, so a toggle leaves its row under the finger. */
-    var loadedBlocked by mutableStateOf<Set<String>>(emptySet())
-    var mobileOnly by mutableStateOf<Set<String>>(emptySet())
+    var loadedBlocked by mutableStateOf<Set<UserPackage>>(emptySet())
+    var mobileOnly by mutableStateOf<Set<UserPackage>>(emptySet())
     var launcherless by mutableStateOf<Set<String>>(emptySet())
     var loading by mutableStateOf(true)
     var query by mutableStateOf("")
@@ -167,13 +174,19 @@ private class ToggleListState(
         // A hiding list has no switch: it hides from what it names, and an empty one hides nothing.
         feature.signal != null || BlockedGates.isEnabled(feature.name)
 
-    fun slotKey(pi: PackageInfo): String = if (feature == FIREWALL) pi.firewallKey() else pi.packageName
+    /** Only the firewall acts per user so far; the other lists act on the running user's copy. */
+    fun slotKey(pi: PackageInfo): UserPackage =
+        if (feature == FIREWALL) {
+            pi.userPackage() ?: UserPackage(UserId.self(), pi.packageName)
+        } else {
+            UserPackage(UserId.self(), pi.packageName)
+        }
 
-    private suspend fun writeBlocked(packageName: String, shouldBlock: Boolean): Boolean =
+    private suspend fun writeBlocked(app: UserPackage, shouldBlock: Boolean): Boolean =
         when {
-            feature.signal != null -> HidingLists.setOnList(feature.signal, packageName, shouldBlock)
-            feature == AUTOSTART -> AppOps.setOpBlocked(packageName, feature.op, shouldBlock)
-            else -> AppFirewall.setNetworkBlocked(context, packageName, shouldBlock)
+            feature.signal != null -> HidingLists.setOnList(feature.signal, app.packageName, shouldBlock)
+            feature == AUTOSTART -> AppOps.setOpBlocked(app.packageName, feature.op, shouldBlock)
+            else -> AppFirewall.setNetworkBlocked(context, app, shouldBlock)
         }
 
     private suspend fun readBlockedOffMain() = withContext(Dispatchers.IO) { readBlocked(feature) }
@@ -184,7 +197,7 @@ private class ToggleListState(
         apps =
             withContext(Dispatchers.IO) {
                 if (feature == FIREWALL) {
-                    InstalledPackages.allUsers(context, 0)
+                    UserApps.installed(context, 0)
                 } else {
                     InstalledPackages.all(context, 0)
                 }
@@ -221,7 +234,7 @@ private class ToggleListState(
     }
 
     /** The switch moves with the tap and the read-back settles it, so a refused change does not stick. */
-    fun toggle(slot: String, shouldBlock: Boolean) {
+    fun toggle(slot: UserPackage, shouldBlock: Boolean) {
         blocked = if (shouldBlock) blocked + slot else blocked - slot
         scope.launch {
             val applied =
@@ -245,9 +258,9 @@ private class ToggleListState(
         }
     }
 
-    private fun keep(packages: List<String>, block: Boolean) {
+    private fun keep(apps: List<UserPackage>, block: Boolean) {
         val kept = BlockedGates.kept(feature.name)
-        BlockedGates.setKept(feature.name, if (block) kept + packages else kept - packages.toSet())
+        BlockedGates.setKept(feature.name, if (block) kept + apps else kept - apps.toSet())
     }
 
     fun setGate(checked: Boolean) {
@@ -294,14 +307,14 @@ private class ToggleListState(
                 keep(request.packages, request.block)
                 bulkToggle = BulkToggleState.Running(request, request.packages.size, 0)
             } else {
-                request.packages.forEachIndexed { index, packageName ->
+                request.packages.forEachIndexed { index, app ->
                     val applied =
                         withContext(Dispatchers.IO) {
-                            runCatching { writeBlocked(packageName, request.block) }.getOrDefault(false)
+                            runCatching { writeBlocked(app, request.block) }.getOrDefault(false)
                         }
                     if (!applied) {
                         failed++
-                        Log.event(LabsEvent(BULK_TOGGLE_FAILED, feature.name, PackageName(packageName)))
+                        Log.event(LabsEvent(BULK_TOGGLE_FAILED, feature.name, PackageName(app.packageName)))
                     }
                     bulkToggle = BulkToggleState.Running(request, index + 1, failed)
                 }
@@ -314,7 +327,7 @@ private class ToggleListState(
         }
     }
 
-    fun toggleMobileOnly(slot: String, isMobileOnly: Boolean) {
+    fun toggleMobileOnly(slot: UserPackage, isMobileOnly: Boolean) {
         scope.launch {
             val changed =
                 withContext(Dispatchers.IO) { AppFirewall.setFirewallMobileOnly(context, slot, !isMobileOnly) }
@@ -330,8 +343,8 @@ private class ToggleListState(
         scope.launch { withContext(Dispatchers.IO) { HidingOpening.openWithHiding(signal, packageName) } }
     }
 
-    fun togglePin(key: String) {
-        pinned = if (PinnedApps.toggle(key)) pinned + key else pinned - key
+    fun togglePin(app: UserPackage) {
+        pinned = if (PinnedApps.toggle(app)) pinned + app else pinned - app
     }
 }
 
@@ -339,9 +352,10 @@ private fun shownApps(
     state: ToggleListState,
     kinds: PackageKinds,
     sort: AppSortState,
+    userFilter: UserFilter,
     label: (PackageInfo) -> String,
 ): List<PackageInfo> {
-    val byKind = kinds.select(state.kind, state.launcherless)
+    val byKind = kinds.select(state.kind, state.launcherless).filter { userFilter.admits(state.slotKey(it).user) }
     val byState =
         when (state.filter) {
             ALL -> byKind
@@ -380,6 +394,15 @@ fun LabsToggleScreen(
 
     val kinds = remember(state.apps) { PackageKinds(state.apps) }
 
+    val known by Users.known.collectAsState()
+    val userCounts = remember(state.apps) { state.apps.groupingBy { state.slotKey(it).user }.eachCount() }
+    val users =
+        remember(userCounts, known) {
+            userCounts.keys.sortedBy { it.value }.map { known[it] ?: unreadUser(it) }
+        }
+    val userFilterState = rememberUserFilter(feature.name)
+    val userFilter = userFilterState.within(userCounts.keys)
+
     val shown =
         remember(
             state.apps,
@@ -393,8 +416,9 @@ fun LabsToggleScreen(
             state.pinned,
             sort.order,
             sort.keepInPlace,
+            userFilter,
         ) {
-            shownApps(state, kinds, sort) { appLabel(pm, it) }
+            shownApps(state, kinds, sort, userFilter) { appLabel(pm, it) }
         }
 
     if (state.pickingVpn) VpnClientDialog(state)
@@ -411,7 +435,17 @@ fun LabsToggleScreen(
         if (feature.signal == VPN) VpnClientCard(state)
 
         // Two chip rows would leave a watch no list, so it keeps only the state row.
-        if (!LocalWatch.current) KindChips(state, kinds, Modifier.alpha(contentAlpha))
+        if (!LocalWatch.current) {
+            UserChips(
+                users = users,
+                counts = userCounts,
+                filter = userFilter,
+                onFilterChange = userFilterState::choose,
+                modifier = Modifier.alpha(contentAlpha),
+                enabled = state.gateOn,
+            )
+            KindChips(state, kinds, Modifier.alpha(contentAlpha))
+        }
 
         StateChips(state, Modifier.alpha(contentAlpha), bulkActions)
 
@@ -715,7 +749,7 @@ private fun ToggleRow(state: ToggleListState, pi: PackageInfo) {
 
 /** Left off a watch, where they leave the package name no room. */
 @Composable
-private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: String, isBlocked: Boolean) {
+private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: UserPackage, isBlocked: Boolean) {
     // A check made during startup is only beaten by hiding first, then launching.
     val openWithHiding =
         state.feature.signal?.takeIf { isBlocked && state.gateOn && !state.carriesSession && state.canReachPlatform }
@@ -727,7 +761,7 @@ private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: String, isB
 
     AppStatusChips(
         pi,
-        hidden = FirewallKey.userIdOf(slot) == UserHandleCompat.myUserId() && pi.packageName in state.launcherless,
+        hidden = slot.user == UserId.self() && pi.packageName in state.launcherless,
     )
     if (state.feature == FIREWALL && AppFirewall.supportsMobileOnly()) {
         MobileOnlyButton(state, slot)
@@ -743,7 +777,7 @@ private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: String, isB
 }
 
 @Composable
-private fun MobileOnlyButton(state: ToggleListState, slot: String) {
+private fun MobileOnlyButton(state: ToggleListState, slot: UserPackage) {
     val isMobileOnly = slot in state.mobileOnly
     IconButton(
         enabled = state.gateOn && state.canReachPlatform,
@@ -854,16 +888,18 @@ private fun BulkResultDialog(
     }
 }
 
-internal suspend fun readBlocked(feature: AppToggleFeature): Set<String> =
-    when {
-        feature.signal != null -> HidingLists.appsFor(feature.signal)
+internal suspend fun readBlocked(feature: AppToggleFeature): Set<UserPackage> {
+    val self = UserId.self()
+    return when {
+        feature.signal != null -> HidingLists.appsFor(feature.signal).mapTo(mutableSetOf()) { UserPackage(self, it) }
 
         !BlockedGates.isEnabled(feature.name) -> BlockedGates.kept(feature.name)
 
-        feature == AUTOSTART -> AppOps.readOpDeniedInstalled(feature.op)
+        feature == AUTOSTART -> AppOps.readOpDeniedInstalled(feature.op).mapTo(mutableSetOf()) { UserPackage(self, it) }
 
         else -> FirewallList.readFirewallBlockedInstalled()
     }
+}
 
 @Composable
 private fun bulkStateText(feature: AppToggleFeature, request: BulkToggleRequest): String =

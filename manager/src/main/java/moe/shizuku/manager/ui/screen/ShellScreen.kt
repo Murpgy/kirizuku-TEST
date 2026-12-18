@@ -115,7 +115,6 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.log.AppEvent
 import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
-import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.shell.LibraryCommand
 import moe.shizuku.manager.shell.ShellBookmarks
 import moe.shizuku.manager.shell.ShellCommands
@@ -138,10 +137,11 @@ import moe.shizuku.manager.ui.component.NameDialog
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.TitleWithSubtitle
 import moe.shizuku.manager.ui.component.appLabel
-import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.stripHtmlTags
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.users.InstalledPackages
+import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import rikka.shizuku.Shizuku
 

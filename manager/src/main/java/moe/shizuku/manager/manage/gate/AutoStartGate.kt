@@ -1,6 +1,8 @@
 package moe.shizuku.manager.manage.gate
 
 import moe.shizuku.manager.manage.AppOps
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
 
 /**
  * The whole autostart list as one switch: on means its apps are denied the op, off means every one of them is allowed
@@ -16,8 +18,14 @@ object AutoStartGate {
 
     fun isOn(): Boolean = BlockedGates.isEnabled(KEY)
 
-    fun setOn(on: Boolean): Boolean =
-        BlockedGates.set(KEY, on, { AppOps.readOpDeniedInstalled(OP) }) { app, block ->
-            AppOps.setOpBlocked(app, OP, block)
+    fun setOn(on: Boolean): Boolean {
+        val self = UserId.self()
+        return BlockedGates.set(
+            KEY,
+            on,
+            { AppOps.readOpDeniedInstalled(OP).mapTo(mutableSetOf()) { UserPackage(self, it) } },
+        ) { app, block ->
+            AppOps.setOpBlocked(app.packageName, OP, block)
         }
+    }
 }

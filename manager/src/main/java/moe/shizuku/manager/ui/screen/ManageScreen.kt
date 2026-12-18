@@ -60,7 +60,6 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.APP_OPS
 import moe.shizuku.manager.manage.AppOpChoice
 import moe.shizuku.manager.manage.AppOps
-import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.manage.OpMode
 import moe.shizuku.manager.manage.PinnedApps
 import moe.shizuku.manager.ui.component.AppAlertDialog
@@ -87,10 +86,13 @@ import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.TelevisionRefreshButton
 import moe.shizuku.manager.ui.component.appLabel
-import moe.shizuku.manager.ui.component.packageLine
-import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.users.InstalledPackages
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.ui.packageLine
+import moe.shizuku.manager.users.ui.rowKey
 
 private fun ManageFilter.next(): ManageFilter =
     when (this) {
@@ -195,9 +197,12 @@ private class ManageState(private val context: Context, private val scope: Corou
         selected = if (packageName in selected) selected - packageName else selected + packageName
     }
 
+    fun isPinned(packageName: String): Boolean = UserPackage(UserId.self(), packageName) in pinned
+
     fun togglePin(packageName: String) {
-        val nowPinned = PinnedApps.toggle(packageName)
-        pinned = if (nowPinned) pinned + packageName else pinned - packageName
+        val app = UserPackage(UserId.self(), packageName)
+        val nowPinned = PinnedApps.toggle(app)
+        pinned = if (nowPinned) pinned + app else pinned - app
         if (nowPinned) selected = selected - packageName
     }
 
@@ -273,7 +278,7 @@ fun ManageScreen(
                     }
                 }
             // Stable, so pinned apps rise without disturbing the chosen order.
-            filtered.sortedForDisplay(sort.order) { appLabel(pm, it) }.sortedBy { it.packageName !in state.pinned }
+            filtered.sortedForDisplay(sort.order) { appLabel(pm, it) }.sortedBy { !state.isPinned(it.packageName) }
         }
 
     if (state.selecting) BackHandler(onBack = state::endSelection)
@@ -428,7 +433,7 @@ private fun ManageTopBar(
 /** Scoped to what is shown, so a search or filter picks the subset. */
 @Composable
 private fun SelectAllButton(state: ManageState, shown: List<PackageInfo>) {
-    val selectableNames = shown.mapTo(HashSet()) { it.packageName } - state.pinned
+    val selectableNames = shown.map { it.packageName }.filterNotTo(HashSet(), state::isPinned)
     val allShownSelected = selectableNames.isNotEmpty() && state.selected.containsAll(selectableNames)
     IconAction(
         Icons.Filled.SelectAll,
@@ -477,7 +482,7 @@ private fun ManageFilters(state: ManageState, kinds: PackageKinds) {
 @Composable
 private fun ManageRow(state: ManageState, pi: PackageInfo, removed: Boolean, onOpen: () -> Unit) {
     val pm = LocalContext.current.packageManager
-    val isPinned = pi.packageName in state.pinned
+    val isPinned = state.isPinned(pi.packageName)
     SegmentedCard {
         SegmentedListItem(
             onClick = { if (state.selecting) state.toggleSelected(pi.packageName) else onOpen() },

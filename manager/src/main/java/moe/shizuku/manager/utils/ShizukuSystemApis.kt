@@ -1,6 +1,7 @@
 package moe.shizuku.manager.utils
 
 import android.content.pm.PackageInfo
+import android.content.pm.UserInfo
 import rikka.hidden.compat.PackageManagerApis
 import rikka.hidden.compat.PermissionManagerApis
 import rikka.hidden.compat.UserManagerApis
@@ -15,45 +16,13 @@ object ShizukuSystemApis {
         }
     }
 
-    private val users = arrayListOf<UserInfoCompat>()
-
-    /** The current user alone when the hidden API fails, a NoSuchMethodError on a changed ROM included. */
-    private fun readUsers(): List<UserInfoCompat> =
-        getUsersOrNull() ?: listOf(UserInfoCompat(UserHandleCompat.myUserId(), "Owner"))
-
-    fun getUsers(): List<UserInfoCompat> {
-        synchronized(users) {
-            if (users.isEmpty()) users.addAll(readUsers())
-            return users
-        }
-    }
-
-    fun getUsersOrNull(): List<UserInfoCompat>? {
-        if (!ShizukuStateMachine.isRunning()) return null
-        return runCatching {
-                UserManagerApis.getUsers(true, true, true).map { ui ->
-                    UserInfoCompat(ui.id, ui.name)
-                }
-            }
-            .getOrNull()
-    }
-
     /**
-     * One user's record, read as the shell.
-     *
-     * Success with a null record means the user does not exist, which is the only confirmation a firewall entry for
-     * that user can be pruned on. A failed lookup keeps it.
+     * Through this object, not `UserManagerApis` directly: the first call caches the binder, wrapped only after `init`.
      */
-    fun queryUserInfoAsShell(userId: Int): Result<UserInfoCompat?> {
-        if (!ShizukuStateMachine.isRunning()) {
-            return Result.failure(IllegalStateException("Shizuku is not running"))
-        }
-        return runCatching {
-            // The compat library says @NonNull, but IUserManager returns null for a user that does not exist.
-            @Suppress("UNNECESSARY_SAFE_CALL")
-            UserManagerApis.getUserInfo(userId)?.let { UserInfoCompat(it.id, it.name) }
-        }
-    }
+    fun getUsersAsShell(): List<UserInfo> = UserManagerApis.getUsers(true, true, true)
+
+    /** Null for a user that does not exist: the compat library says @NonNull, but IUserManager returns null. */
+    fun getUserInfoAsShell(userId: Int): UserInfo? = UserManagerApis.getUserInfo(userId)
 
     /**
      * Every installed package, as the shell sees it.

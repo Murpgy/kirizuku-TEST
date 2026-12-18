@@ -2,6 +2,9 @@ package moe.shizuku.manager.manage.gate
 
 import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.getUserPackages
+import moe.shizuku.manager.users.putUserPackages
 
 /**
  * The gate on the two lists that are about an app op: firewall and autostart.
@@ -30,19 +33,15 @@ object BlockedGates {
     }
 
     /** What was on the list when the gate was last turned off. */
-    fun kept(key: String): Set<String> =
-        ShizukuSettings.getPreferences()
-            .getStringSet(KEPT_PREFIX + key, emptySet())
-            .orEmpty()
-            // Copied: a set handed back by SharedPreferences is not one to mutate.
-            .toSet()
+    fun kept(key: String): Set<UserPackage> = ShizukuSettings.getPreferences().getUserPackages(KEPT_PREFIX + key)
 
-    fun setKept(key: String, packages: Set<String>) {
-        ShizukuSettings.getPreferences().edit { putStringSet(KEPT_PREFIX + key, packages.toSet()) }
+    fun setKept(key: String, apps: Set<UserPackage>) {
+        ShizukuSettings.getPreferences().edit { putUserPackages(KEPT_PREFIX + key, apps) }
     }
 
     /** On while any app of [kept] is blocked again; an empty list has nothing to fail at. */
-    fun onAfterArming(kept: Set<String>, failed: List<String>): Boolean = kept.isEmpty() || failed.size < kept.size
+    fun onAfterArming(kept: Set<UserPackage>, failed: List<UserPackage>): Boolean =
+        kept.isEmpty() || failed.size < kept.size
 
     /**
      * Arms or disarms the gate under [key], answering whether it ended up as asked. [blocked] reads what the platform
@@ -51,7 +50,12 @@ object BlockedGates {
      *
      * Called off the main thread: every app is one platform call.
      */
-    fun set(key: String, on: Boolean, blocked: () -> Set<String>, write: (String, Boolean) -> Boolean): Boolean {
+    fun set(
+        key: String,
+        on: Boolean,
+        blocked: () -> Set<UserPackage>,
+        write: (UserPackage, Boolean) -> Boolean,
+    ): Boolean {
         if (on) {
             val kept = kept(key)
             val failed = kept.filterNot { app -> write(app, true) }

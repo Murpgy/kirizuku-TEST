@@ -90,6 +90,8 @@ import moe.shizuku.manager.ui.component.WatchDialogPanel
 import moe.shizuku.manager.ui.component.statusChipMinWidth
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
 private class PendingConfirm(
@@ -659,7 +661,11 @@ private fun LazyListScope.networkSection(app: AppDetail, state: AppDetailState, 
                             enabled = !state.busy,
                         ) { checked ->
                             state.runAction(R.string.app_network_block) {
-                                AppFirewall.setNetworkBlocked(it, state.packageName, checked)
+                                AppFirewall.setNetworkBlocked(
+                                    it,
+                                    UserPackage(UserId.self(), state.packageName),
+                                    checked,
+                                )
                             }
                         }
                     }

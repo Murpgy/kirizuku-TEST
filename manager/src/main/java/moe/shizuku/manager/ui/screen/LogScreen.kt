@@ -84,7 +84,6 @@ import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.log.Entry
 import moe.shizuku.manager.log.Log
-import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.manage.Logcat
 import moe.shizuku.manager.manage.clockTime
 import moe.shizuku.manager.ui.component.AppFilterChip
@@ -97,11 +96,12 @@ import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SearchField
 import moe.shizuku.manager.ui.component.WatchSearchField
 import moe.shizuku.manager.ui.component.appLabel
-import moe.shizuku.manager.ui.component.packageLine
-import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.component.watchWindowHeight
 import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.users.InstalledPackages
+import moe.shizuku.manager.users.ui.packageLine
+import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.utils.collectSpooledRecords
 import moe.shizuku.manager.utils.shareAppLog

@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.users
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -31,21 +31,6 @@ object InstalledPackages {
         return runCatching { context.packageManager.getInstalledPackages(flags) }
             .onFailure { Log.event(ShellEvent(PACKAGES_FAILED, error = ErrorClass.of(it))) }
             .getOrDefault(emptyList())
-    }
-
-    /** Keyed by uid too: a work profile can hold the same package name. */
-    fun allUsers(context: Context, flags: Int): List<PackageInfo> {
-        if (!ShizukuStateMachine.isRunning()) return all(context, flags)
-
-        val seen = mutableSetOf<String>()
-        val packages = mutableListOf<PackageInfo>()
-        ShizukuSystemApis.getUsers().forEach { user ->
-            ShizukuSystemApis.getInstalledPackagesAsShell(flags.toLong(), user.id).forEach { pi ->
-                val uid = pi.applicationInfo?.uid ?: return@forEach
-                if (seen.add("${pi.packageName}#$uid")) packages += pi
-            }
-        }
-        return packages.ifEmpty { all(context, flags) }
     }
 
     fun one(context: Context, packageName: String, flags: Int): PackageInfo? {

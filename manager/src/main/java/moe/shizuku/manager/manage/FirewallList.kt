@@ -2,6 +2,12 @@ package moe.shizuku.manager.manage
 
 import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.Users
+import moe.shizuku.manager.users.getUserPackages
+import moe.shizuku.manager.users.putUserPackages
+import moe.shizuku.manager.users.userPackage
 import moe.shizuku.manager.utils.ShizukuSystemApis
 
 /**
@@ -19,8 +25,8 @@ object FirewallList {
     private const val PREF_FIREWALL_MOBILE_ONLY = "firewall_mobile_only_packages"
 
     /** Apps this list should block only on metered networks. */
-    fun readFirewallMobileOnly(): Set<String> =
-        ShizukuSettings.getPreferences().getStringSet(PREF_FIREWALL_MOBILE_ONLY, emptySet()).orEmpty().toSet()
+    fun readFirewallMobileOnly(): Set<UserPackage> =
+        ShizukuSettings.getPreferences().getUserPackages(PREF_FIREWALL_MOBILE_ONLY)
 
     /**
      * The packages this app has blocked with the platform's firewall, as far as it knows.
@@ -31,8 +37,8 @@ object FirewallList {
      * directly, because one answer is cheap, and that page is where the truth is read: another app can block a package
      * through the same chain, and this list will not know it.
      */
-    fun readFirewallBlocked(): Set<String> =
-        ShizukuSettings.getPreferences().getStringSet(PREF_FIREWALL_BLOCKED, emptySet()).orEmpty().toSet()
+    fun readFirewallBlocked(): Set<UserPackage> =
+        ShizukuSettings.getPreferences().getUserPackages(PREF_FIREWALL_BLOCKED)
 
     /**
      * Filters recorded firewall entries down to packages still on the device.
@@ -43,15 +49,14 @@ object FirewallList {
      * leaves behind.
      */
     internal fun installedFirewallBlocked(
-        recorded: Set<String>,
-        installed: Set<String>,
-        enumeratedUsers: Set<Int>,
-        deletedUsers: Set<Int> = emptySet(),
-    ): Set<String> {
+        recorded: Set<UserPackage>,
+        installed: Set<UserPackage>,
+        enumeratedUsers: Set<UserId>,
+        deletedUsers: Set<UserId> = emptySet(),
+    ): Set<UserPackage> {
         if (enumeratedUsers.isEmpty() && deletedUsers.isEmpty()) return recorded
-        return recorded.filterTo(mutableSetOf()) { key ->
-            val userId = FirewallKey.userIdOf(key)
-            userId !in deletedUsers && (userId !in enumeratedUsers || key in installed)
+        return recorded.filterTo(mutableSetOf()) { app ->
+            app.user !in deletedUsers && (app.user !in enumeratedUsers || app in installed)
         }
     }
 
@@ -60,44 +65,37 @@ object FirewallList {
      * in flight.
      */
     internal fun applyFirewallPrune(
-        current: Set<String>,
-        recordedBefore: Set<String>,
-        activeAfter: Set<String>,
-    ): Set<String> = current - (recordedBefore - activeAfter)
+        current: Set<UserPackage>,
+        recordedBefore: Set<UserPackage>,
+        activeAfter: Set<UserPackage>,
+    ): Set<UserPackage> = current - (recordedBefore - activeAfter)
 
     private data class FirewallEnumeration(
-        val installedKeys: Set<String>,
-        val enumeratedUsers: Set<Int>,
-        val deletedUsers: Set<Int>,
+        val installed: Set<UserPackage>,
+        val enumeratedUsers: Set<UserId>,
+        val deletedUsers: Set<UserId>,
     )
 
     private val firewallBlockedLock = Any()
 
-    private fun enumerateInstalledFirewallKeys(recorded: Set<String>): FirewallEnumeration {
-        val users = ShizukuSystemApis.getUsersOrNull() ?: return FirewallEnumeration(emptySet(), emptySet(), emptySet())
+    private fun enumerateInstalled(recorded: Set<UserPackage>): FirewallEnumeration {
+        val users = Users.allOrNull() ?: return FirewallEnumeration(emptySet(), emptySet(), emptySet())
         val listed = users.mapNotNull { user ->
-            ShizukuSystemApis.getInstalledPackagesAsShellOrNull(0L, user.id)
+            ShizukuSystemApis.getInstalledPackagesAsShellOrNull(0L, user.id.value)
                 ?.takeIf { it.isNotEmpty() }
                 ?.let { user.id to it }
         }
         val enumeratedUsers = listed.mapTo(mutableSetOf()) { it.first }
-        val installed =
-            listed
-                .flatMap { (_, packages) ->
-                    packages.mapNotNull { pi ->
-                        pi.applicationInfo?.uid?.let { FirewallKey.fromUid(it, pi.packageName) }
-                    }
-                }
-                .toSet()
+        val installed = listed.flatMap { (_, packages) -> packages.mapNotNull { it.userPackage() } }.toSet()
         // A user missing from the list above can be deleted or just filtered out of it, so each
         // one is asked for directly: only a successful lookup with no record confirms deletion.
         val knownUsers = users.mapTo(mutableSetOf()) { it.id }
         val deletedUsers =
             recorded
-                .mapTo(mutableSetOf()) { FirewallKey.userIdOf(it) }
+                .mapTo(mutableSetOf()) { it.user }
                 .filterNot { it in knownUsers }
-                .filterTo(mutableSetOf()) { userId ->
-                    val info = ShizukuSystemApis.queryUserInfoAsShell(userId)
+                .filterTo(mutableSetOf()) { user ->
+                    val info = Users.lookup(user)
                     info.isSuccess && info.getOrNull() == null
                 }
         return FirewallEnumeration(installed, enumeratedUsers, deletedUsers)
@@ -107,48 +105,48 @@ object FirewallList {
      * The packages blocked with the firewall that are still installed, pruning stale records for apps uninstalled since
      * they were blocked.
      */
-    fun readFirewallBlockedInstalled(): Set<String> {
+    fun readFirewallBlockedInstalled(): Set<UserPackage> {
         val recorded = readFirewallBlocked()
         val active = if (recorded.isEmpty()) recorded else stillInstalled(recorded)
         return if (active == recorded) active else pruneFirewallBlocked(recorded, active)
     }
 
-    private fun stillInstalled(recorded: Set<String>): Set<String> {
-        val enumeration = enumerateInstalledFirewallKeys(recorded)
+    private fun stillInstalled(recorded: Set<UserPackage>): Set<UserPackage> {
+        val enumeration = enumerateInstalled(recorded)
         return installedFirewallBlocked(
             recorded,
-            enumeration.installedKeys,
+            enumeration.installed,
             enumeration.enumeratedUsers,
             enumeration.deletedUsers,
         )
     }
 
-    private fun pruneFirewallBlocked(recorded: Set<String>, active: Set<String>): Set<String> =
+    private fun pruneFirewallBlocked(recorded: Set<UserPackage>, active: Set<UserPackage>): Set<UserPackage> =
         synchronized(firewallBlockedLock) {
             val current = readFirewallBlocked()
             val updated = applyFirewallPrune(current, recorded, active)
             if (updated.size != current.size) {
-                ShizukuSettings.getPreferences().edit { putStringSet(PREF_FIREWALL_BLOCKED, updated) }
+                ShizukuSettings.getPreferences().edit { putUserPackages(PREF_FIREWALL_BLOCKED, updated) }
             }
             updated
         }
 
-    /** Writes down that this app has blocked or unblocked [key]. */
+    /** Writes down that this app has blocked or unblocked [app]. */
     internal fun rememberFirewallBlocked(
-        key: String,
+        app: UserPackage,
         blocked: Boolean,
     ) {
         synchronized(firewallBlockedLock) {
-            val known = if (blocked) readFirewallBlocked() + key else readFirewallBlocked() - key
-            ShizukuSettings.getPreferences().edit { putStringSet(PREF_FIREWALL_BLOCKED, known) }
+            val known = if (blocked) readFirewallBlocked() + app else readFirewallBlocked() - app
+            ShizukuSettings.getPreferences().edit { putUserPackages(PREF_FIREWALL_BLOCKED, known) }
         }
     }
 
-    /** Writes down whether [key] loses only mobile data. */
-    internal fun rememberMobileOnly(key: String, mobileOnly: Boolean) {
+    /** Writes down whether [app] loses only mobile data. */
+    internal fun rememberMobileOnly(app: UserPackage, mobileOnly: Boolean) {
         val known = readFirewallMobileOnly()
         ShizukuSettings.getPreferences().edit {
-            putStringSet(PREF_FIREWALL_MOBILE_ONLY, if (mobileOnly) known + key else known - key)
+            putUserPackages(PREF_FIREWALL_MOBILE_ONLY, if (mobileOnly) known + app else known - app)
         }
     }
 }

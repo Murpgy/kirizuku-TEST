@@ -1,0 +1,43 @@
+package moe.shizuku.manager.users
+
+import android.content.pm.PackageInfo
+import moe.shizuku.manager.utils.UserHandleCompat
+
+/** An Android user's id: 0 for the phone's own user, another for a work profile, a clone or a second person. */
+@JvmInline
+value class UserId(val value: Int) {
+    companion object {
+        fun ofUid(uid: Int): UserId = UserId(UserHandleCompat.getUserId(uid))
+
+        /** The user running kirizuku. */
+        fun self(): UserId = UserId(UserHandleCompat.myUserId())
+    }
+}
+
+/**
+ * One app in one user: a work profile or a clone has the same package name as the main copy, so every list that spans
+ * users keys its rows and records by this.
+ */
+data class UserPackage(val user: UserId, val packageName: String) {
+
+    /** The bare package for [self], so records written before lists spanned users keep naming the same copy. */
+    fun stored(self: UserId): String = if (user == self) packageName else "${user.value}:$packageName"
+
+    companion object {
+        /** Null for a record that names no package; a package name holds no ':', so the prefix is always a user. */
+        fun parse(stored: String, self: UserId): UserPackage? {
+            val user = stored.substringBefore(':', missingDelimiterValue = "")
+            val packageName = stored.substringAfter(':')
+            return when {
+                packageName.isEmpty() -> null
+                user.isEmpty() -> UserPackage(self, packageName)
+                else -> user.toIntOrNull()?.let { UserPackage(UserId(it), packageName) }
+            }
+        }
+
+        fun ofUid(uid: Int, packageName: String): UserPackage = UserPackage(UserId.ofUid(uid), packageName)
+    }
+}
+
+/** Null without application info, which a package read for a user always carries. */
+fun PackageInfo.userPackage(): UserPackage? = applicationInfo?.uid?.let { UserPackage.ofUid(it, packageName) }

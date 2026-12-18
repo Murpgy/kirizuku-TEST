@@ -2,6 +2,9 @@ package moe.shizuku.manager.manage
 
 import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.getUserPackages
+import moe.shizuku.manager.users.putUserPackages
 
 /**
  * Apps that bulk changes in Labs leave alone.
@@ -14,21 +17,13 @@ object PinnedApps {
 
     private const val KEY = "labs_pinned_apps"
 
-    fun all(): Set<String> =
-        ShizukuSettings.getPreferences()
-            .getStringSet(KEY, emptySet())
-            .orEmpty()
-            // Copied: a set handed back by SharedPreferences is not one to mutate.
-            .toSet()
+    fun all(): Set<UserPackage> = ShizukuSettings.getPreferences().getUserPackages(KEY)
 
-    /**
-     * Pins or unpins [key], returning whether it is pinned afterwards: a package name, or for another user's copy in
-     * the firewall list its [FirewallKey], so pinning one copy leaves the other to bulk changes.
-     */
-    fun toggle(key: String): Boolean {
+    /** Pins or unpins [app], returning whether it is pinned afterwards; each user's copy is pinned on its own. */
+    fun toggle(app: UserPackage): Boolean {
         val pinned = all()
-        val shouldPin = key !in pinned
-        write(if (shouldPin) pinned + key else pinned - key)
+        val shouldPin = app !in pinned
+        write(if (shouldPin) pinned + app else pinned - app)
         return shouldPin
     }
 
@@ -36,7 +31,7 @@ object PinnedApps {
         ShizukuSettings.getPreferences().edit { remove(KEY) }
     }
 
-    private fun write(packages: Set<String>) {
-        ShizukuSettings.getPreferences().edit { putStringSet(KEY, packages) }
+    private fun write(apps: Set<UserPackage>) {
+        ShizukuSettings.getPreferences().edit { putUserPackages(KEY, apps) }
     }
 }

@@ -998,6 +998,8 @@
     <string name="manage_filter_empty">Nothing in this filter.</string>
     <string name="manage_empty">No apps found.</string>
     <string name="app_row_user">user %1$d</string>
+    <string name="user_chip_paused">%1$s · paused</string>
+    <string name="user_chip_stopped">%1$s · stopped</string>
 
     <string name="deny">Deny</string>
     <string name="manage_status_removed">Removed, data kept</string>

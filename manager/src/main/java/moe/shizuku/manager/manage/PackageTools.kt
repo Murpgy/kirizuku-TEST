@@ -10,6 +10,9 @@ import java.security.MessageDigest
 import moe.shizuku.manager.R
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.ShellEvent
+import moe.shizuku.manager.users.InstalledPackages
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.utils.ShizukuSystemApis
 import moe.shizuku.manager.utils.UserHandleCompat
@@ -223,7 +226,12 @@ object PackageTools {
             ops = if (running) AppOps.readOps(context, packageName) else emptyList(),
             bucket = if (running) readBucket(packageName) else null,
             batteryUnrestricted = running && isBatteryUnrestricted(packageName),
-            networkBlocked = if (running) AppFirewall.readNetworkBlockedForDisplay(context, packageName) else null,
+            networkBlocked =
+                if (running) {
+                    AppFirewall.readNetworkBlockedForDisplay(context, UserPackage(UserId.self(), packageName))
+                } else {
+                    null
+                },
             rotationMode = if (RotationOverride.isSupported()) RotationOverride.modeFor(packageName) else null,
         )
     }
