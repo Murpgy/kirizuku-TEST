@@ -3,13 +3,6 @@ package moe.shizuku.manager.ui.screen
 import android.content.pm.PackageInfo
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -21,8 +14,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.edit
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.ui.component.IconMenu
-import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.filter.DisplayButton
 import moe.shizuku.manager.ui.filter.DisplaySwitch
 
@@ -135,51 +126,4 @@ fun AppDisplayButton(
 @Composable
 fun KeepInPlaceSwitch(sort: AppSortState) {
     DisplaySwitch(stringResource(R.string.apps_sort_keep_in_place), sort.keepInPlace) { sort.keepInPlace = it }
-}
-
-/** [keepInPlace]: lists that act on their apps put those first unless this is checked; null leaves the option out. */
-@Composable
-fun AppSortMenu(
-    onSortOrderChange: (SortOrder) -> Unit,
-    modifier: Modifier = Modifier,
-    keepInPlace: Boolean? = null,
-    onKeepInPlaceChange: (Boolean) -> Unit = {},
-) {
-    var open by remember { mutableStateOf(false) }
-
-    IconMenu(
-        icon = Icons.Filled.Sort,
-        contentDescription = stringResource(R.string.sort),
-        expanded = open,
-        onExpandedChange = { open = it },
-        modifier = modifier,
-    ) {
-        AppSortMenuItems {
-            onSortOrderChange(it)
-            open = false
-        }
-        if (keepInPlace != null) {
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.apps_sort_keep_in_place)) },
-                leadingIcon = {
-                    if (keepInPlace) {
-                        Icon(Icons.Filled.Check, contentDescription = null)
-                    }
-                },
-                // Stays open, so the tick is seen changing.
-                onClick = { onKeepInPlaceChange(!keepInPlace) },
-            )
-        }
-    }
-}
-
-@Composable
-fun AppSortMenuItems(onPick: (SortOrder) -> Unit) {
-    MenuItem(
-        stringResource(R.string.app_management_sort_last_added),
-        onClick = { onPick(RECENTLY_INSTALLED) },
-    )
-    MenuItem(stringResource(R.string.updated), onClick = { onPick(RECENTLY_UPDATED) })
-    MenuItem(stringResource(R.string.app_management_sort_alphabetical), onClick = { onPick(ALPHABETICAL) })
 }

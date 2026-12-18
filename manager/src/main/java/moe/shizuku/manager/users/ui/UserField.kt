@@ -1,15 +1,18 @@
 package moe.shizuku.manager.users.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ui.filter.FieldId
 import moe.shizuku.manager.ui.filter.FilterField
 import moe.shizuku.manager.ui.filter.StoredForm
 import moe.shizuku.manager.users.AppUser
 import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserState
 import moe.shizuku.manager.users.Users
 import moe.shizuku.manager.users.filterableUsers
 
@@ -48,3 +51,12 @@ internal fun userLabel(user: AppUser): String {
     val name = userName(user.id, user.name)
     return notRunningText(user.state, name, R.string.user_chip_paused, R.string.user_chip_stopped) ?: name
 }
+
+/** What a list says of a user that is not running, given the user's [name]; null for a running one. */
+@Composable
+fun notRunningText(state: UserState, name: String, @StringRes paused: Int, @StringRes stopped: Int): String? =
+    when (state) {
+        RUNNING -> null
+        PAUSED -> stringResource(paused, name)
+        STOPPED -> stringResource(stopped, name)
+    }

@@ -841,9 +841,6 @@ internal fun upFrom(path: String): String? = if (Roots.any { it.path == path }) 
 internal fun joinPath(parent: String, name: String): String =
     if (parent.endsWith("/")) parent + name else "$parent/$name"
 
-internal fun toggledIn(selection: Set<String>, path: String): Set<String> =
-    if (path in selection) selection - path else selection + path
-
 internal fun defaultArchiveName(paths: List<String>): String =
     when {
         paths.isEmpty() -> "archive"

@@ -2,7 +2,6 @@ package moe.shizuku.manager.ui.component
 
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,17 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,7 +34,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -50,90 +44,6 @@ import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
-
-/** A label that does not fit shrinks rather than wrapping into a column of letters. */
-@Composable
-fun AppFilterChip(
-    label: String,
-    count: Int,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    // False in a scrolling row, where chips hug their text instead of sharing the width.
-    fill: Boolean = true,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    Surface(
-        modifier =
-            modifier
-                .heightIn(min = 34.dp)
-                .clip(MaterialTheme.shapes.large)
-                .selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick),
-        shape = MaterialTheme.shapes.large,
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        border =
-            BorderStroke(
-                1.dp,
-                if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant,
-            ),
-    ) {
-        Row(
-            modifier =
-                if (fill) {
-                    Modifier.fillMaxWidth().padding(horizontal = 6.dp)
-                } else {
-                    Modifier.padding(horizontal = 12.dp)
-                },
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AutoSizeText(
-                text = label,
-                modifier = if (fill) Modifier.weight(1f) else Modifier,
-                style = MaterialTheme.typography.labelLarge,
-                textAlign = TextAlign.Center,
-                color =
-                    if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                fillWidth = fill,
-            )
-            // Only the chosen filter shows its count, leaving the others room to stay whole.
-            if (selected) {
-                Spacer(modifier = Modifier.width(6.dp))
-                CountBadge(count)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CountBadge(count: Int) {
-    Box(
-        modifier =
-            Modifier.defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
-                .clip(MaterialTheme.shapes.small)
-                .background(MaterialTheme.colorScheme.primary)
-                .padding(horizontal = 5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            count.toString(),
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            color = MaterialTheme.colorScheme.onPrimary,
-        )
-    }
-}
-
-enum class ChipEmphasis {
-    NONE,
-    SOFT,
-    WARN,
-    SYSTEM,
-    USER,
-    HIDDEN,
-}
 
 private val ChipPadding = 8.dp
 
@@ -178,6 +88,15 @@ private val ChipGreenSurface = Color(0x4D2E7D32)
 private val ChipGreenLabel = Color(0xFFD7F5D9)
 private val ChipBrownSurface = Color(0x4DD7A87E)
 private val ChipBrownLabel = Color(0xFFF2DCC8)
+
+enum class ChipEmphasis {
+    NONE,
+    SOFT,
+    WARN,
+    SYSTEM,
+    USER,
+    HIDDEN,
+}
 
 @Composable
 fun StatusChip(
