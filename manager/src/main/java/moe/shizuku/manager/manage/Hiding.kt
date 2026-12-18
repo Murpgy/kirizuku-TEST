@@ -309,27 +309,27 @@ object Hiding {
 
     private var lastFront: UserPackage? = null
 
-    /** The interval being hidden for, written once when it ends. */
-    private var interval: Opened<HidingInterval>? = null
+    /** An interval being hidden for, and the copy it is for: its record names only the package. */
+    private class OpenInterval(val app: UserPackage, val opened: Opened<HidingInterval>)
 
-    /** The copy [interval] is for: the record names only the package. */
-    private var intervalApp: UserPackage? = null
+    /** Written once when it ends. */
+    private var interval: OpenInterval? = null
 
     /** The interval for [app], begun at its first hide; one for another app ends first. */
     @Synchronized
     private fun intervalFor(app: UserPackage): HidingInterval {
         val open = interval
-        if (open != null && intervalApp == app) return open.record
+        if (open != null && open.app == app) return open.opened.record
         if (open != null) endInterval(OTHER_APP_LISTED)
-        intervalApp = app
-        return Log.open(HidingInterval(PackageName(app.packageName))).also { interval = it }.record
+        val opened = Log.open(HidingInterval(PackageName(app.packageName)))
+        interval = OpenInterval(app, opened)
+        return opened.record
     }
 
     @Synchronized
     private fun endInterval(end: HidingEnd) {
-        val open = interval ?: return
+        val open = interval?.opened ?: return
         interval = null
-        intervalApp = null
         open.record.end = end
         open.end()
     }
@@ -337,7 +337,7 @@ object Hiding {
     /** Puts back what an interval hid, or what one left behind when the process died during it. */
     @Synchronized
     private fun noteRestore(signal: Signal, restored: Boolean) {
-        val open = interval
+        val open = interval?.opened
         val logged = signal.logged()
         when {
             open != null && restored -> open.record.restored.add(logged)
@@ -349,7 +349,7 @@ object Hiding {
 
     @Synchronized
     private fun noteSkippedRestore(signal: Signal) {
-        interval?.record?.restoreSkipped?.add(signal.logged())
+        interval?.opened?.record?.restoreSkipped?.add(signal.logged())
     }
 
     /** The server is a child of adbd, so switching off its transport kills it mid-hide, and the watchdog loops. */

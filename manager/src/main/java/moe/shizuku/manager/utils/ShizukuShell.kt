@@ -10,12 +10,7 @@ import rikka.shizuku.Shizuku
 /** The shell user, through Shizuku. */
 object ShizukuShell : Shell {
 
-    /**
-     * Null when the command couldn't run at all (server down, permission denied, no output).
-     *
-     * For the few facts an app is not allowed to read itself the SELinux status lives in selinuxfs, which is
-     * world-readable on disk but denied to app domains by policy.
-     */
+    /** Null when the command couldn't run at all (server down, permission denied, no output). */
     override fun output(command: String): String? {
         val process = newShellProcess(command) ?: return null
 

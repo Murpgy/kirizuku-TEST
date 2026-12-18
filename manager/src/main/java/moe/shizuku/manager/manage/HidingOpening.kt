@@ -32,9 +32,9 @@ object HidingOpening {
 
     /**
      * Hides before the launch (YONO SBI crashed with the write a second after it, on a Nothing A065), and holds the
-     * hide so the next pass does not restore it before the app is in front.
+     * hide so the next pass does not restore it before the app is in front. This user's copy only: it is opened with
+     * this app's own launch intent.
      */
-    /** The main copy only: the button is offered for this user's apps, opened with this app's own launch intent. */
     fun openWithHiding(signal: Signal, packageName: String): Boolean {
         val app = UserPackage(UserId.self(), packageName)
         val hidden = Hiding.hide(signal, app)

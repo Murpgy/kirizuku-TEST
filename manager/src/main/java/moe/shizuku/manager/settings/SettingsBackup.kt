@@ -95,7 +95,7 @@ object SettingsBackup {
         val accessibility: Map<String, Value>,
         /**
          * Null means it was not read because Shizuku was not running, so do not touch it. Stored as the lists store
-         * copies, so a backup written before lists spanned users names the main copies.
+         * copies: a bare package is the running user's copy.
          */
         val autostart: Set<UserPackage>?,
         /** Null means the backup predates bookmark support, so leave the current list alone. */

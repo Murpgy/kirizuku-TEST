@@ -15,6 +15,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,17 +54,18 @@ import moe.shizuku.manager.ui.component.TitleWithSubtitle
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.users.SharedApp
 import moe.shizuku.manager.users.UserApps
-import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.ui.AlsoInNote
 import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
 @Stable
 private class ForceDarkState(private val context: Context, private val scope: CoroutineScope) {
-    var apps by mutableStateOf<List<PackageInfo>>(emptyList())
-    /** By package: the setting is the package's, so one row stands for every user's copy. */
-    var alsoIn by mutableStateOf<Map<String, List<UserId>>>(emptyMap())
+    /** One row per package: the setting is the package's, so a row stands for every user's copy. */
+    private var shared by mutableStateOf<List<SharedApp>>(emptyList())
+    val apps by derivedStateOf { shared.map { it.info } }
+    val alsoIn by derivedStateOf { shared.associate { it.info.packageName to it.alsoIn } }
     var forced by mutableStateOf<Set<String>>(emptySet())
     var loading by mutableStateOf(true)
     var query by mutableStateOf("")
@@ -82,9 +84,7 @@ private class ForceDarkState(private val context: Context, private val scope: Co
 
     suspend fun load() {
         loading = true
-        val shared = withContext(Dispatchers.IO) { UserApps.launchablePerPackage(context) }
-        apps = shared.map { it.info }
-        alsoIn = shared.associate { it.info.packageName to it.alsoIn }
+        shared = withContext(Dispatchers.IO) { UserApps.launchablePerPackage(context) }
         forced = withContext(Dispatchers.IO) { ForceDark.apps() }
         running = ShizukuStateMachine.isRunning()
         gateOn = ForceDark.isEnabled()

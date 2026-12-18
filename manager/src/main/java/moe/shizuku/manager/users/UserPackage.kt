@@ -28,7 +28,7 @@ value class UserId(val value: Int) {
  */
 data class UserPackage(val user: UserId, val packageName: String) {
 
-    /** The bare package for [self], so records written before lists spanned users keep naming the same copy. */
+    /** A bare package for [self]'s copy, `<user>:<package>` for any other: [parse] reads a bare one as [self]'s. */
     fun stored(self: UserId): String = if (user == self) packageName else "${user.value}:$packageName"
 
     companion object {

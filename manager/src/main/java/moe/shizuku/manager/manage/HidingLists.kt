@@ -34,7 +34,7 @@ object HidingLists {
 
     private fun appsPref(signal: Signal) = "$PREF_PREFIX_APPS${signal.name}"
 
-    /** The copies this signal is hidden for; a record from before lists spanned users is the main copy. */
+    /** The copies this signal is hidden for; a bare package is the running user's copy. */
     fun appsFor(signal: Signal): Set<UserPackage> = ShizukuSettings.getPreferences().getUserPackages(appsPref(signal))
 
     /** Whether any list has an app on it, which is when there is something for the watch to do at all. */

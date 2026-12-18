@@ -66,6 +66,8 @@ import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.Users
+import moe.shizuku.manager.users.ui.userName
+import moe.shizuku.manager.users.ui.withUserOf
 import moe.shizuku.manager.utils.createChannelCompat
 import moe.shizuku.manager.utils.notificationManager
 import moe.shizuku.manager.utils.pendingActivity
@@ -436,9 +438,8 @@ class HidingWatchService : Service() {
             runCatching { packageManager.getApplicationInfo(app.packageName, 0).loadLabel(packageManager).toString() }
                 .getOrNull()
                 ?.takeIf { it.isNotBlank() } ?: app.packageName
-        if (app.user == UserId.self()) return name
-        val user = Users.known.value[app.user]?.name ?: getString(R.string.app_row_user, app.user.value)
-        return "$name \u00b7 $user"
+        val known = Users.known.value
+        return withUserOf(app, name, UserId.self()) { userName(resources, it, known[it]?.name) }
     }
 
     /**

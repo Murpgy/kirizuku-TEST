@@ -1,8 +1,9 @@
 package moe.shizuku.manager.users.ui
 
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -17,41 +18,43 @@ import org.junit.Test
  */
 class AppRowKeyTest {
 
-    /** A uid as the platform builds one: the user id above the application id. */
-    private fun uid(userId: Int, appId: Int): Int = userId * 100000 + appId
+    private val owner = UserId(0)
+    private val work = UserId(10)
+
+    private fun name(id: UserId): String = if (id == work) "Work" else "user ${id.value}"
 
     @Test
     fun `one package for two users gets two keys`() {
         assertNotEquals(
-            appRowKey("com.example.app", uid(0, 10123)),
-            appRowKey("com.example.app", uid(10, 10123)),
+            UserPackage(owner, "com.example.app").rowKey(),
+            UserPackage(work, "com.example.app").rowKey(),
         )
     }
 
     @Test
     fun `one package for one user gets the same key`() {
-        assertEquals(
-            appRowKey("com.example.app", uid(0, 10123)),
-            appRowKey("com.example.app", uid(0, 10123)),
-        )
+        assertEquals(UserPackage(owner, "com.example.app").rowKey(), UserPackage(owner, "com.example.app").rowKey())
     }
 
     @Test
     fun `two packages under one user do not collide`() {
-        assertNotEquals(
-            appRowKey("com.example.one", uid(0, 10123)),
-            appRowKey("com.example.two", uid(0, 10123)),
-        )
+        assertNotEquals(UserPackage(owner, "com.example.one").rowKey(), UserPackage(owner, "com.example.two").rowKey())
     }
 
     @Test
     fun `a row says nothing about the user when it is the reader's own`() {
-        assertNull(otherUserId(uid(0, 10123), myUserId = 0))
+        assertEquals(
+            "com.example.app",
+            withUserOf(UserPackage(owner, "com.example.app"), "com.example.app", owner, ::name),
+        )
     }
 
     @Test
     fun `a row names the user when the app belongs to another profile`() {
-        assertEquals(10, otherUserId(uid(10, 10123), myUserId = 0))
-        assertEquals(0, otherUserId(uid(0, 10123), myUserId = 10))
+        assertEquals(
+            "com.example.app  \u00b7  Work",
+            withUserOf(UserPackage(work, "com.example.app"), "com.example.app", owner, ::name),
+        )
+        assertEquals("Bank  \u00b7  user 0", withUserOf(UserPackage(owner, "com.bank"), "Bank", self = work, ::name))
     }
 }

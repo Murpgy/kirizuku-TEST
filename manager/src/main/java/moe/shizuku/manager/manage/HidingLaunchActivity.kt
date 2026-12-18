@@ -37,7 +37,7 @@ class HidingLaunchActivity : Activity() {
     companion object {
         const val EXTRA_PACKAGE = "moe.shizuku.manager.extra.HIDING_PACKAGE"
 
-        /** Absent for a start from before copies were kept apart, which meant the main copy. */
+        /** Absent means the running user's copy. */
         const val EXTRA_USER = "moe.shizuku.manager.extra.HIDING_USER"
         private const val SETTLE_LIMIT_MS = 3_000L
         private const val SETTLE_POLL_MS = 100L

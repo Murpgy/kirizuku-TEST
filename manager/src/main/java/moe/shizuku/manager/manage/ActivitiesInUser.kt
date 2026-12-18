@@ -13,8 +13,9 @@ import moe.shizuku.manager.utils.ShizukuShell
  */
 object ActivitiesInUser {
 
-    internal fun offered(activities: List<Activity>, ownUser: Boolean): List<Activity> =
-        if (ownUser) activities else activities.filter { it.exported }
+    /** What [user]'s copy of an app offers: everything in this user, the exported activities in another. */
+    internal fun offered(activities: List<Activity>, user: UserId): List<Activity> =
+        if (user == UserId.self()) activities else activities.filter { it.exported }
 
     /** Errors are read too: a refused start prints its exception on stderr. */
     fun start(activity: Activity, user: UserId, shell: Shell = ShizukuShell): Outcome {

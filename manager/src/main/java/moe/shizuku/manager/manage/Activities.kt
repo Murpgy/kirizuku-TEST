@@ -77,13 +77,13 @@ object Activities {
     }
 
     /** [info] must have been read with `GET_ACTIVITIES`; this app's launcher lookup answers for its own user only. */
-    private fun of(packageManager: PackageManager, info: PackageInfo, ownUser: Boolean): List<Activity> {
+    private fun of(packageManager: PackageManager, info: PackageInfo, user: UserId): List<Activity> {
         val launcher =
             runCatching {
                     packageManager.getLaunchIntentForPackage(info.packageName)?.component?.className
                 }
                 .getOrNull()
-                ?.takeIf { ownUser }
+                ?.takeIf { user == UserId.self() }
 
         // An inherited app label says nothing inside the app's own list; the class name heads the row instead.
         val appLabel =
@@ -109,9 +109,8 @@ object Activities {
 
     /** Read as the shell where possible: packages this app cannot see have unreadable manifests too. */
     fun of(context: Context, app: UserPackage): List<Activity> {
-        val ownUser = app.user == UserId.self()
         val info = InstalledPackages.one(context, app, PackageManager.GET_ACTIVITIES) ?: return emptyList()
-        return ActivitiesInUser.offered(of(context.packageManager, info, ownUser), ownUser)
+        return ActivitiesInUser.offered(of(context.packageManager, info, app.user), app.user)
     }
 
     /** Null when the app no longer declares it. Saved activities are this user's. */

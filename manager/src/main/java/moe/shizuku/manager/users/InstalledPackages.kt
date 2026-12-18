@@ -47,19 +47,21 @@ object InstalledPackages {
             "android.intent.category.LEANBACK_LAUNCHER",
         )
 
-    /** Null without a shell. `getLaunchIntentForPackage` is blind to invisible packages, which would read as hidden. */
-    fun launchable(): Set<String>? = launchableFor(userArg = "")
-
-    /** Launchable in any of [users]; null only when no user's query answered. */
+    /**
+     * Launchable in any of [users]; null only when no user's query answered, which is always without a shell.
+     * `getLaunchIntentForPackage` is blind to invisible packages, which would read as hidden.
+     */
     fun launchableIn(users: Collection<UserId>): Set<String>? =
-        users.mapNotNull { launchableFor(" " + it.shellArg()) }.takeIf { it.isNotEmpty() }?.flatten()?.toSet()
+        users.mapNotNull(::launchableFor).takeIf { it.isNotEmpty() }?.flatten()?.toSet()
 
-    private fun launchableFor(userArg: String): Set<String>? {
+    /** Always with `--user`: without it the query answers for the foreground user, not this app's when in a profile. */
+    private fun launchableFor(user: UserId): Set<String>? {
         if (!ShizukuStateMachine.isRunning()) return null
 
         val found = mutableSetOf<String>()
         LauncherCategories.forEach { category ->
-            val command = "cmd package query-activities --brief$userArg" + " -a android.intent.action.MAIN -c $category"
+            val command =
+                "cmd package query-activities --brief ${user.shellArg()} -a android.intent.action.MAIN -c $category"
             val output = runShellCommand(command) ?: return null
 
             output
@@ -76,8 +78,8 @@ object InstalledPackages {
 
     /** By package: a list spanning users asks each user's launcher, so a work-only app is not read as hidden. */
     fun launcherless(context: Context, apps: List<PackageInfo>): Set<String> {
-        val users = apps.mapNotNullTo(mutableSetOf()) { it.userPackage()?.user }
-        val launchable = if (users.any { it != UserId.self() }) launchableIn(users) else launchable()
+        val users = apps.mapNotNullTo(mutableSetOf()) { it.userPackage()?.user }.ifEmpty { setOf(UserId.self()) }
+        val launchable = launchableIn(users)
         if (launchable != null) {
             return apps.filterNot { it.packageName in launchable }.map { it.packageName }.toSet()
         }

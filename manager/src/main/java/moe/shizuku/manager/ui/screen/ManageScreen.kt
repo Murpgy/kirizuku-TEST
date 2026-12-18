@@ -39,6 +39,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -91,10 +92,10 @@ import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.InstalledPackages
 import moe.shizuku.manager.users.UserApps
-import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.Users
 import moe.shizuku.manager.users.ui.UserChips
+import moe.shizuku.manager.users.ui.UserPackageSaver
 import moe.shizuku.manager.users.ui.line
 import moe.shizuku.manager.users.ui.rememberUserFilter
 import moe.shizuku.manager.users.ui.rowKey
@@ -148,10 +149,13 @@ private sealed interface BulkState {
 }
 
 private class ManageState(private val context: Context, private val scope: CoroutineScope) {
-    var apps by mutableStateOf<List<PackageInfo>>(emptyList())
+    /** Keyed by the user each copy was listed for: a removed copy has no uid to tell its user. */
+    private var listed by mutableStateOf<Map<UserPackage, PackageInfo>>(emptyMap())
 
-    /** By identity: a removed copy has no uid to tell its user, so the user it was listed for is kept here. */
-    private var copies by mutableStateOf<Map<PackageInfo, UserPackage>>(emptyMap())
+    val apps by derivedStateOf { listed.values.toList() }
+
+    /** By identity, for the rows: the platform's package records do not define equality. */
+    private val copies by derivedStateOf { listed.entries.associate { (app, info) -> info to app } }
     var loading by mutableStateOf(true)
     // While set, the list is re-read behind the rows on screen, so it never blinks back to blank.
     var refreshing by mutableStateOf(false)
@@ -178,12 +182,10 @@ private class ManageState(private val context: Context, private val scope: Corou
         if (!refreshing && loadedFor == version) return
 
         loading = true
-        val listed =
+        listed =
             withContext(Dispatchers.IO) {
                 @Suppress("DEPRECATION") UserApps.installedCopies(context, PackageManager.MATCH_UNINSTALLED_PACKAGES)
             }
-        copies = listed.entries.associate { (app, info) -> info to app }
-        apps = listed.values.toList()
         loadedFor = version
         loading = false
         refreshing = false
@@ -211,7 +213,8 @@ private class ManageState(private val context: Context, private val scope: Corou
         selected = emptySet()
     }
 
-    fun copyOf(pi: PackageInfo): UserPackage = copies[pi] ?: UserPackage(UserId.self(), pi.packageName)
+    /** Every row is one of [apps], so every row's copy is known. */
+    fun copyOf(pi: PackageInfo): UserPackage = copies.getValue(pi)
 
     fun toggleSelected(app: UserPackage) {
         selected = if (app in selected) selected - app else selected + app
@@ -267,9 +270,7 @@ fun ManageScreen(
     val scope = rememberCoroutineScope()
     val state = remember { ManageState(context, scope) }
     val sort = rememberAppSort("APP_OPS")
-    // Saved in the lists' storage form: a plain string survives the activity being recreated.
-    var openStored by rememberSaveable { mutableStateOf<String?>(null) }
-    val self = UserId.self()
+    var open by rememberSaveable(stateSaver = UserPackageSaver) { mutableStateOf<UserPackage?>(null) }
 
     LaunchedEffect(state.version, state.refreshKey) { state.load() }
     LaunchedEffect(state.apps, state.version) { state.loadLauncherless() }
@@ -312,13 +313,13 @@ fun ManageScreen(
 
     if (state.selecting) BackHandler(onBack = state::endSelection)
 
-    val open = openStored?.let { UserPackage.parse(it, self) }
-    if (open != null) {
-        BackHandler { openStored = null }
+    val opened = open
+    if (opened != null) {
+        BackHandler { open = null }
         AppDetailScreen(
-            app = open,
+            app = opened,
             bottomPadding = bottomPadding,
-            onBack = { openStored = null },
+            onBack = { open = null },
             onChanged = { state.version++ },
         )
         return
@@ -368,7 +369,7 @@ fun ManageScreen(
                             pi,
                             app,
                             removed = pi.applicationInfo == null,
-                            onOpen = { openStored = app.stored(self) },
+                            onOpen = { open = app },
                         )
                     }
                 }

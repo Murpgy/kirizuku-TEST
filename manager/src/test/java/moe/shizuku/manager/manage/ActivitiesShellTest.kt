@@ -40,7 +40,7 @@ class ActivitiesShellTest {
         val hidden = main.copy(name = "com.bank.Internal", exported = false)
         val listed = listOf(main, hidden)
 
-        assertEquals(listOf(main), ActivitiesInUser.offered(listed, ownUser = false))
-        assertEquals(listed, ActivitiesInUser.offered(listed, ownUser = true))
+        assertEquals(listOf(main), ActivitiesInUser.offered(listed, island))
+        assertEquals(listed, ActivitiesInUser.offered(listed, UserId.self()))
     }
 }

@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,8 +78,8 @@ import moe.shizuku.manager.ui.component.WatchDialogPanel
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.users.SharedApp
 import moe.shizuku.manager.users.UserApps
-import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.ui.AlsoInNote
 import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.utils.ShizukuStateMachine
@@ -92,9 +93,10 @@ private fun RotationMode.icon(): ImageVector =
     }
 
 private class RotationState(private val context: Context, private val scope: CoroutineScope) {
-    var apps by mutableStateOf<List<PackageInfo>>(emptyList())
-    /** By package: the mode is the package's, so one row stands for every user's copy. */
-    var alsoIn by mutableStateOf<Map<String, List<UserId>>>(emptyMap())
+    /** One row per package: the mode is the package's, so a row stands for every user's copy. */
+    private var shared by mutableStateOf<List<SharedApp>>(emptyList())
+    val apps by derivedStateOf { shared.map { it.info } }
+    val alsoIn by derivedStateOf { shared.associate { it.info.packageName to it.alsoIn } }
     var modes by mutableStateOf<Map<String, RotationMode>>(emptyMap())
     var loading by mutableStateOf(true)
     var query by mutableStateOf("")
@@ -106,9 +108,7 @@ private class RotationState(private val context: Context, private val scope: Cor
 
     suspend fun load() {
         loading = true
-        val shared = withContext(Dispatchers.IO) { UserApps.launchablePerPackage(context) }
-        apps = shared.map { it.info }
-        alsoIn = shared.associate { it.info.packageName to it.alsoIn }
+        shared = withContext(Dispatchers.IO) { UserApps.launchablePerPackage(context) }
         gateOn = withContext(Dispatchers.IO) { RotationOverride.isEnabled() }
         modes = withContext(Dispatchers.IO) { RotationOverride.modes() }
         running = ShizukuStateMachine.isRunning()
