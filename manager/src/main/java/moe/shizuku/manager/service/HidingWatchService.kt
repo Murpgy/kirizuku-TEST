@@ -63,6 +63,9 @@ import moe.shizuku.manager.manage.RotationLock
 import moe.shizuku.manager.manage.RotationOverride
 import moe.shizuku.manager.receiver.HidingRestoreReceiver
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.Users
 import moe.shizuku.manager.utils.createChannelCompat
 import moe.shizuku.manager.utils.notificationManager
 import moe.shizuku.manager.utils.pendingActivity
@@ -131,7 +134,7 @@ class HidingWatchService : Service() {
          */
         fun holding(): Boolean = hidingFor.get().isNotEmpty() || HidingOpening.pendingOpening() != null
 
-        private val hidingFor = AtomicReference<Set<String>>(emptySet())
+        private val hidingFor = AtomicReference<Set<UserPackage>>(emptySet())
 
         private val running = AtomicBoolean(false)
 
@@ -170,7 +173,7 @@ class HidingWatchService : Service() {
      * Restarted once per launch, not on a cooldown: the relaunch comes straight back to the front. Cleared when another
      * app is in front, not when nothing is hidden (a failed hide would then restart it every pass).
      */
-    private var restartedFor: String? = null
+    private var restartedFor: UserPackage? = null
 
     private var paused = false
 
@@ -250,10 +253,8 @@ class HidingWatchService : Service() {
 
         // Rotation and force dark apply whether or not hiding is paused.
         val foreground =
-            runCatching { HidingForeground.foregroundPackage() }
-                .onFailure { note(FOREGROUND_READ_FAILED, it) }
-                .getOrNull()
-        holdRotationAndDark(foreground)
+            runCatching { HidingForeground.foreground() }.onFailure { note(FOREGROUND_READ_FAILED, it) }.getOrNull()
+        holdRotationAndDark(foreground?.packageName)
 
         return if (HidingLists.isPaused()) pausedPass() else activePass(foreground, restoreTrigger)
     }
@@ -303,7 +304,7 @@ class HidingWatchService : Service() {
         return Next.Wait(HidingWatchCore.WatchDelay.PollAfter(IDLE_MS))
     }
 
-    private fun activePass(foreground: String?, restoreTrigger: HidingWatchCore.RestoreTrigger): Next {
+    private fun activePass(foreground: UserPackage?, restoreTrigger: HidingWatchCore.RestoreTrigger): Next {
         paused = false
 
         val restartTarget = restartTarget(foreground)
@@ -311,7 +312,7 @@ class HidingWatchService : Service() {
             // Before the attempt: a failed force-stop would otherwise be retried every pass.
             restartedFor = restartTarget
             if (runCatching { HidingOpening.restartForLaunch(restartTarget) }.getOrDefault(false)) {
-                Log.event(HidingEvent(RESTARTED_TO_READ_HIDDEN, app = PackageName(restartTarget)))
+                Log.event(HidingEvent(RESTARTED_TO_READ_HIDDEN, app = PackageName(restartTarget.packageName)))
             }
             return Next.Sleep(POLL_MS)
         }
@@ -321,7 +322,8 @@ class HidingWatchService : Service() {
         hidingFor.set(hiding)
         showHolds(reconciled?.grace?.state ?: GraceState.EMPTY)
 
-        restartedFor = HidingOpening.restartMarkerAfter(restartedFor, foreground, packageName)
+        restartedFor =
+            HidingOpening.restartMarkerAfter(restartedFor, foreground, UserPackage(UserId.self(), packageName))
         // A close ends the session even while the app is still named in front.
         HidingCloses.takeUserClose()?.let { closed ->
             if (restartedFor == closed.first) restartedFor = null
@@ -428,17 +430,23 @@ class HidingWatchService : Service() {
             .build()
     }
 
-    private fun label(app: String): String =
-        runCatching { packageManager.getApplicationInfo(app, 0).loadLabel(packageManager).toString() }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() } ?: app
+    /** Another user's copy carries its user's name, so the main copy and the work copy read apart. */
+    private fun label(app: UserPackage): String {
+        val name =
+            runCatching { packageManager.getApplicationInfo(app.packageName, 0).loadLabel(packageManager).toString() }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() } ?: app.packageName
+        if (app.user == UserId.self()) return name
+        val user = Users.known.value[app.user]?.name ?: getString(R.string.app_row_user, app.user.value)
+        return "$name \u00b7 $user"
+    }
 
     /**
      * A listed app that came to the front has already read the settings; only a new process reads the hidden ones.
      * Asked before the pass hides anything: hiding Shizuku's transport kills the shell the restart needs. A held app
      * coming back was hidden for all along, so it is not restarted.
      */
-    private fun restartTarget(foreground: String?): String? = foreground?.takeIf {
+    private fun restartTarget(foreground: UserPackage?): UserPackage? = foreground?.takeIf {
         it != restartedFor &&
             it !in hidingFor.get() &&
             HidingOpening.isRestartOnOpenEnabled() &&

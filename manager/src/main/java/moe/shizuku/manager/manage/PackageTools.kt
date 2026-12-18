@@ -386,8 +386,8 @@ object PackageTools {
     }
 
     /** `am force-stop` without `--user` stops the app in every user, work profile included. */
-    fun forceStop(packageName: String, shell: Shell = ShizukuShell): Boolean =
-        shell.ok("am force-stop --user ${UserHandleCompat.myUserId()} $packageName")
+    fun forceStop(app: UserPackage, shell: Shell = ShizukuShell): Boolean =
+        shell.ok("am force-stop ${app.user.shellArg()} ${app.packageName}")
 
     fun clearData(packageName: String, shell: Shell = ShizukuShell): Boolean =
         shell.ok("pm clear --user ${UserHandleCompat.myUserId()} $packageName")

@@ -1,6 +1,8 @@
 package moe.shizuku.manager.manage
 
 import moe.shizuku.manager.manage.HidingWatchCore.WatchDelay
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -10,21 +12,24 @@ import org.junit.Test
 class HidingGraceTest {
 
     private val minute = GraceMinutes.MS_PER_MINUTE
-    private val bank = "com.bank"
-    private val shop = "com.shop"
-    private val upi = "com.upi"
+    private val owner = UserId(0)
+    private val island = UserId(13)
+    private val bank = UserPackage(owner, "com.bank")
+    private val shop = UserPackage(owner, "com.shop")
+    private val upi = UserPackage(owner, "com.upi")
+    private val workBank = UserPackage(island, "com.bank")
 
     private fun minutes(n: Int): Grace = Grace.For(requireNotNull(GraceMinutes.of(n)))
 
     /** One watch, its state carried from pass to pass, its clock moved by hand. */
-    private inner class Watch(var listed: Map<String, Grace> = mapOf(bank to Grace.DEFAULT)) {
+    private inner class Watch(var listed: Map<UserPackage, Grace> = mapOf(bank to Grace.DEFAULT)) {
         var state = GraceState.EMPTY
         var now = 1_000_000L
         lateinit var last: GracePass
 
         fun pass(
-            front: String?,
-            closed: Set<String> = emptySet(),
+            front: UserPackage?,
+            closed: Set<UserPackage> = emptySet(),
             requests: Set<GraceRequest> = emptySet(),
         ): GracePass =
             HidingGrace.pass(state, GraceObservation(ElapsedMs(now), front, listed, closed, requests)).also {
@@ -58,9 +63,14 @@ class HidingGraceTest {
 
     @Test
     fun `an override wins over the default`() {
-        assertEquals(minutes(5), HidingGrace.graceFor(bank, Grace.DEFAULT, mapOf(bank to minutes(5))))
-        assertEquals(Grace.Off, HidingGrace.graceFor(bank, minutes(3), mapOf(bank to Grace.Off)))
-        assertEquals(minutes(3), HidingGrace.graceFor(shop, minutes(3), mapOf(bank to Grace.Off)))
+        assertEquals(minutes(5), HidingGrace.graceFor(bank, Grace.DEFAULT, mapOf("com.bank" to minutes(5))))
+        assertEquals(Grace.Off, HidingGrace.graceFor(bank, minutes(3), mapOf("com.bank" to Grace.Off)))
+        assertEquals(minutes(3), HidingGrace.graceFor(shop, minutes(3), mapOf("com.bank" to Grace.Off)))
+    }
+
+    @Test
+    fun `an override is the package's, so every user's copy of it has the same grace`() {
+        assertEquals(minutes(5), HidingGrace.graceFor(workBank, Grace.DEFAULT, mapOf("com.bank" to minutes(5))))
     }
 
     @Test
@@ -68,8 +78,8 @@ class HidingGraceTest {
         val watch = Watch(listed = mapOf(bank to Grace.Off))
         assertEquals(setOf(bank), watch.pass(bank).hideFor)
         val left = watch.pass(upi)
-        assertEquals(emptySet<String>(), left.hideFor)
-        assertEquals(emptyMap<String, Deadline>(), left.holds)
+        assertEquals(emptySet<UserPackage>(), left.hideFor)
+        assertEquals(emptyMap<UserPackage, Deadline>(), left.holds)
         assertEquals(WatchDelay.WaitForEvent, left.next)
     }
 
@@ -86,9 +96,12 @@ class HidingGraceTest {
 
     @Test
     fun `overrides round trip, and a broken entry is dropped`() {
-        val overrides = mapOf(bank to Grace.Off, shop to minutes(7))
+        val overrides = mapOf("com.bank" to Grace.Off, "com.shop" to minutes(7))
         assertEquals(overrides, Grace.parseOverrides(Grace.renderOverrides(overrides)))
-        assertEquals(mapOf(bank to minutes(2)), Grace.parseOverrides(setOf("$bank=2", "$shop=99", "=4", "nothing")))
+        assertEquals(
+            mapOf("com.bank" to minutes(2)),
+            Grace.parseOverrides(setOf("com.bank=2", "com.shop=99", "=4", "nothing")),
+        )
     }
 
     @Test
@@ -99,6 +112,20 @@ class HidingGraceTest {
         assertEquals(setOf(bank), pass.hideFor)
         assertEquals(WatchDelay.WaitForEvent, pass.next)
         assertEquals(emptyList<HoldChange>(), pass.changes)
+    }
+
+    @Test
+    fun `the work copy listed hides nothing while the main copy is in front`() {
+        val watch = Watch(listed = mapOf(workBank to Grace.DEFAULT))
+        assertEquals(emptySet<UserPackage>(), watch.pass(bank).hideFor)
+        assertEquals(setOf(workBank), watch.pass(workBank).hideFor)
+    }
+
+    @Test
+    fun `the main copy listed hides nothing while the work copy is in front`() {
+        val watch = Watch(listed = mapOf(bank to Grace.Off))
+        assertEquals(emptySet<UserPackage>(), watch.pass(workBank).hideFor)
+        assertEquals(setOf(bank), watch.pass(bank).hideFor)
     }
 
     @Test
@@ -136,7 +163,7 @@ class HidingGraceTest {
         assertEquals(setOf(bank), watch.pass(upi).hideFor)
         watch.advance(1)
         val expired = watch.pass(upi)
-        assertEquals(emptySet<String>(), expired.hideFor)
+        assertEquals(emptySet<UserPackage>(), expired.hideFor)
         assertEquals(listOf(HoldChange.Ended(bank, EXPIRED)), expired.changes)
         assertEquals(WatchDelay.WaitForEvent, expired.next)
     }
@@ -156,7 +183,7 @@ class HidingGraceTest {
         watch.pass(bank)
         watch.pass(upi)
         val closed = watch.pass(upi, closed = setOf(bank))
-        assertEquals(emptySet<String>(), closed.hideFor)
+        assertEquals(emptySet<UserPackage>(), closed.hideFor)
         assertEquals(listOf(HoldChange.Ended(bank, CLOSED_BY_USER)), closed.changes)
     }
 
@@ -167,7 +194,7 @@ class HidingGraceTest {
         watch.pass(shop)
         watch.pass(upi)
         val restored = watch.pass(upi, requests = setOf(GraceRequest.RESTORE_NOW))
-        assertEquals(emptySet<String>(), restored.hideFor)
+        assertEquals(emptySet<UserPackage>(), restored.hideFor)
         assertEquals(
             setOf(HoldChange.Ended(bank, RESTORED_NOW), HoldChange.Ended(shop, RESTORED_NOW)),
             restored.changes.toSet(),
@@ -181,7 +208,7 @@ class HidingGraceTest {
         watch.pass(upi)
         watch.listed = mapOf(shop to Grace.DEFAULT)
         val dropped = watch.pass(upi)
-        assertEquals(emptySet<String>(), dropped.hideFor)
+        assertEquals(emptySet<UserPackage>(), dropped.hideFor)
         assertEquals(listOf(HoldChange.Ended(bank, UNLISTED)), dropped.changes)
     }
 
@@ -215,7 +242,7 @@ class HidingGraceTest {
     fun `plus one minute with no hold does nothing`() {
         val watch = Watch()
         val pass = watch.pass(upi, requests = setOf(GraceRequest.ADD_MINUTE))
-        assertEquals(emptyMap<String, Deadline>(), pass.holds)
+        assertEquals(emptyMap<UserPackage, Deadline>(), pass.holds)
         assertEquals(emptyList<HoldChange>(), pass.changes)
     }
 
@@ -299,7 +326,7 @@ class HidingGraceTest {
         watch.pass(upi)
         // The UPI app is in front, so it is held but not named.
         assertEquals(HoldNotice(listOf(shop, bank), bankUntil), HidingGrace.notice(watch.state))
-        watch.pass("com.launcher")
+        watch.pass(UserPackage(owner, "com.launcher"))
         val notice = requireNotNull(HidingGrace.notice(watch.state))
         assertEquals(listOf(shop, upi, bank), notice.apps)
         assertEquals(bankUntil, notice.endsAt)

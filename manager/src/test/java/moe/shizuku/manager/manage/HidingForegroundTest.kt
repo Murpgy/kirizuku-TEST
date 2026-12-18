@@ -2,8 +2,12 @@ package moe.shizuku.manager.manage
 
 import android.app.usage.UsageEvents
 import moe.shizuku.manager.manage.HidingForeground.TopActivity
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -14,6 +18,8 @@ class HidingForegroundTest {
 
     private val resumed = UsageEvents.Event.ACTIVITY_RESUMED
     private val paused = UsageEvents.Event.ACTIVITY_PAUSED
+    private val owner = UserId(0)
+    private val island = UserId(13)
 
     private fun fold(vararg events: Triple<Int, String, String?>, start: TopActivity? = null) =
         events.fold(start) { top, (type, pkg, cls) ->
@@ -69,6 +75,56 @@ class HidingForegroundTest {
                 Triple(paused, "target", ".Main"),
             )
         assertNull(top)
+    }
+
+    @Test
+    fun `the activity dump names the user whose copy is in front`() {
+        assertEquals(
+            UserPackage(island, "com.bank"),
+            HidingForeground.foregroundOfDump("topResumedActivity=ActivityRecord{91967062 u13 com.bank/.Main t429}"),
+        )
+        assertEquals(
+            UserPackage(owner, "com.example"),
+            HidingForeground.foregroundOfDump(
+                "mResumedActivity: ActivityRecord{1a2b u0 com.example/.MainActivity t12}"
+            ),
+        )
+    }
+
+    @Test
+    fun `no resumed activity in the dump is nothing in front`() {
+        assertNull(HidingForeground.foregroundOfDump(null))
+        assertNull(HidingForeground.foregroundOfDump("topResumedActivity=null"))
+    }
+
+    @Test
+    fun `the dump is read only while a list holds another user's copy`() {
+        assertFalse(HidingForeground.readsDump(emptySet(), self = owner))
+        assertFalse(HidingForeground.readsDump(setOf(UserPackage(owner, "com.bank")), self = owner))
+        assertTrue(
+            HidingForeground.readsDump(
+                setOf(UserPackage(owner, "com.bank"), UserPackage(island, "com.bank")),
+                self = owner,
+            )
+        )
+    }
+
+    @Test
+    fun `another user's copy named by the dump wins over the usage events, which only see this user`() {
+        val usage = UserPackage(owner, "com.launcher")
+        val work = UserPackage(island, "com.bank")
+        assertEquals(work, HidingForeground.combined(fromUsage = usage, fromDump = work, self = owner))
+        assertEquals(work, HidingForeground.combined(fromUsage = null, fromDump = work, self = owner))
+    }
+
+    @Test
+    fun `for this user's apps the usage events still answer, and a dump that failed changes nothing`() {
+        val usage = UserPackage(owner, "com.bank")
+        assertEquals(
+            usage,
+            HidingForeground.combined(fromUsage = usage, fromDump = UserPackage(owner, "com.other"), self = owner),
+        )
+        assertEquals(usage, HidingForeground.combined(fromUsage = usage, fromDump = null, self = owner))
     }
 
     @Test

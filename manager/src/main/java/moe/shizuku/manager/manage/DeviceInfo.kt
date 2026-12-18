@@ -13,6 +13,7 @@ import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.start.StartConfigPolicy
 import moe.shizuku.manager.start.liveAdbTransports
+import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.utils.runShellCommand
 import rikka.shizuku.Shizuku
 
@@ -487,7 +488,7 @@ object DeviceInfo {
                 },
             transport = if (running) ShizukuApplication.appContext.liveAdbTransports() else "—",
             watchdog = ShizukuSettings.getWatchdog(),
-            hiddenFor = HidingForeground.foregroundPackage(),
+            hiddenFor = HidingForeground.foreground()?.stored(UserId.self()),
             heldSignals = Signal.entries.filter { HidingLists.appsFor(it).isNotEmpty() }.map { it.name },
         )
     }

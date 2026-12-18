@@ -3,13 +3,15 @@ package moe.shizuku.manager.manage
 import moe.shizuku.manager.manage.HidingWatchCore.Hook
 import moe.shizuku.manager.manage.HidingWatchCore.RestoreTrigger
 import moe.shizuku.manager.manage.HidingWatchCore.WatchDelay
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HidingWatchCoreTest {
+
+    private val owner = UserId(0)
 
     @Test
     fun `prefers accessibility restore when enabled and not hidden`() {
@@ -143,10 +145,25 @@ class HidingWatchCoreTest {
 
     @Test
     fun `fast-hide matches listed package only when not paused`() {
-        val listed = setOf("com.emcrey.cibpay")
-        assertTrue(HidingWatchCore.shouldFastHide("com.emcrey.cibpay", listed, paused = false))
-        assertFalse(HidingWatchCore.shouldFastHide("com.emcrey.cibpay", listed, paused = true))
-        assertFalse(HidingWatchCore.shouldFastHide("com.other.app", listed, paused = false))
-        assertFalse(HidingWatchCore.shouldFastHide(null, listed, paused = false))
+        val app = UserPackage(owner, "com.emcrey.cibpay")
+        val listed = setOf(app)
+        assertEquals(app, HidingWatchCore.fastHideFor("com.emcrey.cibpay", listed, paused = false, self = owner))
+        assertNull(HidingWatchCore.fastHideFor("com.emcrey.cibpay", listed, paused = true, self = owner))
+        assertNull(HidingWatchCore.fastHideFor("com.other.app", listed, paused = false, self = owner))
+        assertNull(HidingWatchCore.fastHideFor(null, listed, paused = false, self = owner))
+    }
+
+    @Test
+    fun `a starting package with only another user's copy listed is hidden for that copy`() {
+        val work = UserPackage(UserId(13), "com.bank")
+        assertEquals(work, HidingWatchCore.fastHideFor("com.bank", setOf(work), paused = false, self = owner))
+    }
+
+    @Test
+    fun `a starting package listed in this user and another is hidden for this user's copy`() {
+        // The hook names only the package; this user's copy is the one usage events can confirm.
+        val main = UserPackage(owner, "com.bank")
+        val listed = setOf(UserPackage(UserId(13), "com.bank"), main)
+        assertEquals(main, HidingWatchCore.fastHideFor("com.bank", listed, paused = false, self = owner))
     }
 }

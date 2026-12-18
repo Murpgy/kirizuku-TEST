@@ -1,6 +1,7 @@
 package moe.shizuku.manager.users
 
 import android.content.pm.PackageInfo
+import android.os.UserHandle
 import moe.shizuku.manager.utils.UserHandleCompat
 
 /** An Android user's id: 0 for the phone's own user, another for a work profile, a clone or a second person. */
@@ -9,6 +10,9 @@ value class UserId(val value: Int) {
 
     /** For every command that targets an app: without it each `am`/`pm` verb picks its own default, some every user. */
     fun shellArg(): String = "--user $value"
+
+    /** `UserHandle.of` is hidden; any uid of the user names it. */
+    fun handle(): UserHandle = UserHandle.getUserHandleForUid(value * UserHandleCompat.PER_USER_RANGE)
 
     companion object {
         fun ofUid(uid: Int): UserId = UserId(UserHandleCompat.getUserId(uid))

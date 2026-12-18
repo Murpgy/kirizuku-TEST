@@ -174,9 +174,12 @@ private class ToggleListState(
         // A hiding list has no switch: it hides from what it names, and an empty one hides nothing.
         feature.signal != null || BlockedGates.isEnabled(feature.name)
 
-    /** Only the firewall acts per user so far; the other lists act on the running user's copy. */
+    /** Autostart still acts on the running user's copy only; the firewall and the hiding lists act per copy. */
+    private val perCopy: Boolean
+        get() = feature == FIREWALL || feature.signal != null
+
     fun slotKey(pi: PackageInfo): UserPackage =
-        if (feature == FIREWALL) {
+        if (perCopy) {
             pi.userPackage() ?: UserPackage(UserId.self(), pi.packageName)
         } else {
             UserPackage(UserId.self(), pi.packageName)
@@ -184,7 +187,7 @@ private class ToggleListState(
 
     private suspend fun writeBlocked(app: UserPackage, shouldBlock: Boolean): Boolean =
         when {
-            feature.signal != null -> HidingLists.setOnList(feature.signal, app.packageName, shouldBlock)
+            feature.signal != null -> HidingLists.setOnList(feature.signal, app, shouldBlock)
             feature == AUTOSTART -> AppOps.setOpBlocked(app.packageName, feature.op, shouldBlock)
             else -> AppFirewall.setNetworkBlocked(context, app, shouldBlock)
         }
@@ -196,7 +199,7 @@ private class ToggleListState(
 
         apps =
             withContext(Dispatchers.IO) {
-                if (feature == FIREWALL) {
+                if (perCopy) {
                     UserApps.installed(context, 0)
                 } else {
                     InstalledPackages.all(context, 0)
@@ -750,9 +753,12 @@ private fun ToggleRow(state: ToggleListState, pi: PackageInfo) {
 /** Left off a watch, where they leave the package name no room. */
 @Composable
 private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: UserPackage, isBlocked: Boolean) {
-    // A check made during startup is only beaten by hiding first, then launching.
+    // A check made during startup is only beaten by hiding first, then launching. This app can launch only the
+    // copy in its own user.
     val openWithHiding =
-        state.feature.signal?.takeIf { isBlocked && state.gateOn && !state.carriesSession && state.canReachPlatform }
+        state.feature.signal?.takeIf {
+            isBlocked && state.gateOn && !state.carriesSession && state.canReachPlatform && slot.user == UserId.self()
+        }
     if (openWithHiding != null) {
         IconAction(Icons.Outlined.OpenInNew, contentDescription = stringResource(R.string.hiding_open_with_hiding)) {
             state.openWithHiding(openWithHiding, pi.packageName)
@@ -891,7 +897,7 @@ private fun BulkResultDialog(
 internal suspend fun readBlocked(feature: AppToggleFeature): Set<UserPackage> {
     val self = UserId.self()
     return when {
-        feature.signal != null -> HidingLists.appsFor(feature.signal).mapTo(mutableSetOf()) { UserPackage(self, it) }
+        feature.signal != null -> HidingLists.appsFor(feature.signal)
 
         !BlockedGates.isEnabled(feature.name) -> BlockedGates.kept(feature.name)
 

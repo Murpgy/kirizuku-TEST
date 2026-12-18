@@ -13,6 +13,9 @@ import moe.shizuku.manager.log.HidingEvent
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PackageName
 import moe.shizuku.manager.manage.HidingWatchCore.Hook
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.utils.ShizukuSystemApis
 import rikka.shizuku.UserServices
 import rikka.shizuku.protocol.UserServiceId
 import rikka.shizuku.protocol.UserServiceOptions
@@ -38,11 +41,11 @@ object HidingActivityWatcher {
     /** A second look after a leave, in case the foreground read still names the app when the event lands. */
     private const val LEAVE_RECHECK_MS = 400L
 
-    /** The listed apps' uids, kept with the set they were read for. */
-    private data class ListedUids(val packages: Set<String>, val uids: Set<Int>)
+    /** The listed copies' uids, kept with the set they were read for. */
+    private data class ListedUids(val apps: Set<UserPackage>, val uids: Set<Int>)
 
     private val hook = AtomicReference(Hook.NONE)
-    private val wantedPackages = AtomicReference<Set<String>>(emptySet())
+    private val wantedApps = AtomicReference<Set<UserPackage>>(emptySet())
     private val wantedUids = AtomicReference(ListedUids(emptySet(), emptySet()))
     private val wakeHandler = AtomicReference<(() -> Unit)?>(null)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -67,12 +70,11 @@ object HidingActivityWatcher {
     private val callback =
         object : IHidingActivityCallback.Stub() {
             override fun onListedActivityStarting(packageName: String?) {
-                val pkg = packageName ?: return
-                if (!HidingWatchCore.shouldFastHide(pkg, wantedPackages.get(), HidingLists.isPaused())) {
-                    return
-                }
-                if (HidingOpening.hideAllFor(pkg)) {
-                    Log.event(HidingEvent(PRE_LAUNCH_HIDDEN, app = PackageName(pkg)))
+                val app =
+                    HidingWatchCore.fastHideFor(packageName, wantedApps.get(), HidingLists.isPaused(), UserId.self())
+                        ?: return
+                if (HidingOpening.hideAllFor(app)) {
+                    Log.event(HidingEvent(PRE_LAUNCH_HIDDEN, app = PackageName(app.packageName)))
                 }
                 wakeHandler.get()?.invoke()
             }
@@ -94,7 +96,7 @@ object HidingActivityWatcher {
                     synchronized(lock) { binding = false }
                     return
                 }
-                val pkgs = wantedPackages.get()
+                val pkgs = packagesOf(wantedApps.get())
                 val started =
                     if (pkgs.isNotEmpty()) {
                         runCatching { connected.start(pkgs.toTypedArray(), callback) }.getOrDefault(false)
@@ -121,18 +123,21 @@ object HidingActivityWatcher {
 
     fun hook(): Hook = hook.get()
 
-    fun sync(packages: Set<String>, onWake: () -> Unit) {
-        wantedPackages.set(packages)
+    fun sync(apps: Set<UserPackage>, onWake: () -> Unit) {
+        wantedApps.set(apps)
         wakeHandler.set(onWake)
-        if (wantedUids.get().packages != packages) wantedUids.set(ListedUids(packages, uidsOf(packages)))
+        if (wantedUids.get().apps != apps) wantedUids.set(ListedUids(apps, uidsOf(apps)))
 
         val current = synchronized(lock) { service }
         when {
-            packages.isEmpty() -> detach()
-            current != null && binder?.isBinderAlive == true -> hook.set(update(current, packages))
+            apps.isEmpty() -> detach()
+            current != null && binder?.isBinderAlive == true -> hook.set(update(current, packagesOf(apps)))
             Hiding.shellAvailable() -> bind()
         }
     }
+
+    /** The hook matches activities by package alone; [fastHideFor][HidingWatchCore.fastHideFor] picks the copy. */
+    internal fun packagesOf(apps: Set<UserPackage>): Set<String> = apps.mapTo(mutableSetOf()) { it.packageName }
 
     internal fun hookAfterStart(started: Boolean, watcher: IHidingActivityWatcher): Hook =
         when {
@@ -141,9 +146,17 @@ object HidingActivityWatcher {
             else -> STARTS
         }
 
-    private fun uidsOf(packages: Set<String>): Set<Int> {
+    /** Another user's copy has its own uid, which only the shell can look up. */
+    private fun uidsOf(apps: Set<UserPackage>): Set<Int> {
         val pm = ShizukuApplication.appContext.packageManager
-        return packages.mapNotNullTo(mutableSetOf()) { runCatching { pm.getPackageUid(it, 0) }.getOrNull() }
+        val self = UserId.self()
+        return apps.mapNotNullTo(mutableSetOf()) { app ->
+            if (app.user == self) {
+                runCatching { pm.getPackageUid(app.packageName, 0) }.getOrNull()
+            } else {
+                ShizukuSystemApis.getPackageInfoAsShell(app.packageName, 0L, app.user.value)?.applicationInfo?.uid
+            }
+        }
     }
 
     private fun update(current: IHidingActivityWatcher, packages: Set<String>): Hook =

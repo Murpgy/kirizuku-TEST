@@ -543,7 +543,7 @@ private fun SegmentedColumnScope.InstalledAppActions(app: AppDetail, state: AppD
     val packageName = state.packageName
     item {
         ActionRow(R.string.force_stop, R.string.app_action_force_stop_note, enabled) {
-            state.runAction(R.string.force_stop) { PackageTools.forceStop(packageName) }
+            state.runAction(R.string.force_stop) { PackageTools.forceStop(UserPackage(UserId.self(), packageName)) }
         }
     }
     item {

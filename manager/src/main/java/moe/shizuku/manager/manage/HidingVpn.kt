@@ -9,6 +9,8 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.log.HidingEvent
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PackageName
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.utils.runShellCommand
 
 /**
@@ -118,7 +120,7 @@ object HidingVpn {
         }
 
         rememberVpnClient(client)
-        val _ = PackageTools.forceStop(client)
+        val _ = PackageTools.forceStop(UserPackage(UserId.self(), client))
         // Asked, not assumed: the tunnel is gone when the platform says there is no VPN network.
         return !vpnUp()
     }
