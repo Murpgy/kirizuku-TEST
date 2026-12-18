@@ -101,6 +101,7 @@ import moe.shizuku.manager.users.ui.line
 import moe.shizuku.manager.users.ui.ownUserDefault
 import moe.shizuku.manager.users.ui.rememberUserField
 import moe.shizuku.manager.users.ui.rowKey
+import moe.shizuku.manager.users.userPackageOrOwn
 
 private data class BulkTarget(
     val app: UserPackage,
@@ -191,8 +192,11 @@ private class ManageState(private val context: Context, private val scope: Corou
         refreshKey++
     }
 
-    /** Every row is one of [apps], so every row's copy is known. */
-    fun copyOf(pi: PackageInfo): UserPackage = copies.getValue(pi)
+    /**
+     * A refresh replaces [apps] while the list can still hand back the rows it drew from the old ones for a frame;
+     * those are read from their uid.
+     */
+    fun copyOf(pi: PackageInfo): UserPackage = copies[pi] ?: pi.userPackageOrOwn()
 
     fun togglePin(app: UserPackage) {
         pinned = if (PinnedApps.toggle(app)) pinned + app else pinned - app
