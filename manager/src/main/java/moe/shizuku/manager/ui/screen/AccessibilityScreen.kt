@@ -39,12 +39,12 @@ import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarSearchToggle
+import moe.shizuku.manager.ui.component.BarSwitch
 import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
-import moe.shizuku.manager.ui.component.MainSwitchBar
 import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SegmentedCard
@@ -175,13 +175,8 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
             ),
             navigation = BarNavigation.Back(onBack),
             watchSearch = BarSearchToggle(state.searchOpen, state::openSearch, stringResource(R.string.search_apps)),
+            switch = BarSwitch(state.keepAlive, state::applyKeepAlive),
             filter = { FilterButton(filter) },
-        )
-
-        MainSwitchBar(
-            stringResource(R.string.accessibility_keep_alive),
-            checked = state.keepAlive,
-            onCheckedChange = state::applyKeepAlive,
         )
 
         SegmentedCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {

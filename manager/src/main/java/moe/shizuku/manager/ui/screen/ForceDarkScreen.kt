@@ -38,12 +38,12 @@ import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarSearchToggle
+import moe.shizuku.manager.ui.component.BarSwitch
 import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
-import moe.shizuku.manager.ui.component.MainSwitchBar
 import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SegmentedCard
@@ -178,12 +178,6 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize()) {
         ForceDarkTopBar(state, sort, filter, onBack)
 
-        MainSwitchBar(
-            stringResource(R.string.main_switch_use, stringResource(R.string.tab_force_dark)),
-            checked = state.gateOn,
-            onCheckedChange = state::applyGate,
-        )
-
         FilterPills(filter, Modifier.alpha(contentAlpha), enabled = state.gateOn)
         ForceDarkSearch(state, contentAlpha)
 
@@ -235,6 +229,7 @@ private fun ForceDarkTopBar(
         navigation = BarNavigation.Back(onBack),
         watchSearch =
             BarSearchToggle(state.searchOpen, state::openSearch, stringResource(R.string.search_apps), state.gateOn),
+        switch = BarSwitch(state.gateOn, state::applyGate),
         filter = { FilterButton(filter, enabled = state.gateOn) },
         display = if (watch) null else ({ AppDisplayButton(sort) { KeepInPlaceSwitch(sort) } }),
     )
