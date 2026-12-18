@@ -115,6 +115,9 @@ data class ListFilter(val clauses: Map<FieldId, Clause> = emptyMap()) {
 
     fun without(field: FieldId): ListFilter = ListFilter(clauses - field)
 
+    /** Both filters' clauses; [other]'s wins where they share a field. */
+    operator fun plus(other: ListFilter): ListFilter = ListFilter(clauses + other.clauses)
+
     /** Drops what the list no longer has: fields, and values that no longer parse; a clause left empty goes too. */
     fun within(fields: FilterFields<*>): ListFilter =
         ListFilter(
@@ -139,7 +142,7 @@ data class ListFilter(val clauses: Map<FieldId, Clause> = emptyMap()) {
 
 /** One line per clause, its field, operator and values separated by tabs, after a version line. */
 private object ListFilterCodec {
-    private const val VERSION = "v1"
+    private const val VERSION = "v2"
     private const val SEPARATOR = "\t"
     private const val LINE = "\n"
     private const val CLAUSE_TOKENS_MIN = 3

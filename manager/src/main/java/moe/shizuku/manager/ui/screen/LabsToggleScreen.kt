@@ -108,6 +108,7 @@ import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.InstalledPackages
 import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.ui.ownUserDefault
 import moe.shizuku.manager.users.ui.packageLine
 import moe.shizuku.manager.users.ui.rememberUserField
 import moe.shizuku.manager.users.ui.rowKey
@@ -380,7 +381,7 @@ fun LabsToggleScreen(
                     state.slotKey(pi) in state.blocked
                 },
             ),
-            defaults = KIND_DEFAULT,
+            defaults = KIND_DEFAULT + ownUserDefault(),
         )
 
     val shown =

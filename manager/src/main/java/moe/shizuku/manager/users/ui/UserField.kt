@@ -7,8 +7,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import moe.shizuku.manager.R
+import moe.shizuku.manager.ui.filter.Clause
 import moe.shizuku.manager.ui.filter.FieldId
 import moe.shizuku.manager.ui.filter.FilterField
+import moe.shizuku.manager.ui.filter.ListFilter
 import moe.shizuku.manager.ui.filter.StoredForm
 import moe.shizuku.manager.users.AppUser
 import moe.shizuku.manager.users.UserId
@@ -37,6 +39,9 @@ fun <R> userField(users: List<AppUser>, userOf: (R) -> UserId): FilterField<R, U
         known = users.map { it.id },
     )
 }
+
+/** Lists spanning users start on the user running kirizuku; on a device with one user the clause drops away. */
+fun ownUserDefault(): ListFilter = ListFilter(mapOf(USER_FIELD to Clause(IS, setOf(UserId.self().value.toString()))))
 
 /** The device's users and any [rowUsers] names; null with one user, where there is nothing to choose between. */
 @Composable

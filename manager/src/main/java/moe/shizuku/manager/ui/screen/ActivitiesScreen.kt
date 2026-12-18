@@ -94,6 +94,7 @@ import moe.shizuku.manager.users.UserState
 import moe.shizuku.manager.users.Users
 import moe.shizuku.manager.users.stateOf
 import moe.shizuku.manager.users.ui.notRunningText
+import moe.shizuku.manager.users.ui.ownUserDefault
 import moe.shizuku.manager.users.ui.packageLine
 import moe.shizuku.manager.users.ui.rememberUserField
 import moe.shizuku.manager.users.ui.rowKey
@@ -321,6 +322,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         rememberListFilter(
             "ACTIVITIES",
             listOf(rememberUserField(rowUsers) { pi: PackageInfo -> pi.userPackageOrOwn().user }),
+            defaults = ownUserDefault(),
         )
 
     // Back leaves an app's activities, or returns a picker to the form, before it leaves the screen.

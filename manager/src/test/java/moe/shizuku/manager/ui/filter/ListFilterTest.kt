@@ -201,4 +201,16 @@ class ListFilterTest {
 
         assertEquals(ListFilter.None, stored.within(fields()))
     }
+
+    @Test
+    fun `defaults combine, and a default for a field the list lacks drops away`() {
+        val kind = filterOf(kindId to Clause(Operator.IS_NOT, setOf("system")))
+        val user = filterOf(userId to Clause(Operator.IS, setOf("0")))
+
+        assertEquals(
+            filterOf(kindId to kind.clauses.getValue(kindId), userId to user.clauses.getValue(userId)),
+            kind + user,
+        )
+        assertEquals(kind, (kind + user).within(FilterFields(listOf(kindField()))))
+    }
 }

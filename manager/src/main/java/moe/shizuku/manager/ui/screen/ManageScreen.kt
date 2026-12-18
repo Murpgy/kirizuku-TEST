@@ -98,6 +98,7 @@ import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.ui.UserPackageSaver
 import moe.shizuku.manager.users.ui.line
+import moe.shizuku.manager.users.ui.ownUserDefault
 import moe.shizuku.manager.users.ui.rememberUserField
 import moe.shizuku.manager.users.ui.rowKey
 
@@ -255,7 +256,7 @@ fun ManageScreen(
                 rememberUserField(rowUsers) { pi: PackageInfo -> state.copyOf(pi).user },
                 kindField(state.launcherless),
             ),
-            defaults = KIND_DEFAULT,
+            defaults = KIND_DEFAULT + ownUserDefault(),
         )
 
     val shown =

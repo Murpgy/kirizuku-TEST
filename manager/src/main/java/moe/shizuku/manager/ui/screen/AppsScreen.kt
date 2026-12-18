@@ -113,6 +113,7 @@ import moe.shizuku.manager.ui.selection.SelectionState
 import moe.shizuku.manager.ui.selection.SelectionTopBar
 import moe.shizuku.manager.ui.selection.selectionClicks
 import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.users.ui.ownUserDefault
 import moe.shizuku.manager.users.ui.packageLine
 import moe.shizuku.manager.users.ui.rememberUserField
 import moe.shizuku.manager.users.ui.rowKey
@@ -413,6 +414,7 @@ fun AppsScreen(
                     pi.applicationInfo?.uid in grantedUids
                 },
             ),
+            defaults = ownUserDefault(),
         )
 
     val shown =
