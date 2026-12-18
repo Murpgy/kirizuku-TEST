@@ -33,16 +33,12 @@ object InstalledPackages {
             .getOrDefault(emptyList())
     }
 
-    fun one(context: Context, packageName: String, flags: Int): PackageInfo? {
-        val fromShell =
-            ShizukuSystemApis.getPackageInfoAsShell(
-                packageName,
-                flags.toLong(),
-                UserHandleCompat.myUserId(),
-            )
-        if (fromShell != null) return fromShell
+    /** This app's own package manager stands in only for this user's copy: it cannot see another user's. */
+    fun one(context: Context, app: UserPackage, flags: Int): PackageInfo? {
+        val fromShell = ShizukuSystemApis.getPackageInfoAsShell(app.packageName, flags.toLong(), app.user.value)
+        if (fromShell != null || app.user != UserId.self()) return fromShell
 
-        return runCatching { context.packageManager.getPackageInfo(packageName, flags) }.getOrNull()
+        return runCatching { context.packageManager.getPackageInfo(app.packageName, flags) }.getOrNull()
     }
 
     private val LauncherCategories =
@@ -78,8 +74,10 @@ object InstalledPackages {
         return found
     }
 
+    /** By package: a list spanning users asks each user's launcher, so a work-only app is not read as hidden. */
     fun launcherless(context: Context, apps: List<PackageInfo>): Set<String> {
-        val launchable = launchable()
+        val users = apps.mapNotNullTo(mutableSetOf()) { it.userPackage()?.user }
+        val launchable = if (users.any { it != UserId.self() }) launchableIn(users) else launchable()
         if (launchable != null) {
             return apps.filterNot { it.packageName in launchable }.map { it.packageName }.toSet()
         }

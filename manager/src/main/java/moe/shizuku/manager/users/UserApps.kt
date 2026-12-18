@@ -22,6 +22,26 @@ object UserApps {
     }
 
     /**
+     * Every user's copies by the user each was listed for, so a copy uninstalled with its data kept, which carries no
+     * application info and so no uid, still has its key.
+     */
+    fun installedCopies(context: Context, flags: Int): Map<UserPackage, PackageInfo> {
+        val self = UserId.self()
+        val own = { InstalledPackages.all(context, flags).associateBy { UserPackage(self, it.packageName) } }
+        if (!ShizukuStateMachine.isRunning()) return own()
+
+        val copies =
+            Users.all()
+                .flatMap { user ->
+                    ShizukuSystemApis.getInstalledPackagesAsShell(flags.toLong(), user.id.value).map {
+                        UserPackage(user.id, it.packageName) to it
+                    }
+                }
+                .toMap()
+        return copies.ifEmpty { own() }
+    }
+
+    /**
      * Launchable apps of every user, one per package, for settings that apply to every user's copy alike. Without a
      * shell only this user's apps are listed, and checked with its own package manager.
      */

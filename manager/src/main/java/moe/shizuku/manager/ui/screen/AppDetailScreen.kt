@@ -92,6 +92,7 @@ import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.ui.line
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
 private class PendingConfirm(
@@ -114,9 +115,17 @@ private val ArchiveMimeTypes =
 private class AppDetailState(
     private val context: Context,
     private val scope: CoroutineScope,
-    val packageName: String,
+    val app: UserPackage,
     private val onChanged: () -> Unit,
 ) {
+    /** For what is the package's in every user: rotation, the battery allow-list, the data archive. */
+    val packageName: String
+        get() = app.packageName
+
+    /** This app's own package manager, settings page and file access reach only its own user's copy. */
+    val isOwnUsers: Boolean
+        get() = app.user == UserId.self()
+
     val snackbarHostState = SnackbarHostState()
     var detail by mutableStateOf<AppDetail?>(null)
     var loading by mutableStateOf(true)
@@ -133,7 +142,7 @@ private class AppDetailState(
 
     suspend fun load() {
         loading = detail == null
-        detail = withContext(Dispatchers.IO) { PackageTools.loadDetail(context, packageName) }
+        detail = withContext(Dispatchers.IO) { PackageTools.loadDetail(context, app) }
         loading = false
     }
 
@@ -157,7 +166,7 @@ private class AppDetailState(
 
     fun changePermission(permission: AppPermission, grant: Boolean) {
         runAction(if (grant) R.string.app_permission_granted else R.string.app_permission_revoked) {
-            PackageTools.setPermission(it, packageName, permission.name, grant)
+            PackageTools.setPermission(it, app, permission.name, grant)
         }
     }
 
@@ -251,7 +260,7 @@ private class AppDetailState(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppDetailScreen(
-    packageName: String,
+    app: UserPackage,
     bottomPadding: Dp,
     onBack: () -> Unit,
     onChanged: () -> Unit,
@@ -259,7 +268,8 @@ fun AppDetailScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val currentOnChanged by rememberUpdatedState(onChanged)
-    val state = remember(packageName) { AppDetailState(context, scope, packageName) { currentOnChanged() } }
+    val state = remember(app) { AppDetailState(context, scope, app) { currentOnChanged() } }
+    val packageName = app.packageName
 
     LaunchedEffect(state, state.version) { state.load() }
 
@@ -284,7 +294,7 @@ fun AppDetailScreen(
                 BackButton(onClick = onBack)
             },
             actions = {
-                if (loaded?.uninstalled != true) {
+                if (loaded?.uninstalled != true && state.isOwnUsers) {
                     IconAction(
                         Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = stringResource(R.string.app_info),
@@ -337,12 +347,12 @@ private fun AppDetailContent(
             )
         },
     ) {
-        item { AppHeader(app) }
+        item { AppHeader(app, state.app) }
         permissionsSection(app, state, enabled = running && !state.busy)
         opsSection(app, state, running)
         rotationSection(app, state, enabled = running && !state.busy && rotationOn, rotationOn)
         actionsSection(app, state, enabled = running && !state.busy)
-        if (!app.uninstalled) dataSection(running, busy = state.busy, onExport, onImport)
+        if (!app.uninstalled && state.isOwnUsers) dataSection(running, busy = state.busy, onExport, onImport)
         batterySection(app, state, running)
         networkSection(app, state, running)
         item { DetailSectionHeader(R.string.app_section_info) }
@@ -362,7 +372,8 @@ private fun AppDetailContent(
 }
 
 @Composable
-private fun AppHeader(app: AppDetail) {
+private fun AppHeader(app: AppDetail, copy: UserPackage) {
+    val line = copy.line()
     val status =
         when {
             app.uninstalled -> R.string.manage_status_removed to ChipEmphasis.WARN
@@ -376,7 +387,7 @@ private fun AppHeader(app: AppDetail) {
             SegmentedListItem(
                 leadingContent = { AppIcon(app.packageName) },
                 headlineContent = { Text(app.label) },
-                supportingContent = { Text(app.packageName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = { Text(line, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 trailingContent = {
                     status?.let { (text, emphasis) ->
                         StatusChip(
@@ -527,7 +538,7 @@ private fun LazyListScope.actionsSection(app: AppDetail, state: AppDetailState, 
                 item {
                     ActionRow(R.string.app_action_restore, R.string.app_action_restore_note, enabled) {
                         state.runAction(R.string.app_action_restore) {
-                            PackageTools.restoreSystemApp(it, state.packageName)
+                            PackageTools.restoreSystemApp(it, state.app)
                         }
                     }
                 }
@@ -540,16 +551,16 @@ private fun LazyListScope.actionsSection(app: AppDetail, state: AppDetailState, 
 
 @Composable
 private fun SegmentedColumnScope.InstalledAppActions(app: AppDetail, state: AppDetailState, enabled: Boolean) {
-    val packageName = state.packageName
+    val copy = state.app
     item {
         ActionRow(R.string.force_stop, R.string.app_action_force_stop_note, enabled) {
-            state.runAction(R.string.force_stop) { PackageTools.forceStop(UserPackage(UserId.self(), packageName)) }
+            state.runAction(R.string.force_stop) { PackageTools.forceStop(copy) }
         }
     }
     item {
         val suspend = if (app.suspended) R.string.app_action_unsuspend else R.string.app_action_suspend
         ActionRow(suspend, R.string.app_action_suspend_note, enabled) {
-            state.runAction(suspend) { PackageTools.setSuspended(packageName, !app.suspended) }
+            state.runAction(suspend) { PackageTools.setSuspended(copy, !app.suspended) }
         }
     }
     // Disabling a system app is how a device stops booting; offered only for user apps, or to undo.
@@ -562,10 +573,10 @@ private fun SegmentedColumnScope.InstalledAppActions(app: AppDetail, state: AppD
             ) {
                 if (app.enabled) {
                     state.ask(R.string.app_confirm_disable, R.string.app_action_disable) {
-                        PackageTools.setDisabled(it, packageName, true)
+                        PackageTools.setDisabled(it, copy, true)
                     }
                 } else {
-                    state.runAction(R.string.enable) { PackageTools.setDisabled(it, packageName, false) }
+                    state.runAction(R.string.enable) { PackageTools.setDisabled(it, copy, false) }
                 }
             }
         }
@@ -573,14 +584,14 @@ private fun SegmentedColumnScope.InstalledAppActions(app: AppDetail, state: AppD
     item {
         ActionRow(R.string.app_action_clear_data, R.string.app_action_clear_data_note, enabled) {
             state.ask(R.string.app_confirm_clear_data, R.string.app_action_clear_data) {
-                PackageTools.clearData(packageName)
+                PackageTools.clearData(copy)
             }
         }
     }
     item {
         ActionRow(R.string.app_action_uninstall, R.string.app_action_uninstall_note, enabled) {
             state.ask(R.string.app_confirm_uninstall, R.string.app_action_uninstall) {
-                PackageTools.uninstallForUser(it, packageName)
+                PackageTools.uninstallForUser(it, copy)
             }
         }
     }
@@ -661,11 +672,7 @@ private fun LazyListScope.networkSection(app: AppDetail, state: AppDetailState, 
                             enabled = !state.busy,
                         ) { checked ->
                             state.runAction(R.string.app_network_block) {
-                                AppFirewall.setNetworkBlocked(
-                                    it,
-                                    UserPackage(UserId.self(), state.packageName),
-                                    checked,
-                                )
+                                AppFirewall.setNetworkBlocked(it, state.app, checked)
                             }
                         }
                     }
@@ -723,9 +730,7 @@ private fun AppDetailDialogs(state: AppDetailState, label: String) {
             onDismiss = { state.opPicker = null },
         ) { mode ->
             state.opPicker = null
-            state.runAction(R.string.app_op_set) {
-                AppOps.setOp(UserPackage(UserId.self(), state.packageName), op.name, mode)
-            }
+            state.runAction(R.string.app_op_set) { AppOps.setOp(state.app, op.name, mode) }
         }
     }
 
@@ -736,7 +741,7 @@ private fun AppDetailDialogs(state: AppDetailState, label: String) {
     if (state.bucketPicker) {
         BucketDialog(current = state.detail?.bucket, onDismiss = { state.bucketPicker = false }) { bucket ->
             state.bucketPicker = false
-            state.runAction(R.string.standby_bucket) { PackageTools.setBucket(state.packageName, bucket) }
+            state.runAction(R.string.standby_bucket) { PackageTools.setBucket(state.app, bucket) }
         }
     }
 

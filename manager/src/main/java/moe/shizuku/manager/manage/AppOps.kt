@@ -11,8 +11,9 @@ import moe.shizuku.manager.utils.ShizukuShell
 object AppOps {
 
     /** Curated [APP_OPS] first, then every other op the platform reports (#147). */
-    internal fun readOps(context: Context, packageName: String, shell: Shell = ShizukuShell): List<AppOp> {
-        val modes = parseOpModes(shell.output("cmd appops get $packageName") ?: shell.output("appops get $packageName"))
+    internal fun readOps(context: Context, app: UserPackage, shell: Shell = ShizukuShell): List<AppOp> {
+        val target = "${app.user.shellArg()} ${app.packageName}"
+        val modes = parseOpModes(shell.output("cmd appops get $target") ?: shell.output("appops get $target"))
 
         // A curated op the platform did not print is shown at its default.
         val described = APP_OPS.map { choice ->

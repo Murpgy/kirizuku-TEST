@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import moe.shizuku.manager.R
 import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.Users
 import moe.shizuku.manager.utils.UserHandleCompat
 
@@ -22,6 +23,16 @@ fun otherUserId(uid: Int, myUserId: Int): Int? = UserHandleCompat.getUserId(uid)
 
 /** The system's name for the user, or its number where the name is unknown. */
 @Composable fun userName(id: UserId, name: String?): String = name ?: stringResource(R.string.app_row_user, id.value)
+
+/** The package, and the user's name when the copy is another user's. */
+@Composable
+fun UserPackage.line(): String {
+    val known by Users.known.collectAsState()
+    return if (user == UserId.self()) packageName else "$packageName  \u00b7  " + userName(user, known[user]?.name)
+}
+
+/** A key a lazy list can save: one per copy. */
+fun UserPackage.rowKey(): String = "${user.value}:$packageName"
 
 @Composable
 fun PackageInfo.packageLine(): String {

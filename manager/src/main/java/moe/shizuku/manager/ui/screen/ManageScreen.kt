@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -89,10 +90,15 @@ import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.InstalledPackages
+import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
-import moe.shizuku.manager.users.ui.packageLine
+import moe.shizuku.manager.users.Users
+import moe.shizuku.manager.users.ui.UserChips
+import moe.shizuku.manager.users.ui.line
+import moe.shizuku.manager.users.ui.rememberUserFilter
 import moe.shizuku.manager.users.ui.rowKey
+import moe.shizuku.manager.users.unreadUser
 
 private fun ManageFilter.next(): ManageFilter =
     when (this) {
@@ -104,7 +110,7 @@ private fun ManageFilter.next(): ManageFilter =
     }
 
 private data class BulkTarget(
-    val packageName: String,
+    val app: UserPackage,
     val label: String,
 )
 
@@ -115,10 +121,17 @@ private data class BulkRequest(
 )
 
 private data class BulkOutcome(
-    val packageName: String,
+    val app: UserPackage,
     val label: String,
     val changed: Boolean,
 )
+
+/** What a bulk change acts on: the selected copies the list shows, in its order, never a pinned one. */
+internal fun bulkTargets(
+    shown: List<UserPackage>,
+    selected: Set<UserPackage>,
+    pinned: Set<UserPackage>,
+): List<UserPackage> = shown.filter { it in selected && it !in pinned }
 
 private data class BulkReport(
     val choice: AppOpChoice,
@@ -136,6 +149,9 @@ private sealed interface BulkState {
 
 private class ManageState(private val context: Context, private val scope: CoroutineScope) {
     var apps by mutableStateOf<List<PackageInfo>>(emptyList())
+
+    /** By identity: a removed copy has no uid to tell its user, so the user it was listed for is kept here. */
+    private var copies by mutableStateOf<Map<PackageInfo, UserPackage>>(emptyMap())
     var loading by mutableStateOf(true)
     // While set, the list is re-read behind the rows on screen, so it never blinks back to blank.
     var refreshing by mutableStateOf(false)
@@ -146,7 +162,7 @@ private class ManageState(private val context: Context, private val scope: Corou
     var version by mutableIntStateOf(0)
     // While selecting, rows pick apps and the batch editor applies one app op to the set.
     var selecting by mutableStateOf(false)
-    var selected by mutableStateOf<Set<String>>(emptySet())
+    var selected by mutableStateOf<Set<UserPackage>>(emptySet())
     var pinned by mutableStateOf(PinnedApps.all())
     var bulkPicker by mutableStateOf(false)
     var bulkState by mutableStateOf<BulkState?>(null)
@@ -162,10 +178,12 @@ private class ManageState(private val context: Context, private val scope: Corou
         if (!refreshing && loadedFor == version) return
 
         loading = true
-        apps =
+        val listed =
             withContext(Dispatchers.IO) {
-                @Suppress("DEPRECATION") InstalledPackages.all(context, PackageManager.MATCH_UNINSTALLED_PACKAGES)
+                @Suppress("DEPRECATION") UserApps.installedCopies(context, PackageManager.MATCH_UNINSTALLED_PACKAGES)
             }
+        copies = listed.entries.associate { (app, info) -> info to app }
+        apps = listed.values.toList()
         loadedFor = version
         loading = false
         refreshing = false
@@ -193,27 +211,24 @@ private class ManageState(private val context: Context, private val scope: Corou
         selected = emptySet()
     }
 
-    fun toggleSelected(packageName: String) {
-        selected = if (packageName in selected) selected - packageName else selected + packageName
+    fun copyOf(pi: PackageInfo): UserPackage = copies[pi] ?: UserPackage(UserId.self(), pi.packageName)
+
+    fun toggleSelected(app: UserPackage) {
+        selected = if (app in selected) selected - app else selected + app
     }
 
-    fun isPinned(packageName: String): Boolean = UserPackage(UserId.self(), packageName) in pinned
-
-    fun togglePin(packageName: String) {
-        val app = UserPackage(UserId.self(), packageName)
+    fun togglePin(app: UserPackage) {
         val nowPinned = PinnedApps.toggle(app)
         pinned = if (nowPinned) pinned + app else pinned - app
-        if (nowPinned) selected = selected - packageName
+        if (nowPinned) selected = selected - app
     }
 
-    fun beginBulk(choice: AppOpChoice, mode: OpMode, label: (PackageInfo) -> String) {
+    fun beginBulk(choice: AppOpChoice, mode: OpMode, shown: List<PackageInfo>, label: (PackageInfo) -> String) {
         bulkPicker = false
+        val labels = shown.associate { copyOf(it) to label(it) }
         val targets =
-            selected
-                .map { packageName ->
-                    val info = apps.firstOrNull { it.packageName == packageName }
-                    BulkTarget(packageName = packageName, label = info?.let(label) ?: packageName)
-                }
+            bulkTargets(shown.map(::copyOf), selected, pinned)
+                .map { app -> BulkTarget(app, labels[app] ?: app.packageName) }
                 .sortedBy { it.label.lowercase() }
         if (targets.isNotEmpty()) {
             bulkState = BulkState.Confirm(BulkRequest(choice, mode, targets))
@@ -228,16 +243,9 @@ private class ManageState(private val context: Context, private val scope: Corou
             for (target in request.targets) {
                 val changed =
                     withContext(Dispatchers.IO) {
-                        runCatching {
-                                AppOps.setOp(
-                                    UserPackage(UserId.self(), target.packageName),
-                                    request.choice.name,
-                                    request.mode,
-                                )
-                            }
-                            .getOrDefault(false)
+                        runCatching { AppOps.setOp(target.app, request.choice.name, request.mode) }.getOrDefault(false)
                     }
-                outcomes += BulkOutcome(target.packageName, target.label, changed)
+                outcomes += BulkOutcome(target.app, target.label, changed)
                 bulkState = BulkState.Running(request, outcomes.size)
             }
             endSelection()
@@ -259,18 +267,35 @@ fun ManageScreen(
     val scope = rememberCoroutineScope()
     val state = remember { ManageState(context, scope) }
     val sort = rememberAppSort("APP_OPS")
-    var openPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    // Saved in the lists' storage form: a plain string survives the activity being recreated.
+    var openStored by rememberSaveable { mutableStateOf<String?>(null) }
+    val self = UserId.self()
 
     LaunchedEffect(state.version, state.refreshKey) { state.load() }
     LaunchedEffect(state.apps, state.version) { state.loadLauncherless() }
 
     val kinds = remember(state.apps) { PackageKinds(state.apps) }
-    val removedPackages =
-        remember(state.apps) { state.apps.filter { it.applicationInfo == null }.map { it.packageName }.toSet() }
+
+    val known by Users.known.collectAsState()
+    val userCounts = remember(state.apps) { state.apps.groupingBy { state.copyOf(it).user }.eachCount() }
+    val users =
+        remember(userCounts, known) { userCounts.keys.sortedBy { it.value }.map { known[it] ?: unreadUser(it) } }
+    val userFilterState = rememberUserFilter("APP_OPS")
+    val userFilter = userFilterState.within(userCounts.keys)
 
     val shown =
-        remember(state.apps, state.query, sort.order, state.filter, kinds, state.launcherless, state.pinned) {
-            val byFilter = kinds.select(state.filter, state.launcherless)
+        remember(
+            state.apps,
+            state.query,
+            sort.order,
+            state.filter,
+            kinds,
+            state.launcherless,
+            state.pinned,
+            userFilter,
+        ) {
+            val byFilter =
+                kinds.select(state.filter, state.launcherless).filter { userFilter.admits(state.copyOf(it).user) }
             val trimmed = state.query.trim()
             val filtered =
                 if (trimmed.isBlank()) {
@@ -282,18 +307,18 @@ fun ManageScreen(
                     }
                 }
             // Stable, so pinned apps rise without disturbing the chosen order.
-            filtered.sortedForDisplay(sort.order) { appLabel(pm, it) }.sortedBy { !state.isPinned(it.packageName) }
+            filtered.sortedForDisplay(sort.order) { appLabel(pm, it) }.sortedBy { state.copyOf(it) !in state.pinned }
         }
 
     if (state.selecting) BackHandler(onBack = state::endSelection)
 
-    val open = openPackage
+    val open = openStored?.let { UserPackage.parse(it, self) }
     if (open != null) {
-        BackHandler { openPackage = null }
+        BackHandler { openStored = null }
         AppDetailScreen(
-            packageName = open,
+            app = open,
             bottomPadding = bottomPadding,
-            onBack = { openPackage = null },
+            onBack = { openStored = null },
             onChanged = { state.version++ },
         )
         return
@@ -301,6 +326,14 @@ fun ManageScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         ManageTopBar(state, shown, sort, onBack)
+        if (!LocalWatch.current) {
+            UserChips(
+                users = users,
+                counts = userCounts,
+                filter = userFilter,
+                onFilterChange = userFilterState::choose,
+            )
+        }
         ManageFilters(state, kinds)
         ListSearch(
             query = state.query,
@@ -328,12 +361,14 @@ fun ManageScreen(
                         ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(shown, key = { it.rowKey() }) { pi ->
+                    items(shown, key = { state.copyOf(it).rowKey() }) { pi ->
+                        val app = state.copyOf(pi)
                         ManageRow(
                             state,
                             pi,
-                            removed = pi.packageName in removedPackages,
-                            onOpen = { openPackage = pi.packageName },
+                            app,
+                            removed = pi.applicationInfo == null,
+                            onOpen = { openStored = app.stored(self) },
                         )
                     }
                 }
@@ -357,7 +392,7 @@ fun ManageScreen(
         BulkOpDialog(
             count = state.selected.size,
             onDismiss = { state.bulkPicker = false },
-            onApply = { choice, mode -> state.beginBulk(choice, mode) { appLabel(pm, it) } },
+            onApply = { choice, mode -> state.beginBulk(choice, mode, shown) { appLabel(pm, it) } },
         )
     }
 
@@ -437,7 +472,7 @@ private fun ManageTopBar(
 /** Scoped to what is shown, so a search or filter picks the subset. */
 @Composable
 private fun SelectAllButton(state: ManageState, shown: List<PackageInfo>) {
-    val selectableNames = shown.map { it.packageName }.filterNotTo(HashSet(), state::isPinned)
+    val selectableNames = shown.map(state::copyOf).filterNotTo(HashSet()) { it in state.pinned }
     val allShownSelected = selectableNames.isNotEmpty() && state.selected.containsAll(selectableNames)
     IconAction(
         Icons.Filled.SelectAll,
@@ -484,25 +519,25 @@ private fun ManageFilters(state: ManageState, kinds: PackageKinds) {
 }
 
 @Composable
-private fun ManageRow(state: ManageState, pi: PackageInfo, removed: Boolean, onOpen: () -> Unit) {
+private fun ManageRow(state: ManageState, pi: PackageInfo, app: UserPackage, removed: Boolean, onOpen: () -> Unit) {
     val pm = LocalContext.current.packageManager
-    val isPinned = state.isPinned(pi.packageName)
+    val isPinned = app in state.pinned
     SegmentedCard {
         SegmentedListItem(
-            onClick = { if (state.selecting) state.toggleSelected(pi.packageName) else onOpen() },
+            onClick = { if (state.selecting) state.toggleSelected(app) else onOpen() },
             leadingContent = {
                 // No icon to load; the space keeps the labels aligned.
                 if (removed) Box(modifier = Modifier.padding(20.dp)) else AppIcon(pi)
             },
             headlineContent = { Text(appLabel(pm, pi)) },
             supportingContent = {
-                AppRowLine(pi.packageLine()) {
+                AppRowLine(app.line()) {
                     AppStatusChips(
                         pi,
                         hidden = pi.packageName in state.launcherless,
                         removed = removed,
                     )
-                    IconButton(onClick = { state.togglePin(pi.packageName) }) {
+                    IconButton(onClick = { state.togglePin(app) }) {
                         Icon(
                             Icons.Outlined.PushPin,
                             contentDescription = stringResource(if (isPinned) R.string.unpin_app else R.string.pin_app),
@@ -525,7 +560,7 @@ private fun ManageRow(state: ManageState, pi: PackageInfo, removed: Boolean, onO
             },
             trailingContent =
                 if (state.selecting) {
-                    { Checkbox(checked = pi.packageName in state.selected, onCheckedChange = null) }
+                    { Checkbox(checked = app in state.selected, onCheckedChange = null) }
                 } else {
                     null
                 },
@@ -692,7 +727,7 @@ private fun BulkConfirmDialog(
             )
             Spacer(modifier = Modifier.height(8.dp))
             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
-                items(request.targets, key = { it.packageName }) { target ->
+                items(request.targets, key = { it.app.rowKey() }) { target ->
                     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                         Text(
                             text = target.label,
@@ -701,7 +736,7 @@ private fun BulkConfirmDialog(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = target.packageName,
+                            text = target.app.line(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -785,7 +820,7 @@ private fun BulkResultDialog(report: BulkReport, onDismiss: () -> Unit) {
                 } else {
                     report.outcomes
                 }
-            items(shown, key = { it.packageName }) { outcome ->
+            items(shown, key = { it.app.rowKey() }) { outcome ->
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -798,7 +833,7 @@ private fun BulkResultDialog(report: BulkReport, onDismiss: () -> Unit) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = outcome.packageName,
+                            text = outcome.app.line(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

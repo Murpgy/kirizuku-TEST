@@ -19,6 +19,8 @@ import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.module.shellQuote
 import moe.shizuku.manager.users.InstalledPackages
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.utils.Shell
 import moe.shizuku.manager.utils.ShizukuShell
 import moe.shizuku.manager.utils.ShizukuStateMachine
@@ -107,7 +109,9 @@ object Activities {
     /** Read as the shell where possible: packages this app cannot see have unreadable manifests too. */
     fun of(context: Context, packageName: String): List<Activity> {
         val packageManager = context.packageManager
-        val info = InstalledPackages.one(context, packageName, PackageManager.GET_ACTIVITIES) ?: return emptyList()
+        val info =
+            InstalledPackages.one(context, UserPackage(UserId.self(), packageName), PackageManager.GET_ACTIVITIES)
+                ?: return emptyList()
         return of(packageManager, info)
     }
 
