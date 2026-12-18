@@ -58,7 +58,6 @@ import moe.shizuku.manager.manage.RotationMode
 import moe.shizuku.manager.manage.RotationOverride
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.ui.component.AppAlertDialog
-import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
@@ -66,7 +65,6 @@ import moe.shizuku.manager.ui.component.BackButton
 import moe.shizuku.manager.ui.component.ChoiceRow
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
-import moe.shizuku.manager.ui.component.FilterRow
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.PillButtonQuiet
@@ -77,6 +75,16 @@ import moe.shizuku.manager.ui.component.TitleWithSubtitle
 import moe.shizuku.manager.ui.component.WatchDialogPanel
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
+import moe.shizuku.manager.ui.filter.Clause
+import moe.shizuku.manager.ui.filter.FieldId
+import moe.shizuku.manager.ui.filter.FilterButton
+import moe.shizuku.manager.ui.filter.FilterField
+import moe.shizuku.manager.ui.filter.FilterPills
+import moe.shizuku.manager.ui.filter.FilterSheet
+import moe.shizuku.manager.ui.filter.ListFilter
+import moe.shizuku.manager.ui.filter.ListFilterState
+import moe.shizuku.manager.ui.filter.StoredForm
+import moe.shizuku.manager.ui.filter.rememberListFilter
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.SharedApp
 import moe.shizuku.manager.users.UserApps
@@ -92,6 +100,21 @@ private fun RotationMode.icon(): ImageVector =
         LANDSCAPE -> Icons.Outlined.ScreenLockLandscape
     }
 
+private val MODE_FIELD = FieldId("mode")
+
+private val MODE_FORM = StoredForm.of(RotationMode.entries)
+
+/** A package with no mode set is Off, as its row says. */
+private fun modeField(modes: Map<String, RotationMode>): FilterField<PackageInfo, RotationMode> =
+    FilterField(
+        id = MODE_FIELD,
+        label = R.string.rotation_mode_title,
+        facet = { setOf(modes[it.packageName] ?: RotationMode.OFF) },
+        stored = MODE_FORM,
+        valueLabel = { stringResource(it.labelRes) },
+        known = RotationMode.entries,
+    )
+
 private class RotationState(private val context: Context, private val scope: CoroutineScope) {
     /** One row per package: the mode is the package's, so a row stands for every user's copy. */
     private var shared by mutableStateOf<List<SharedApp>>(emptyList())
@@ -101,7 +124,6 @@ private class RotationState(private val context: Context, private val scope: Cor
     var loading by mutableStateOf(true)
     var query by mutableStateOf("")
     var searchOpen by mutableStateOf(false)
-    var showOnlyConfigured by mutableStateOf(false)
     var picking by mutableStateOf<PackageInfo?>(null)
     var running by mutableStateOf(ShizukuStateMachine.isRunning())
     var gateOn by mutableStateOf(RotationOverride.isEnabled())
@@ -162,10 +184,11 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     LaunchedEffect(Unit) { state.load() }
 
+    val filter = rememberListFilter("ROTATION", listOf(modeField(state.modes)))
+
     val shown =
-        remember(state.apps, state.modes, state.query, state.showOnlyConfigured, sort.order, sort.keepInPlace) {
-            val byState =
-                if (state.showOnlyConfigured) state.apps.filter { it.packageName in state.modes } else state.apps
+        remember(state.apps, state.modes, state.query, filter.value, sort.order, sort.keepInPlace) {
+            val byState = state.apps.filter(filter::matches)
             val trimmed = state.query.trim()
             val searched =
                 if (trimmed.isBlank()) {
@@ -186,7 +209,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
     val contentAlpha = if (state.gateOn) 1f else GATE_OFF_ALPHA
 
     Column(modifier = Modifier.fillMaxSize()) {
-        RotationTopBar(state, sort, onBack)
+        RotationTopBar(state, sort, filter, onBack)
 
         if (!LocalWatch.current) {
             Text(
@@ -197,7 +220,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
             )
         }
 
-        RotationFilters(state, Modifier.alpha(contentAlpha))
+        FilterPills(filter, Modifier.alpha(contentAlpha), enabled = state.gateOn)
         ListSearch(
             query = state.query,
             onQueryChange = { state.query = it },
@@ -220,13 +243,15 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
             overlay = {
                 when {
                     state.loading -> LoadingMessage()
-                    shown.isEmpty() -> EmptyMessage(stringResource(emptyRotationRes(state)))
+                    shown.isEmpty() -> EmptyMessage(stringResource(emptyRotationRes(state, filter.value)))
                 }
             },
         ) {
             items(shown, key = { it.rowKey() }) { pi -> RotationRow(state, pi) }
         }
     }
+
+    FilterSheet(filter, state.apps)
 }
 
 @Composable
@@ -275,7 +300,12 @@ private fun ModePicker(state: RotationState, app: PackageInfo) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RotationTopBar(state: RotationState, sort: AppSortState, onBack: () -> Unit) {
+private fun RotationTopBar(
+    state: RotationState,
+    sort: AppSortState,
+    filter: ListFilterState<PackageInfo>,
+    onBack: () -> Unit,
+) {
     val watch = LocalWatch.current
     TopAppBar(
         title = {
@@ -294,13 +324,18 @@ private fun RotationTopBar(state: RotationState, sort: AppSortState, onBack: () 
             BackButton(onClick = onBack)
         },
         actions = {
-            if (!watch) {
-                AppSortMenu(
-                    onSortOrderChange = { sort.order = it },
-                    keepInPlace = sort.keepInPlace,
-                    onKeepInPlaceChange = { sort.keepInPlace = it },
+            if (watch) {
+                SearchToggleButton(
+                    open = state.searchOpen,
+                    onOpenChange = {
+                        state.searchOpen = it
+                        if (!it) state.query = ""
+                    },
+                    contentDescription = stringResource(R.string.search_apps),
                 )
             }
+            FilterButton(filter, enabled = state.gateOn)
+            if (!watch) AppDisplayButton(sort) { KeepInPlaceSwitch(sort) }
             ExpressiveSwitch(
                 checked = state.gateOn,
                 onCheckedChange = state::setGate,
@@ -309,38 +344,6 @@ private fun RotationTopBar(state: RotationState, sort: AppSortState, onBack: () 
             )
         },
     )
-}
-
-@Composable
-private fun RotationFilters(state: RotationState, modifier: Modifier) {
-    FilterRow(modifier) {
-        AppFilterChip(
-            modifier = Modifier.weight(1f),
-            label = stringResource(R.string.all),
-            count = state.apps.size,
-            selected = !state.showOnlyConfigured,
-            enabled = state.gateOn,
-            onClick = { state.showOnlyConfigured = false },
-        )
-        AppFilterChip(
-            modifier = Modifier.weight(1f),
-            label = stringResource(R.string.rotation_filter_configured),
-            count = state.apps.count { it.packageName in state.modes },
-            selected = state.showOnlyConfigured,
-            enabled = state.gateOn,
-            onClick = { state.showOnlyConfigured = true },
-        )
-        if (LocalWatch.current) {
-            SearchToggleButton(
-                open = state.searchOpen,
-                onOpenChange = {
-                    state.searchOpen = it
-                    if (!it) state.query = ""
-                },
-                contentDescription = stringResource(R.string.search_apps),
-            )
-        }
-    }
 }
 
 @Composable
@@ -387,10 +390,12 @@ private fun RotationRow(state: RotationState, pi: PackageInfo) {
 }
 
 @StringRes
-private fun emptyRotationRes(state: RotationState): Int =
+private fun emptyRotationRes(state: RotationState, filter: ListFilter): Int =
     when {
         !state.running -> R.string.rotation_needs_shizuku
         state.query.isNotBlank() -> R.string.apps_no_match
-        state.showOnlyConfigured -> R.string.rotation_empty
+        filter.clauses[MODE_FIELD] == Clause(IS_NOT, setOf(MODE_FORM.write(RotationMode.OFF))) ->
+            R.string.rotation_empty
+        filter.clauses.isNotEmpty() -> R.string.apps_filter_empty
         else -> R.string.apps_empty
     }

@@ -80,19 +80,22 @@ import moe.shizuku.manager.ui.component.StatusChip
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.statusChipMinWidth
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
+import moe.shizuku.manager.ui.filter.FilterButton
+import moe.shizuku.manager.ui.filter.FilterPills
+import moe.shizuku.manager.ui.filter.FilterSheet
+import moe.shizuku.manager.ui.filter.ListFilterState
+import moe.shizuku.manager.ui.filter.rememberListFilter
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.AppUser
 import moe.shizuku.manager.users.UserApps
-import moe.shizuku.manager.users.UserFilter
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.UserState
 import moe.shizuku.manager.users.Users
 import moe.shizuku.manager.users.stateOf
-import moe.shizuku.manager.users.ui.UserChips
 import moe.shizuku.manager.users.ui.notRunningText
 import moe.shizuku.manager.users.ui.packageLine
-import moe.shizuku.manager.users.ui.rememberUserChoice
+import moe.shizuku.manager.users.ui.rememberUserField
 import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.users.ui.userName
 import moe.shizuku.manager.users.userPackage
@@ -313,13 +316,20 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     LaunchedEffect(state.draft.lookupKey()) { lookUpTargets(context, state.draft) }
 
+    val rowUsers = remember(state.apps) { state.apps.mapTo(HashSet()) { it.userPackageOrOwn().user } }
+    val filter =
+        rememberListFilter(
+            "ACTIVITIES",
+            listOf(rememberUserField(rowUsers) { pi: PackageInfo -> pi.userPackageOrOwn().user }),
+        )
+
     // Back leaves an app's activities, or returns a picker to the form, before it leaves the screen.
     BackHandler(enabled = state.tab == LIST && (state.chosen != null || state.picking)) {
         if (state.picking) state.backToBuilder() else state.leaveApp()
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ActivitiesTopBar(state, onBack)
+        ActivitiesTopBar(state, filter, onBack)
 
         PrimaryTabRow(selectedTabIndex = state.tab.ordinal) {
             Tab(
@@ -337,10 +347,13 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         if (state.tab == BUILDER) {
             IntentForm(draft = state.draft, bottomPadding = bottomPadding, onPick = state::pick)
         } else {
+            if (state.chosen == null && !state.picking) FilterPills(filter)
             ActivitiesSearch(state)
-            ActivitiesLists(state, bottomPadding)
+            ActivitiesLists(state, filter, bottomPadding)
         }
     }
+
+    FilterSheet(filter, state.apps)
 
     state.details?.let { activity ->
         ActivityDetailsDialog(
@@ -366,7 +379,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ActivitiesTopBar(state: ActivitiesState, onBack: () -> Unit) {
+private fun ActivitiesTopBar(state: ActivitiesState, filter: ListFilterState<PackageInfo>, onBack: () -> Unit) {
     val pm = LocalContext.current.packageManager
     val chosen = state.chosen
     val packageName = chosen?.packageName
@@ -423,12 +436,12 @@ private fun ActivitiesTopBar(state: ActivitiesState, onBack: () -> Unit) {
                 }
             )
         },
-        actions = { ActivitiesActions(state) },
+        actions = { ActivitiesActions(state, filter) },
     )
 }
 
 @Composable
-private fun ActivitiesActions(state: ActivitiesState) {
+private fun ActivitiesActions(state: ActivitiesState, filter: ListFilterState<PackageInfo>) {
     if (LocalWatch.current && state.tab == LIST && !state.picking) {
         SearchToggleButton(
             open = state.searchOpen,
@@ -439,6 +452,8 @@ private fun ActivitiesActions(state: ActivitiesState) {
             contentDescription = stringResource(R.string.search_apps),
         )
     }
+    // The builder starts what it is handed in this user, so a pick is never filtered to another.
+    if (state.tab == LIST && state.chosen == null && !state.picking) FilterButton(filter)
     if (state.tab == BUILDER) {
         IconAction(
             Icons.AutoMirrored.Filled.Send,
@@ -466,17 +481,17 @@ private fun ActivitiesSearch(state: ActivitiesState) {
 }
 
 @Composable
-private fun ActivitiesLists(state: ActivitiesState, bottomPadding: Dp) {
+private fun ActivitiesLists(state: ActivitiesState, filter: ListFilterState<PackageInfo>, bottomPadding: Dp) {
     val pm = LocalContext.current.packageManager
     val query = state.query
     val known by Users.known.collectAsState()
-    val userCounts = remember(state.apps) { state.apps.groupingBy { it.userPackageOrOwn().user }.eachCount() }
-    val userChoice = rememberUserChoice("ACTIVITIES", userCounts)
-    // The builder starts what it is handed in this user, so a pick comes from this user's apps.
-    val userFilter = if (state.picking) UserFilter.Only(UserId.self()) else userChoice.filter
     val shownApps =
-        remember(state.apps, query, userFilter) {
-            state.apps.filter { userFilter.admits(it.userPackageOrOwn().user) }.sortedMatching(query, pm)
+        remember(state.apps, query, filter.value, state.picking) {
+            // The builder starts what it is handed in this user, so a pick comes from this user's apps.
+            val admitted =
+                if (state.picking) state.apps.filter { it.userPackageOrOwn().user.isSelf() }
+                else state.apps.filter(filter::matches)
+            admitted.sortedMatching(query, pm)
         }
     val shownActivities =
         remember(state.activities, query) { state.activities.matching(query) { listOf(it.title, it.name) } }
@@ -488,10 +503,6 @@ private fun ActivitiesLists(state: ActivitiesState, bottomPadding: Dp) {
     val onApps = state.chosen == null
     val notes = chosenUserNotes(state.chosen?.user, known)
     val startable = startable(state.chosen, known)
-
-    if (onApps && !state.picking && !LocalWatch.current) {
-        UserChips(userChoice)
-    }
 
     ScrollingList(
         modifier = Modifier.fillMaxSize(),

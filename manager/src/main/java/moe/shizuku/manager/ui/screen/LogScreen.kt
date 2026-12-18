@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -86,7 +85,6 @@ import moe.shizuku.manager.log.Entry
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.manage.Logcat
 import moe.shizuku.manager.manage.clockTime
-import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.BackButton
 import moe.shizuku.manager.ui.component.CancelDialog
 import moe.shizuku.manager.ui.component.EmptyMessage
@@ -98,6 +96,14 @@ import moe.shizuku.manager.ui.component.WatchSearchField
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.component.watchWindowHeight
+import moe.shizuku.manager.ui.filter.FieldId
+import moe.shizuku.manager.ui.filter.FilterButton
+import moe.shizuku.manager.ui.filter.FilterField
+import moe.shizuku.manager.ui.filter.FilterPills
+import moe.shizuku.manager.ui.filter.FilterSheet
+import moe.shizuku.manager.ui.filter.ListFilterState
+import moe.shizuku.manager.ui.filter.StoredForm
+import moe.shizuku.manager.ui.filter.rememberListFilter
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserId
@@ -109,11 +115,71 @@ import moe.shizuku.manager.utils.collectSpooledRecords
 import moe.shizuku.manager.utils.shareAppLog
 import moe.shizuku.manager.utils.shareFile
 
-private enum class LogFilter {
-    ALL,
-    PROBLEMS,
-    CRASHES,
+/** A line's level as logcat writes it, and Crash, which a crashing line has besides its level. */
+private enum class LogLevel(@param:StringRes val label: Int) {
+    VERBOSE(R.string.log_level_verbose),
+    DEBUG(R.string.log_level_debug),
+    INFO(R.string.app_section_info),
+    WARN(R.string.log_level_warning),
+    ERROR(R.string.error),
+    FATAL(R.string.log_level_fatal),
+    CRASH(R.string.log_level_crash);
+
+    companion object {
+        fun of(letter: Char): LogLevel? =
+            when (letter) {
+                'V' -> VERBOSE
+                'D' -> DEBUG
+                'I' -> INFO
+                'W' -> WARN
+                'E' -> ERROR
+                'F' -> FATAL
+                else -> null
+            }
+    }
 }
+
+private val LEVEL_FIELD = FieldId("level")
+
+private fun <R> levelField(known: List<LogLevel>, levelsOf: (R) -> Set<LogLevel>): FilterField<R, LogLevel> =
+    FilterField(
+        id = LEVEL_FIELD,
+        label = R.string.filter_level,
+        facet = levelsOf,
+        stored = StoredForm.of(LogLevel.entries),
+        valueLabel = { stringResource(it.label) },
+        known = known,
+    )
+
+private fun <R> textField(id: FieldId, @StringRes label: Int, textOf: (R) -> String): FilterField<R, String> =
+    FilterField(
+        id = id,
+        label = label,
+        facet = { setOf(textOf(it)) },
+        stored = StoredForm.Text,
+        valueLabel = { it },
+    )
+
+private fun entryFields(): List<FilterField<Entry, *>> =
+    listOf(
+        levelField(listOf(LogLevel.INFO, LogLevel.ERROR)) { entry: Entry ->
+            setOf(
+                when (entry.level) {
+                    INFO -> LogLevel.INFO
+                    ERROR -> LogLevel.ERROR
+                }
+            )
+        },
+        textField(FieldId("event"), R.string.filter_event) { entry: Entry -> entry.event },
+    )
+
+private fun lineFields(): List<FilterField<Logcat.Line, *>> =
+    listOf(
+        levelField(LogLevel.entries) { line: Logcat.Line ->
+            setOfNotNull(LogLevel.of(line.level), LogLevel.CRASH.takeIf { line.crash })
+        },
+        textField(FieldId("tag"), R.string.filter_tag) { line: Logcat.Line -> line.tag },
+    )
 
 private enum class LogTab(@param:StringRes val label: Int) {
     APP(R.string.log_tab_app),
@@ -175,8 +241,6 @@ private fun AppLogTab(bottomPadding: Dp) {
 
     var entries by remember { mutableStateOf<List<Entry>>(emptyList()) }
     var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(LogFilter.ALL) }
-    var tag by remember { mutableStateOf<String?>(null) }
     var pulling by remember { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
     var opened by remember { mutableStateOf<Entry?>(null) }
@@ -185,46 +249,16 @@ private fun AppLogTab(bottomPadding: Dp) {
         entries = withContext(Dispatchers.IO) { Log.entries() }
     }
 
-    val tags = remember(entries) { mostFrequentEvents(entries) }
-    val shown = remember(entries, query, filter, tag) { filterEntries(entries, query, filter, tag) }
+    val filter = rememberListFilter("LOG_APP", entryFields())
+    val shown = remember(entries, query, filter.value) { filterEntries(entries, query, filter) }
 
     fun toast(message: String, length: Int = Toast.LENGTH_SHORT) {
         Toast.makeText(context, message, length).show()
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ScrollingChipRow {
-            AppFilterChip(
-                label = stringResource(R.string.all),
-                count = entries.size,
-                selected = filter == ALL && tag == null,
-                fill = false,
-                onClick = {
-                    filter = ALL
-                    tag = null
-                },
-            )
-            AppFilterChip(
-                label = stringResource(R.string.log_filter_problems),
-                count = entries.count { it.isProblem() },
-                selected = filter == PROBLEMS,
-                fill = false,
-                onClick = {
-                    filter = if (filter == PROBLEMS) ALL else PROBLEMS
-                },
-            )
-            tags.forEach { name ->
-                AppFilterChip(
-                    label = name,
-                    count = entries.count { it.event == name },
-                    selected = tag == name,
-                    fill = false,
-                    onClick = { tag = if (tag == name) null else name },
-                )
-            }
-        }
-
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FilterButton(filter)
             IconAction(
                 Icons.Outlined.Refresh,
                 contentDescription = stringResource(R.string.log_refresh),
@@ -263,6 +297,8 @@ private fun AppLogTab(bottomPadding: Dp) {
             }
         }
 
+        FilterPills(filter)
+
         LogSearchField(query, stringResource(R.string.log_search_hint)) { query = it }
 
         Box(modifier = Modifier.fillMaxSize()) {
@@ -278,7 +314,11 @@ private fun AppLogTab(bottomPadding: Dp) {
             if (shown.isEmpty()) {
                 EmptyMessage(
                     stringResource(
-                        if (query.isNotBlank() || tag != null) R.string.apps_no_match else R.string.log_empty
+                        if (query.isNotBlank() || filter.value.clauses.isNotEmpty()) {
+                            R.string.apps_no_match
+                        } else {
+                            R.string.log_empty
+                        }
                     )
                 )
             }
@@ -286,6 +326,7 @@ private fun AppLogTab(bottomPadding: Dp) {
     }
 
     opened?.let { entry -> RecordDialog(entry, onDismiss = { opened = null }) }
+    FilterSheet(filter, entries)
 }
 
 /** The whole record, a tap away from its line. */
@@ -308,20 +349,8 @@ private fun exportLog(context: Context): File? {
     return File(dir, "kirizuku-log-$stamp.jsonl").takeIf { Log.export(it) }
 }
 
-/** The most frequent events, for the filter chips. */
-private fun mostFrequentEvents(entries: List<Entry>): List<String> =
-    entries.groupingBy { it.event }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(EVENT_CHIPS)
-
-private const val EVENT_CHIPS = 6
-
-private fun filterEntries(entries: List<Entry>, query: String, filter: LogFilter, event: String?): List<Entry> {
-    val byKind =
-        when (filter) {
-            ALL,
-            CRASHES -> entries
-            PROBLEMS -> entries.filter { it.isProblem() }
-        }
-    val byEvent = if (event == null) byKind else byKind.filter { it.event == event }
+private fun filterEntries(entries: List<Entry>, query: String, filter: ListFilterState<Entry>): List<Entry> {
+    val byEvent = entries.filter(filter::matches)
     val trimmed = query.trim()
     val matching =
         if (trimmed.isBlank()) {
@@ -334,10 +363,6 @@ private fun filterEntries(entries: List<Entry>, query: String, filter: LogFilter
     return matching.reversed()
 }
 
-private fun Entry.isProblem() = level == ERROR
-
-private fun Logcat.Line.isProblem() = level == 'W' || level == 'E'
-
 @Composable
 private fun CaptureTab(bottomPadding: Dp) {
     val context = LocalContext.current
@@ -346,16 +371,16 @@ private fun CaptureTab(bottomPadding: Dp) {
     val listState = rememberLazyListState()
 
     var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(LogFilter.ALL) }
     var chosen by remember { mutableStateOf<Logcat.Scope?>(null) }
     var picking by remember { mutableStateOf(false) }
 
+    val filter = rememberListFilter("LOG_CAPTURE", lineFields())
     val shown =
-        remember(state.lines, query, filter) {
+        remember(state.lines, query, filter.value) {
             filterLines(state.lines, query, filter)
         }
 
-    val lastCrash = remember(shown.lastOrNull()) { shown.indexOfLast { it.crash } }
+    val lastCrash = remember(shown.lastOrNull()) { shown.indexOfLast { it.crash }.takeIf { it >= 0 } }
 
     // Follow the tail until the reader scrolls up.
     LaunchedEffect(shown.size, listState.isScrollInProgress) {
@@ -388,6 +413,7 @@ private fun CaptureTab(bottomPadding: Dp) {
                 }
             },
             onPick = { picking = true },
+            filter = filter,
         )
 
         Text(
@@ -408,13 +434,8 @@ private fun CaptureTab(bottomPadding: Dp) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        CaptureFilters(
-            lines = state.lines,
-            filter = filter,
-            onFilter = { filter = it },
-            lastCrash = lastCrash,
-            listState = listState,
-        )
+        FilterPills(filter)
+        JumpToCrash(lastCrash, listState)
 
         LogSearchField(query, stringResource(R.string.log_search_hint)) { query = it }
 
@@ -425,7 +446,7 @@ private fun CaptureTab(bottomPadding: Dp) {
                 EmptyMessage(
                     stringResource(
                         when {
-                            query.isNotBlank() || filter != ALL -> R.string.apps_no_match
+                            query.isNotBlank() || filter.value.clauses.isNotEmpty() -> R.string.apps_no_match
                             state.running -> R.string.log_capture_waiting
                             else -> R.string.log_capture_empty
                         }
@@ -444,6 +465,8 @@ private fun CaptureTab(bottomPadding: Dp) {
             },
         )
     }
+
+    FilterSheet(filter, state.lines)
 }
 
 @StringRes
@@ -460,10 +483,12 @@ private fun CaptureControls(
     chosen: Logcat.Scope?,
     onToggle: () -> Unit,
     onPick: () -> Unit,
+    filter: ListFilterState<Logcat.Line>,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Button(
             onClick = onToggle,
@@ -492,45 +517,21 @@ private fun CaptureControls(
             )
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
         }
+
+        FilterButton(filter)
     }
 }
 
+/** [lastCrash] is the newest crash line shown; null when none is. */
 @Composable
-private fun CaptureFilters(
-    lines: List<Logcat.Line>,
-    filter: LogFilter,
-    onFilter: (LogFilter) -> Unit,
-    lastCrash: Int,
-    listState: LazyListState,
-) {
-    ScrollingChipRow {
-        AppFilterChip(
-            label = stringResource(R.string.all),
-            count = lines.size,
-            selected = filter == ALL,
-            fill = false,
-            onClick = { onFilter(ALL) },
-        )
-        AppFilterChip(
-            label = stringResource(R.string.log_filter_problems),
-            count = lines.count { it.isProblem() },
-            selected = filter == PROBLEMS,
-            fill = false,
-            onClick = { onFilter(PROBLEMS) },
-        )
-        AppFilterChip(
-            label = stringResource(R.string.log_filter_crashes),
-            count = lines.count { it.crash },
-            selected = filter == CRASHES,
-            fill = false,
-            onClick = { onFilter(CRASHES) },
-        )
-        if (lastCrash >= 0) {
-            val jump = rememberCoroutineScope()
-            PillButtonQuiet(onClick = { jump.launch { listState.animateScrollToItem(lastCrash) } }) {
-                Text(stringResource(R.string.log_capture_jump))
-            }
-        }
+private fun JumpToCrash(lastCrash: Int?, listState: LazyListState) {
+    val jump = rememberCoroutineScope()
+    if (lastCrash == null) return
+    PillButtonQuiet(
+        onClick = { jump.launch { listState.animateScrollToItem(lastCrash) } },
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Text(stringResource(R.string.log_capture_jump))
     }
 }
 
@@ -766,18 +767,6 @@ private fun AppPickerDialog(onDismiss: () -> Unit, onPick: (Logcat.Scope.App) ->
 }
 
 @Composable
-private fun ScrollingChipRow(content: @Composable RowScope.() -> Unit) {
-    Row(
-        modifier =
-            Modifier.fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        content = content,
-    )
-}
-
-@Composable
 private fun LogSearchField(query: String, hint: String, onQueryChange: (String) -> Unit) {
     SearchField(
         query = query,
@@ -788,13 +777,12 @@ private fun LogSearchField(query: String, hint: String, onQueryChange: (String) 
     )
 }
 
-private fun filterLines(lines: List<Logcat.Line>, query: String, filter: LogFilter): List<Logcat.Line> {
-    val byKind =
-        when (filter) {
-            ALL -> lines
-            PROBLEMS -> lines.filter { it.isProblem() }
-            CRASHES -> lines.filter { it.crash }
-        }
+private fun filterLines(
+    lines: List<Logcat.Line>,
+    query: String,
+    filter: ListFilterState<Logcat.Line>,
+): List<Logcat.Line> {
+    val byKind = lines.filter(filter::matches)
     val trimmed = query.trim()
     if (trimmed.isBlank()) return byKind
     return byKind.filter {

@@ -358,7 +358,7 @@
     <string name="device_capacity_range">Learned range</string>
     <string name="device_capacity_note">The platform does not report the design capacity, and this device denies the fuel gauge even to the shell, so no percentage of a full battery can be calculated honestly. What the system has learned is above.</string>
     <string name="history">History</string>
-    <string name="device_history_level">Level</string>
+    <string name="device_history_level" tools:ignore="DuplicateStrings">Level</string>
     <string name="system">System</string>
     <string name="device_model">Model</string>
     <string name="device_kernel">Kernel</string>
@@ -1011,6 +1011,14 @@
     <string name="filter_is_not">is not</string>
     <string name="filter_phrase" translatable="false">%1$s %2$s</string>
     <string name="filter_value_separator">", "</string>
+    <string name="filter_level" tools:ignore="DuplicateStrings">Level</string>
+    <string name="filter_event">Event</string>
+    <string name="filter_tag">Tag</string>
+    <string name="log_level_verbose">Verbose</string>
+    <string name="log_level_debug">Debug</string>
+    <string name="log_level_warning">Warning</string>
+    <string name="log_level_fatal">Fatal</string>
+    <string name="log_level_crash">Crash</string>
     <string name="also_in_users">Also in: %1$s</string>
 
     <string name="deny">Deny</string>

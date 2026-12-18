@@ -64,7 +64,6 @@ import moe.shizuku.manager.manage.AppOps
 import moe.shizuku.manager.manage.OpMode
 import moe.shizuku.manager.manage.PinnedApps
 import moe.shizuku.manager.ui.component.AppAlertDialog
-import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
@@ -73,7 +72,6 @@ import moe.shizuku.manager.ui.component.ChoiceRow
 import moe.shizuku.manager.ui.component.ConfirmDialog
 import moe.shizuku.manager.ui.component.DoneDialog
 import moe.shizuku.manager.ui.component.EmptyMessage
-import moe.shizuku.manager.ui.component.FilterRow
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
@@ -88,24 +86,20 @@ import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.TelevisionRefreshButton
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
+import moe.shizuku.manager.ui.filter.FilterButton
+import moe.shizuku.manager.ui.filter.FilterPills
+import moe.shizuku.manager.ui.filter.FilterSheet
+import moe.shizuku.manager.ui.filter.ListFilter
+import moe.shizuku.manager.ui.filter.ListFilterState
+import moe.shizuku.manager.ui.filter.rememberListFilter
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.InstalledPackages
 import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserPackage
-import moe.shizuku.manager.users.ui.UserChips
 import moe.shizuku.manager.users.ui.UserPackageSaver
 import moe.shizuku.manager.users.ui.line
-import moe.shizuku.manager.users.ui.rememberUserChoice
+import moe.shizuku.manager.users.ui.rememberUserField
 import moe.shizuku.manager.users.ui.rowKey
-
-private fun ManageFilter.next(): ManageFilter =
-    when (this) {
-        ALL -> USER
-        USER -> SYSTEM
-        SYSTEM -> DISABLED
-        DISABLED -> HIDDEN
-        HIDDEN -> ALL
-    }
 
 private data class BulkTarget(
     val app: UserPackage,
@@ -159,7 +153,6 @@ private class ManageState(private val context: Context, private val scope: Corou
     var refreshKey by mutableIntStateOf(0)
     var query by mutableStateOf("")
     var searchOpen by mutableStateOf(false)
-    var filter by mutableStateOf(ManageFilter.ALL)
     var version by mutableIntStateOf(0)
     // While selecting, rows pick apps and the batch editor applies one app op to the set.
     var selecting by mutableStateOf(false)
@@ -272,25 +265,20 @@ fun ManageScreen(
     LaunchedEffect(state.version, state.refreshKey) { state.load() }
     LaunchedEffect(state.apps, state.version) { state.loadLauncherless() }
 
-    val kinds = remember(state.apps) { PackageKinds(state.apps) }
-
-    val userCounts = remember(state.apps) { state.apps.groupingBy { state.copyOf(it).user }.eachCount() }
-    val userChoice = rememberUserChoice("APP_OPS", userCounts)
-    val userFilter = userChoice.filter
+    val rowUsers = remember(state.apps) { state.apps.mapTo(HashSet()) { state.copyOf(it).user } }
+    val filter =
+        rememberListFilter(
+            "APP_OPS",
+            listOf(
+                rememberUserField(rowUsers) { pi: PackageInfo -> state.copyOf(pi).user },
+                kindField(state.launcherless),
+            ),
+            defaults = KIND_DEFAULT,
+        )
 
     val shown =
-        remember(
-            state.apps,
-            state.query,
-            sort.order,
-            state.filter,
-            kinds,
-            state.launcherless,
-            state.pinned,
-            userFilter,
-        ) {
-            val byFilter =
-                kinds.select(state.filter, state.launcherless).filter { userFilter.admits(state.copyOf(it).user) }
+        remember(state.apps, state.query, sort.order, filter.value, state.launcherless, state.pinned) {
+            val byFilter = state.apps.filter(filter::matches)
             val trimmed = state.query.trim()
             val filtered =
                 if (trimmed.isBlank()) {
@@ -320,11 +308,8 @@ fun ManageScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ManageTopBar(state, shown, sort, onBack)
-        if (!LocalWatch.current) {
-            UserChips(userChoice)
-        }
-        ManageFilters(state, kinds)
+        ManageTopBar(state, shown, sort, filter, onBack)
+        FilterPills(filter)
         ListSearch(
             query = state.query,
             onQueryChange = { state.query = it },
@@ -364,7 +349,11 @@ fun ManageScreen(
                 }
 
                 if (shown.isEmpty()) {
-                    if (state.loading) LoadingMessage() else EmptyMessage(stringResource(emptyManageRes(state)))
+                    if (state.loading) {
+                        LoadingMessage()
+                    } else {
+                        EmptyMessage(stringResource(emptyManageRes(state.query, filter.value)))
+                    }
                 }
             }
 
@@ -377,6 +366,8 @@ fun ManageScreen(
             if (state.selecting) SelectionBar(state, Modifier.align(Alignment.BottomCenter))
         }
     }
+
+    FilterSheet(filter, state.apps)
 
     if (state.bulkPicker) {
         BulkOpDialog(
@@ -413,6 +404,7 @@ private fun ManageTopBar(
     state: ManageState,
     shown: List<PackageInfo>,
     sort: AppSortState,
+    filter: ListFilterState<PackageInfo>,
     onBack: (() -> Unit)?,
 ) {
     val watch = LocalWatch.current
@@ -445,6 +437,16 @@ private fun ManageTopBar(
             if (state.selecting) {
                 SelectAllButton(state, shown)
             } else {
+                if (watch) {
+                    SearchToggleButton(
+                        open = state.searchOpen,
+                        onOpenChange = {
+                            state.searchOpen = it
+                            if (!it) state.query = ""
+                        },
+                        contentDescription = stringResource(R.string.search_apps),
+                    )
+                }
                 IconAction(
                     Icons.Filled.Checklist,
                     contentDescription = stringResource(R.string.manage_select),
@@ -453,7 +455,8 @@ private fun ManageTopBar(
                     state.selecting = true
                 }
                 TelevisionRefreshButton(state.refreshing, state::refresh)
-                AppSortMenu(onSortOrderChange = { sort.order = it })
+                FilterButton(filter)
+                AppDisplayButton(sort)
             }
         },
     )
@@ -471,40 +474,6 @@ private fun SelectAllButton(state: ManageState, shown: List<PackageInfo>) {
         enabled = selectableNames.isNotEmpty(),
     ) {
         state.selected = if (allShownSelected) state.selected - selectableNames else state.selected + selectableNames
-    }
-}
-
-/** On a watch the five choices become one chip and a menu. */
-@Composable
-private fun ManageFilters(state: ManageState, kinds: PackageKinds) {
-    FilterRow {
-        if (LocalWatch.current) {
-            AppFilterChip(
-                modifier = Modifier.weight(1f),
-                label = stringResource(state.filter.labelRes()),
-                count = kinds.count(state.filter, state.launcherless),
-                selected = true,
-                onClick = { state.filter = state.filter.next() },
-            )
-            SearchToggleButton(
-                open = state.searchOpen,
-                onOpenChange = {
-                    state.searchOpen = it
-                    if (!it) state.query = ""
-                },
-                contentDescription = stringResource(R.string.search_apps),
-            )
-        } else {
-            ManageFilter.entries.forEach { option ->
-                AppFilterChip(
-                    modifier = Modifier.weight(1f),
-                    label = stringResource(option.labelRes()),
-                    count = kinds.count(option, state.launcherless),
-                    selected = state.filter == option,
-                    onClick = { state.filter = option },
-                )
-            }
-        }
     }
 }
 
@@ -560,10 +529,10 @@ private fun ManageRow(state: ManageState, pi: PackageInfo, app: UserPackage, rem
 }
 
 @StringRes
-private fun emptyManageRes(state: ManageState): Int =
+private fun emptyManageRes(query: String, filter: ListFilter): Int =
     when {
-        state.query.isNotBlank() -> R.string.apps_no_match
-        state.filter != ALL -> R.string.manage_filter_empty
+        query.isNotBlank() -> R.string.apps_no_match
+        filter.clauses.isNotEmpty() -> R.string.manage_filter_empty
         else -> R.string.manage_empty
     }
 

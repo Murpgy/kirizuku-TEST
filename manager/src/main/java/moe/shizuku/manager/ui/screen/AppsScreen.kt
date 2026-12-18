@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Block
@@ -81,7 +80,6 @@ import moe.shizuku.manager.authorization.remainingTime
 import moe.shizuku.manager.authorization.showGrantUntilTimePicker
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.ui.component.AppAlertDialog
-import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
@@ -89,7 +87,6 @@ import moe.shizuku.manager.ui.component.CenteredMessage
 import moe.shizuku.manager.ui.component.ConfirmDialog
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
-import moe.shizuku.manager.ui.component.FilterRow
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.IconMenu
 import moe.shizuku.manager.ui.component.ListSearch
@@ -108,20 +105,21 @@ import moe.shizuku.manager.ui.component.TelevisionRefreshButton
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.stripHtmlTags
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
+import moe.shizuku.manager.ui.filter.FilterButton
+import moe.shizuku.manager.ui.filter.FilterPills
+import moe.shizuku.manager.ui.filter.FilterSheet
+import moe.shizuku.manager.ui.filter.ListFilter
+import moe.shizuku.manager.ui.filter.ListFilterState
+import moe.shizuku.manager.ui.filter.rememberListFilter
+import moe.shizuku.manager.ui.filter.stateField
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.ui.packageLine
+import moe.shizuku.manager.users.ui.rememberUserField
 import moe.shizuku.manager.users.ui.rowKey
+import moe.shizuku.manager.users.userPackageOrOwn
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.utils.UserHandleCompat
 import rikka.shizuku.server.AccessState
-
-private enum class AppFilter {
-    ALL,
-    GRANTED,
-    REVOKED;
-
-    fun toggledFrom(current: AppFilter): AppFilter = if (current == this) ALL else this
-}
 
 @Stable
 private class AppsState(
@@ -134,7 +132,6 @@ private class AppsState(
     var selected by mutableStateOf(setOf<Int>())
     var version by mutableIntStateOf(0)
     var searchOpen by mutableStateOf(false)
-    var filter by mutableStateOf(AppFilter.ALL)
     var pendingBatch by mutableStateOf<Boolean?>(null)
     var pendingToggleAll by mutableStateOf<Boolean?>(null)
     var permissionLimited by mutableStateOf(false)
@@ -356,17 +353,11 @@ internal fun oneTimeGrantUids(
 private fun List<PackageInfo>.shownFor(
     query: String,
     order: SortOrder,
-    appFilter: AppFilter,
-    grantedUids: Set<Int>,
+    filter: ListFilterState<PackageInfo>,
     pm: PackageManager,
 ): List<PackageInfo> {
     val q = query.trim()
-    val byFilter =
-        when (appFilter) {
-            ALL -> this
-            GRANTED -> this.filter { it.applicationInfo?.uid in grantedUids }
-            REVOKED -> this.filter { it.applicationInfo?.uid !in grantedUids }
-        }
+    val byFilter = filter(filter::matches)
     val filtered =
         if (q.isBlank()) {
             byFilter
@@ -418,17 +409,35 @@ fun AppsScreen(
 
     LaunchedEffect(grantedUids.size) { onGrantedCount(grantedUids.size) }
 
+    val rowUsers = remember(state.all) { state.all.mapTo(HashSet()) { it.userPackageOrOwn().user } }
+    val filter =
+        rememberListFilter(
+            "APPS",
+            listOf(
+                rememberUserField(rowUsers) { pi: PackageInfo -> pi.userPackageOrOwn().user },
+                stateField(R.string.apps_filter_revoked, R.string.apps_filter_granted) { pi: PackageInfo ->
+                    pi.applicationInfo?.uid in grantedUids
+                },
+            ),
+        )
+
     val shown =
-        remember(state.all, state.query, sort.order, state.filter, grantedUids) {
-            state.all.shownFor(state.query, sort.order, state.filter, grantedUids, pm)
+        remember(state.all, state.query, sort.order, filter.value, grantedUids) {
+            state.all.shownFor(state.query, sort.order, filter, pm)
         }
 
     val listState = rememberLazyListState()
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            AppsTopBar(state, sort, shown, grantedUids)
-            AppsFilterAndSearch(state, grantedCount = grantedUids.size)
+            AppsTopBar(state, sort, filter, shown, grantedUids)
+            FilterPills(filter)
+            ListSearch(
+                query = state.query,
+                onQueryChange = { state.query = it },
+                hint = stringResource(R.string.search_apps),
+                watchOpen = state.searchOpen,
+            )
 
             RefreshBox(
                 isRefreshing = state.refreshing,
@@ -450,7 +459,7 @@ fun AppsScreen(
                 }
 
                 if (shown.isEmpty()) {
-                    if (state.loading) LoadingMessage() else AppsEmptyState(state)
+                    if (state.loading) LoadingMessage() else AppsEmptyState(state, filter.value)
                 }
             }
         }
@@ -471,6 +480,7 @@ fun AppsScreen(
     }
 
     AppsDialogs(state, shown)
+    FilterSheet(filter, state.all)
 }
 
 /** Ticks the timed grants' countdowns while on screen, and reloads once the nearest one has run out. */
@@ -530,6 +540,7 @@ private fun AccessPauseRow(paused: Boolean, onChange: (Boolean) -> Unit) {
 private fun AppsTopBar(
     state: AppsState,
     sort: AppSortState,
+    filter: ListFilterState<PackageInfo>,
     shown: List<PackageInfo>,
     grantedUids: Set<Int>,
 ) {
@@ -543,8 +554,8 @@ private fun AppsTopBar(
         }
     when {
         state.selectionMode -> AppsSelectionBar(state, selectAll)
-        watch -> WatchAppsBar(state, sort, toggleAll, grantedCount = grantedUids.size)
-        else -> AppsBar(state, sort, toggleAll)
+        watch -> WatchAppsBar(state, sort, filter, toggleAll)
+        else -> AppsBar(state, sort, filter, toggleAll)
     }
 }
 
@@ -586,7 +597,12 @@ private fun AppsSelectionBar(state: AppsState, selectAll: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WatchAppsBar(state: AppsState, sort: AppSortState, toggleAll: (() -> Unit)?, grantedCount: Int) {
+private fun WatchAppsBar(
+    state: AppsState,
+    sort: AppSortState,
+    filter: ListFilterState<PackageInfo>,
+    toggleAll: (() -> Unit)?,
+) {
     TopAppBar(
         title = { Text(stringResource(R.string.apps), style = MaterialTheme.typography.titleMedium) },
         windowInsets = watchTopAppBarInsets(),
@@ -595,68 +611,41 @@ private fun WatchAppsBar(state: AppsState, sort: AppSortState, toggleAll: (() ->
                 if (state.searchOpen) state.query = ""
                 state.searchOpen = !state.searchOpen
             }
-            WatchFilterMenu(state, grantedCount)
-            WatchMoreMenu(sort, toggleAll)
+            FilterButton(filter)
+            AppDisplayButton(sort)
+            WatchMoreMenu(toggleAll)
         },
     )
 }
 
 @Composable
-private fun WatchFilterMenu(state: AppsState, grantedCount: Int) {
+private fun WatchMoreMenu(toggleAll: (() -> Unit)?) {
     var menu by remember { mutableStateOf(false) }
-    IconMenu(
-        icon = Icons.Filled.FilterList,
-        contentDescription = stringResource(R.string.apps_filter_title),
-        expanded = menu,
-        onExpandedChange = { menu = it },
-        tint =
-            if (state.filter != ALL) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-    ) {
-        MenuItem(
-            stringResource(R.string.apps_filter_granted) + "  " + grantedCount,
-            onClick = {
-                state.filter = AppFilter.GRANTED.toggledFrom(state.filter)
-                menu = false
-            },
-        )
-        MenuItem(
-            stringResource(R.string.apps_filter_revoked) + "  " + (state.all.size - grantedCount),
-            onClick = {
-                state.filter = AppFilter.REVOKED.toggledFrom(state.filter)
-                menu = false
-            },
-        )
-    }
-}
-
-@Composable
-private fun WatchMoreMenu(sort: AppSortState, toggleAll: (() -> Unit)?) {
-    var menu by remember { mutableStateOf(false) }
+    if (toggleAll == null) return
     IconMenu(
         icon = Icons.Filled.MoreVert,
         contentDescription = null,
         expanded = menu,
         onExpandedChange = { menu = it },
     ) {
-        if (toggleAll != null) {
-            MenuItem(
-                stringResource(R.string.app_management_toggle_all),
-                onClick = {
-                    menu = false
-                    toggleAll()
-                },
-            )
-        }
-        AppSortMenuItems {
-            sort.order = it
-            menu = false
-        }
+        MenuItem(
+            stringResource(R.string.app_management_toggle_all),
+            onClick = {
+                menu = false
+                toggleAll()
+            },
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppsBar(state: AppsState, sort: AppSortState, toggleAll: (() -> Unit)?) {
+private fun AppsBar(
+    state: AppsState,
+    sort: AppSortState,
+    filter: ListFilterState<PackageInfo>,
+    toggleAll: (() -> Unit)?,
+) {
     TopAppBar(
         title = { Text(stringResource(R.string.apps)) },
         windowInsets = watchTopAppBarInsets(),
@@ -665,37 +654,9 @@ private fun AppsBar(state: AppsState, sort: AppSortState, toggleAll: (() -> Unit
                 PillButtonQuiet(onClick = toggleAll) { Text(stringResource(R.string.app_management_toggle_all)) }
             }
             TelevisionRefreshButton(state.refreshing, state::refresh)
-            AppSortMenu(onSortOrderChange = { sort.order = it })
+            FilterButton(filter)
+            AppDisplayButton(sort)
         },
-    )
-}
-
-/** Filter first, search within it: the search box alone cannot say "only what is granted". */
-@Composable
-private fun AppsFilterAndSearch(state: AppsState, grantedCount: Int) {
-    if (!LocalWatch.current) {
-        FilterRow {
-            AppFilterChip(
-                modifier = Modifier.weight(1f),
-                label = stringResource(R.string.apps_filter_granted),
-                count = grantedCount,
-                selected = state.filter == GRANTED,
-                onClick = { state.filter = AppFilter.GRANTED.toggledFrom(state.filter) },
-            )
-            AppFilterChip(
-                modifier = Modifier.weight(1f),
-                label = stringResource(R.string.apps_filter_revoked),
-                count = state.all.size - grantedCount,
-                selected = state.filter == REVOKED,
-                onClick = { state.filter = AppFilter.REVOKED.toggledFrom(state.filter) },
-            )
-        }
-    }
-    ListSearch(
-        query = state.query,
-        onQueryChange = { state.query = it },
-        hint = stringResource(R.string.search_apps),
-        watchOpen = state.searchOpen,
     )
 }
 
@@ -771,14 +732,14 @@ private fun AppRow(state: AppsState, pi: PackageInfo, oneTime: Boolean) {
 }
 
 @Composable
-private fun AppsEmptyState(state: AppsState) {
+private fun AppsEmptyState(state: AppsState, filter: ListFilter) {
     val context = LocalContext.current
     if (state.running) {
         EmptyMessage(
             stringResource(
                 when {
                     state.query.isNotBlank() -> R.string.apps_no_match
-                    state.filter != ALL -> R.string.apps_filter_empty
+                    filter.clauses.isNotEmpty() -> R.string.apps_filter_empty
                     else -> R.string.apps_empty
                 }
             )
