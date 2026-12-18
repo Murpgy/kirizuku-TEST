@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -338,11 +339,14 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         return
     }
 
+    val up = upFrom(state.path)
+    BackHandler(enabled = !state.selecting && up != null) { up?.let { state.path = it } }
+
     Column(modifier = Modifier.fillMaxSize()) {
         if (state.selecting) {
             FilesSelectionBar(state, shown)
         } else {
-            BrowseTopBar(state, onBack)
+            BrowseTopBar(state, onBack = { up?.let { state.path = it } ?: onBack() })
         }
 
         // Scrolls rather than ellipsises: the end of a deep path is the part being read.
@@ -387,6 +391,20 @@ private fun ColumnScope.FolderContent(
 ) {
     val current = state.entries
     val failure = state.failure
+    // Outside the list: an empty, hidden-only or unreadable folder shows a message instead of one.
+    File(state.path).parent?.let { parent ->
+        Box(modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp)) {
+            FileRow(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                name = "..",
+                detail = null,
+                selected = false,
+                selecting = state.selecting,
+                onClick = { state.path = parent },
+                onLongClick = {},
+            )
+        }
+    }
     when {
         current == null && failure == null -> LoadingMessage()
 
@@ -434,23 +452,9 @@ private fun FileList(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomPadding),
+        contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        File(state.path).parent?.let { parent ->
-            item {
-                FileRow(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    name = "..",
-                    detail = null,
-                    selected = false,
-                    selecting = state.selecting,
-                    onClick = { state.path = parent },
-                    onLongClick = {},
-                )
-            }
-        }
-
         items(shown, key = { it.name }) { entry ->
             val full = joinPath(state.path, entry.name)
             FileRow(
@@ -843,6 +847,9 @@ private val Roots =
     )
 
 private const val PREVIEW_LIMIT = 64 * 1024
+
+/** Where back goes from [path]: its parent, or null on a root chip's folder, where back leaves Files. */
+internal fun upFrom(path: String): String? = if (Roots.any { it.path == path }) null else File(path).parent
 
 internal fun joinPath(parent: String, name: String): String =
     if (parent.endsWith("/")) parent + name else "$parent/$name"
