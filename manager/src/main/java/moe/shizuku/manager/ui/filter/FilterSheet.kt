@@ -136,7 +136,8 @@ internal fun <R, V : Any> ColumnScope.ValuesPage(filter: ListFilterState<R>, fie
 @Composable
 internal fun SheetHeader(title: String, onBack: (() -> Unit)?, content: @Composable RowScope.() -> Unit = {}) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = if (onBack == null) 24.dp else 8.dp, end = 16.dp),
+        // ListItem's own inset, so the title lines up with the rows below it.
+        modifier = Modifier.fillMaxWidth().padding(start = if (onBack == null) 16.dp else 8.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         onBack?.let { BackButton(onClick = it) }
