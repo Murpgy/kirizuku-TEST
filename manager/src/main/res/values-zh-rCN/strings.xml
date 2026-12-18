@@ -284,6 +284,9 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="activities_needs_shizuku">Shizuku 未运行。只有 Shizuku 才能启动应用未导出的 Activity。</string>
     <string name="activities_refused">无法启动该 Activity。</string>
     <string name="activities_long_press">长按某一行可查看完整名称。</string>
+    <string name="activities_other_user">此应用属于%1$s。只能在那里打开它已导出的 Activity；其余的只能在当前用户中打开。</string>
+    <string name="activities_user_paused">%1$s已暂停，重新开启之前无法打开其中的应用。</string>
+    <string name="activities_user_stopped">%1$s未运行，启动之前无法打开其中的应用。</string>
     <string name="package_label">包名</string>
     <string name="activities_detail_activity">Activity</string>
     <string name="activities_detail_state">状态</string>

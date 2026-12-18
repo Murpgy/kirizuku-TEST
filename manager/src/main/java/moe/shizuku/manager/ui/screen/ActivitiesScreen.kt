@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -79,8 +81,20 @@ import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.statusChipMinWidth
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
-import moe.shizuku.manager.users.InstalledPackages
+import moe.shizuku.manager.users.AppUser
+import moe.shizuku.manager.users.UserApps
+import moe.shizuku.manager.users.UserFilter
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.UserState
+import moe.shizuku.manager.users.Users
+import moe.shizuku.manager.users.ui.UserChips
+import moe.shizuku.manager.users.ui.packageLine
+import moe.shizuku.manager.users.ui.rememberUserFilter
 import moe.shizuku.manager.users.ui.rowKey
+import moe.shizuku.manager.users.ui.userName
+import moe.shizuku.manager.users.unreadUser
+import moe.shizuku.manager.users.userPackage
 import rikka.core.util.ClipboardUtils
 
 private enum class ActivitiesTab {
@@ -98,6 +112,12 @@ internal fun Activities.Outcome.problem(@StringRes refused: Int): Int? =
         REFUSED -> refused
     }
 
+/** A paused or stopped user's apps cannot run, so a start would fail without a word. */
+internal fun startable(chosen: UserPackage?, known: Map<UserId, AppUser>): Boolean {
+    val user = chosen?.user ?: return true
+    return user == UserId.self() || (known[user]?.state ?: UserState.RUNNING) == UserState.RUNNING
+}
+
 @Stable
 private class ActivitiesState(
     private val context: Context,
@@ -105,7 +125,12 @@ private class ActivitiesState(
     tabState: MutableState<ActivitiesTab>,
 ) {
     var apps by mutableStateOf<List<PackageInfo>>(emptyList())
-    var chosen by mutableStateOf<String?>(null)
+    var chosen by mutableStateOf<UserPackage?>(null)
+
+    /** Saved activities and the intent builder start in this user, so only its apps feed them. */
+    val chosenOwn: Boolean
+        get() = chosen?.user?.let { it == UserId.self() } ?: true
+
     var activities by mutableStateOf<List<Activities.Activity>>(emptyList())
     var loading by mutableStateOf(true)
     var activitiesLoading by mutableStateOf(false)
@@ -126,22 +151,22 @@ private class ActivitiesState(
         loading = true
         apps =
             withContext(Dispatchers.IO) {
-                InstalledPackages.all(context, PackageManager.GET_ACTIVITIES).filter { !it.activities.isNullOrEmpty() }
+                UserApps.installed(context, PackageManager.GET_ACTIVITIES).filter { !it.activities.isNullOrEmpty() }
             }
         loading = false
     }
 
-    suspend fun loadActivities(packageName: String) {
+    suspend fun loadActivities(app: UserPackage) {
         activitiesLoading = true
         message = null
-        activities = withContext(Dispatchers.IO) { Activities.of(context, packageName) }
+        activities = withContext(Dispatchers.IO) { Activities.of(context, app) }
         activitiesLoading = false
     }
 
-    fun choose(packageName: String) {
+    fun choose(app: UserPackage) {
         query = ""
         message = null
-        chosen = packageName
+        chosen = app
     }
 
     fun leaveApp() {
@@ -183,8 +208,10 @@ private class ActivitiesState(
     }
 
     fun start(activity: Activities.Activity) {
+        val user = chosen?.user ?: UserId.self()
+        if (!startable(chosen, Users.known.value)) return
         scope.launch {
-            val outcome = withContext(Dispatchers.IO) { Activities.launch(context, activity) }
+            val outcome = withContext(Dispatchers.IO) { Activities.launch(context, activity, user) }
             message = outcome.problem(R.string.activities_refused)
         }
     }
@@ -318,10 +345,15 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 state.start(activity)
             },
             onCopy = { copyName(context, activity.name) },
-            onBuild = {
-                state.details = null
-                state.prefill(activity)
-            },
+            onBuild =
+                if (state.chosenOwn) {
+                    {
+                        state.details = null
+                        state.prefill(activity)
+                    }
+                } else {
+                    null
+                },
             onDismiss = { state.details = null },
         )
     }
@@ -331,11 +363,12 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 @Composable
 private fun ActivitiesTopBar(state: ActivitiesState, onBack: () -> Unit) {
     val pm = LocalContext.current.packageManager
-    val packageName = state.chosen
+    val chosen = state.chosen
+    val packageName = chosen?.packageName
     val apps = state.apps
     val appLabelText =
-        remember(packageName, apps) {
-            packageName?.let { name -> apps.firstOrNull { it.packageName == name } }?.let { appLabel(pm, it) }
+        remember(chosen, apps) {
+            chosen?.let { app -> apps.firstOrNull { it.userPackage() == app } }?.let { appLabel(pm, it) }
                 ?: packageName.orEmpty()
         }
     val onList = state.tab == LIST
@@ -431,7 +464,18 @@ private fun ActivitiesSearch(state: ActivitiesState) {
 private fun ActivitiesLists(state: ActivitiesState, bottomPadding: Dp) {
     val pm = LocalContext.current.packageManager
     val query = state.query
-    val shownApps = remember(state.apps, query) { state.apps.sortedMatching(query, pm) }
+    val self = UserId.self()
+    val known by Users.known.collectAsState()
+    val userCounts = remember(state.apps) { state.apps.groupingBy { it.userPackage()?.user ?: self }.eachCount() }
+    val users =
+        remember(userCounts, known) { userCounts.keys.sortedBy { it.value }.map { known[it] ?: unreadUser(it) } }
+    val userFilterState = rememberUserFilter("ACTIVITIES")
+    // The builder starts what it is handed in this user, so a pick comes from this user's apps.
+    val userFilter = if (state.picking) UserFilter.Only(self) else userFilterState.within(userCounts.keys)
+    val shownApps =
+        remember(state.apps, query, userFilter) {
+            state.apps.filter { userFilter.admits(it.userPackage()?.user ?: self) }.sortedMatching(query, pm)
+        }
     val shownActivities =
         remember(state.activities, query) { state.activities.matching(query) { listOf(it.title, it.name) } }
     val shownSaved =
@@ -440,6 +484,17 @@ private fun ActivitiesLists(state: ActivitiesState, bottomPadding: Dp) {
         }
     val savedKeys = remember(state.saved.list) { state.saved.list.mapTo(HashSet()) { it.key } }
     val onApps = state.chosen == null
+    val notes = chosenUserNotes(state.chosen?.user, known)
+    val startable = startable(state.chosen, known)
+
+    if (onApps && !state.picking && !LocalWatch.current) {
+        UserChips(
+            users = users,
+            counts = userCounts,
+            filter = userFilter,
+            onFilterChange = userFilterState::choose,
+        )
+    }
 
     ScrollingList(
         modifier = Modifier.fillMaxSize(),
@@ -462,8 +517,26 @@ private fun ActivitiesLists(state: ActivitiesState, bottomPadding: Dp) {
             }
         },
     ) {
-        if (onApps) appsList(state, shownSaved, shownApps) else activitiesList(state, shownActivities, savedKeys)
+        if (onApps) {
+            appsList(state, shownSaved, shownApps)
+        } else {
+            activitiesList(state, shownActivities, savedKeys, notes, startable)
+        }
     }
+}
+
+/** For another user's app: what can be opened there, and why nothing can while that user is not running. */
+@Composable
+private fun chosenUserNotes(user: UserId?, known: Map<UserId, AppUser>): List<String> {
+    if (user == null || user == UserId.self()) return emptyList()
+    val name = userName(user, known[user]?.name)
+    val running =
+        when (known[user]?.state ?: UserState.RUNNING) {
+            RUNNING -> null
+            PAUSED -> stringResource(R.string.activities_user_paused, name)
+            STOPPED -> stringResource(R.string.activities_user_stopped, name)
+        }
+    return listOfNotNull(running, stringResource(R.string.activities_other_user, name))
 }
 
 private fun LazyListScope.appsList(
@@ -475,21 +548,31 @@ private fun LazyListScope.appsList(
         item(key = "saved_heading") { Note(stringResource(R.string.activities_saved), Modifier.padding(bottom = 4.dp)) }
 
         items(shownSaved, key = { "saved:" + it.key }) { entry ->
-            SavedRow(entry, pi = state.apps.firstOrNull { it.packageName == entry.packageName }, state)
+            val own = UserPackage(UserId.self(), entry.packageName)
+            SavedRow(entry, pi = state.apps.firstOrNull { it.userPackage() == own }, state)
         }
 
         item(key = "apps_heading") { Note(stringResource(R.string.apps), Modifier.padding(bottom = 4.dp)) }
     }
 
-    items(shownApps, key = { it.rowKey() }) { pi -> AppPickRow(pi, onClick = { state.choose(pi.packageName) }) }
+    items(shownApps, key = { it.rowKey() }) { pi ->
+        AppPickRow(
+            pi,
+            onClick = { state.choose(pi.userPackage() ?: UserPackage(UserId.self(), pi.packageName)) },
+        )
+    }
 }
 
 private fun LazyListScope.activitiesList(
     state: ActivitiesState,
     shownActivities: List<Activities.Activity>,
     savedKeys: Set<String>,
+    userNotes: List<String>,
+    startable: Boolean,
 ) {
     state.message?.let { text -> item { Note(stringResource(text), Modifier.padding(bottom = 4.dp), error = true) } }
+
+    userNotes.forEach { text -> item { Note(text, Modifier.padding(bottom = 4.dp)) } }
 
     item {
         Note(
@@ -502,9 +585,11 @@ private fun LazyListScope.activitiesList(
         ActivityRow(
             activity = activity,
             saved = activity.key in savedKeys,
+            enabled = state.picking || startable,
             onClick = { if (state.picking) state.prefill(activity) else state.start(activity) },
             onLongClick = { state.details = activity },
-            onToggleSaved = { state.saved.toggle(activity) },
+            // Saved activities reopen in this user.
+            onToggleSaved = if (state.chosenOwn) ({ state.saved.toggle(activity) }) else null,
         )
     }
 }
@@ -541,13 +626,14 @@ private fun AppPickRow(pi: PackageInfo, onClick: () -> Unit) {
             modifier = Modifier.clickable(onClick = onClick),
             leadingContent = { AppIcon(pi) },
             content = { Text(appLabel(pm, pi)) },
-            supportingContent = { Text(pi.packageName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = { Text(pi.packageLine(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingContent = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    StatusChip(text = (pi.activities?.size ?: 0).toString())
+                    val ownUser = pi.userPackage()?.user?.let { it == UserId.self() } ?: true
+                    StatusChip(text = pi.activities.orEmpty().count { ownUser || it.exported }.toString())
                     Icon(Icons.Filled.ChevronRight, contentDescription = null)
                 }
             },
@@ -569,13 +655,17 @@ private fun Activities.Activity.stateLabel(): Int =
 private fun ActivityRow(
     activity: Activities.Activity,
     saved: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    onToggleSaved: () -> Unit,
+    onToggleSaved: (() -> Unit)?,
 ) {
     SegmentedCard {
         ListItem(
-            modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            // Dimmed, not disabled: the long-press still shows the names to copy.
+            modifier =
+                Modifier.combinedClickable(onClick = { if (enabled) onClick() }, onLongClick = onLongClick)
+                    .alpha(if (enabled) 1f else GATE_OFF_ALPHA),
             content = { Text(activity.title) },
             supportingContent = { Text(activity.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingContent = {
@@ -588,15 +678,17 @@ private fun ActivityRow(
                         text = stringResource(activity.stateLabel()),
                         emphasis = if (activity.launcher || !activity.exported) SOFT else NONE,
                     )
-                    IconButton(onClick = onToggleSaved) {
-                        Icon(
-                            if (saved) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                            contentDescription =
-                                stringResource(if (saved) R.string.activities_unsave else R.string.save),
-                            tint =
-                                if (saved) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    if (onToggleSaved != null) {
+                        IconButton(onClick = onToggleSaved) {
+                            Icon(
+                                if (saved) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                contentDescription =
+                                    stringResource(if (saved) R.string.activities_unsave else R.string.save),
+                                tint =
+                                    if (saved) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             },
@@ -611,7 +703,8 @@ private fun ActivityDetailsDialog(
     activity: Activities.Activity,
     onOpen: () -> Unit,
     onCopy: (String) -> Unit,
-    onBuild: () -> Unit,
+    /** Null for another user's activity: the builder starts intents in this user. */
+    onBuild: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     AppAlertDialog(
@@ -635,8 +728,10 @@ private fun ActivityDetailsDialog(
                 PillButtonQuiet(onClick = { onCopy(activity.name) }) {
                     Text(stringResource(R.string.copy))
                 }
-                PillButtonQuiet(onClick = onBuild) {
-                    Text(stringResource(R.string.activities_edit_as_intent))
+                if (onBuild != null) {
+                    PillButtonQuiet(onClick = onBuild) {
+                        Text(stringResource(R.string.activities_edit_as_intent))
+                    }
                 }
             }
         },

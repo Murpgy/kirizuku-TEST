@@ -269,6 +269,9 @@
     <string name="activities_needs_shizuku">Shizuku is not running. Only Shizuku can start an activity that the app has not exported.</string>
     <string name="activities_refused">The activity could not be started.</string>
     <string name="activities_long_press">Long-press a row to see the whole name.</string>
+    <string name="activities_other_user">This app belongs to %1$s. Only its exported activities can be opened there; the others can be opened only in this user.</string>
+    <string name="activities_user_paused">%1$s is paused, so its apps can’t be opened until it is turned back on.</string>
+    <string name="activities_user_stopped">%1$s is not running, so its apps can’t be opened until it is started.</string>
     <string name="package_label">Package</string>
     <string name="activities_detail_activity">Activity</string>
     <string name="activities_detail_state">State</string>

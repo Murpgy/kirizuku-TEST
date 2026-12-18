@@ -76,13 +76,14 @@ object Activities {
         REFUSED,
     }
 
-    /** [info] must have been read with `GET_ACTIVITIES`. */
-    private fun of(packageManager: PackageManager, info: PackageInfo): List<Activity> {
+    /** [info] must have been read with `GET_ACTIVITIES`; this app's launcher lookup answers for its own user only. */
+    private fun of(packageManager: PackageManager, info: PackageInfo, ownUser: Boolean): List<Activity> {
         val launcher =
             runCatching {
                     packageManager.getLaunchIntentForPackage(info.packageName)?.component?.className
                 }
                 .getOrNull()
+                ?.takeIf { ownUser }
 
         // An inherited app label says nothing inside the app's own list; the class name heads the row instead.
         val appLabel =
@@ -107,17 +108,15 @@ object Activities {
         )
 
     /** Read as the shell where possible: packages this app cannot see have unreadable manifests too. */
-    fun of(context: Context, packageName: String): List<Activity> {
-        val packageManager = context.packageManager
-        val info =
-            InstalledPackages.one(context, UserPackage(UserId.self(), packageName), PackageManager.GET_ACTIVITIES)
-                ?: return emptyList()
-        return of(packageManager, info)
+    fun of(context: Context, app: UserPackage): List<Activity> {
+        val ownUser = app.user == UserId.self()
+        val info = InstalledPackages.one(context, app, PackageManager.GET_ACTIVITIES) ?: return emptyList()
+        return ActivitiesInUser.offered(of(context.packageManager, info, ownUser), ownUser)
     }
 
-    /** Null when the app no longer declares it. */
+    /** Null when the app no longer declares it. Saved activities are this user's. */
     fun one(context: Context, packageName: String, name: String): Activity? =
-        of(context, packageName).firstOrNull { it.name == name }
+        of(context, UserPackage(UserId.self(), packageName)).firstOrNull { it.name == name }
 
     private fun activity(
         packageManager: PackageManager,
@@ -137,7 +136,18 @@ object Activities {
             launcher = declared.name == launcher,
         )
 
-    fun launch(context: Context, activity: Activity, shell: Shell = ShizukuShell): Outcome {
+    /** In [user]: this user's activities here, another user's through the shell. */
+    fun launch(
+        context: Context,
+        activity: Activity,
+        user: UserId = UserId.self(),
+        shell: Shell = ShizukuShell,
+    ): Outcome {
+        if (user != UserId.self()) {
+            val outcome = ActivitiesInUser.start(activity, user, shell)
+            note(if (outcome == STARTED) STARTED_IN_USER else REFUSED_IN_USER, activity.key)
+            return outcome
+        }
         val intent = Intent().setComponent(activity.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         // A signature permission does not show in the export flag, so a refusal falls through to the elevated route.
         val started =
