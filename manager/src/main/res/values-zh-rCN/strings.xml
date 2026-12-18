@@ -983,6 +983,7 @@ Shizuku 会打开无线调试界面，打开系统的“与设备配对”对话
     <string name="app_row_user">用户 %1$d</string>
     <string name="user_chip_paused">%1$s · 已暂停</string>
     <string name="user_chip_stopped">%1$s · 已停止</string>
+    <string name="filter_kind">种类</string>
     <string name="also_in_users">也在：%1$s</string>
     <string name="deny">拒绝</string>
     <string name="manage_status_removed">已移除，数据保留</string>

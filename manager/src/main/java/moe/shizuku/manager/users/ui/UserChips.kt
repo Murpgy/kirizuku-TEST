@@ -22,7 +22,7 @@ import moe.shizuku.manager.users.UserFilter
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserState
 import moe.shizuku.manager.users.Users
-import moe.shizuku.manager.users.chipUsers
+import moe.shizuku.manager.users.filterableUsers
 
 /** All, then one chip per user; nothing on a device with one user, so its lists look as they always did. */
 @Composable
@@ -88,7 +88,7 @@ class UserChoice(
 @Composable
 fun rememberUserChoice(listKey: String, counts: Map<UserId, Int>): UserChoice {
     val known by Users.known.collectAsState()
-    val users = remember(counts, known) { chipUsers(known, counts.keys) }
+    val users = remember(counts, known) { filterableUsers(known, counts.keys) }
     val state = rememberUserFilter(listKey)
     return UserChoice(users, counts, state.within(users.mapTo(mutableSetOf()) { it.id }), state::choose)
 }

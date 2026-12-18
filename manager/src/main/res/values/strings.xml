@@ -1003,6 +1003,7 @@
     <string name="app_row_user">user %1$d</string>
     <string name="user_chip_paused">%1$s · paused</string>
     <string name="user_chip_stopped">%1$s · stopped</string>
+    <string name="filter_kind">Kind</string>
     <string name="also_in_users">Also in: %1$s</string>
 
     <string name="deny">Deny</string>
