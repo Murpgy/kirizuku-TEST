@@ -17,13 +17,12 @@ import moe.shizuku.manager.users.UserPackage
  *     secure aosp_force_dark_mode        AOSP-shaped builds, OxygenOS
  *     secure op_force_dark_entire_world  OxygenOS
  *
- * Apps targeting API 29+ and Material themes opt out, so on modern phones only the system dark theme fallback works.
+ * Apps targeting API 29+ and Material themes opt out, so on modern phones most apps ignore these.
  */
 object ForceDark {
 
     private const val PREF_ENABLED = "force_dark_enabled"
     private const val PREF_APPS = "force_dark_apps"
-    private const val PREF_SYSTEM_THEME = "force_dark_system_theme"
 
     private fun prefs() = ShizukuSettings.getPreferences()
 
@@ -43,26 +42,10 @@ object ForceDark {
 
     fun hasWorkToDo(): Boolean = isEnabled() && apps().isNotEmpty()
 
-    fun method(): ForceDarkMethod =
-        if (prefs().getBoolean(PREF_SYSTEM_THEME, false)) ForceDarkMethod.SYSTEM_THEME else ForceDarkMethod.SWITCHES
-
-    fun setMethod(method: ForceDarkMethod) {
-        prefs().edit { putBoolean(PREF_SYSTEM_THEME, method == ForceDarkMethod.SYSTEM_THEME) }
-    }
-
     /** The switches are read at app start. */
     fun restart(packageName: String) {
         if (packageName.isBlank()) return
         val _ = PackageTools.forceStop(UserPackage.own(packageName))
         Log.event(HidingEvent(FORCE_DARK_RESTARTED, app = PackageName(packageName)))
     }
-}
-
-/** How far the dark goes while a listed app is in front. */
-enum class ForceDarkMethod {
-    /** The force-dark switches alone: most apps made for Android 10 or later opt out of them. */
-    SWITCHES,
-
-    /** The switches and the system dark theme, which every app follows but which darkens the whole phone. */
-    SYSTEM_THEME,
 }
