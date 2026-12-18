@@ -8,15 +8,14 @@ import android.content.pm.PermissionInfo
 import androidx.annotation.StringRes
 import java.security.MessageDigest
 import moe.shizuku.manager.R
-import moe.shizuku.manager.log.Log
-import moe.shizuku.manager.log.ShellEvent
 import moe.shizuku.manager.users.InstalledPackages
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.utils.Shell
+import moe.shizuku.manager.utils.ShizukuShell
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.utils.ShizukuSystemApis
 import moe.shizuku.manager.utils.UserHandleCompat
-import moe.shizuku.manager.utils.runShellCommand
 
 /** `PermissionInfo.PROTECTION_INTERNAL`, which the SDK only exposes from API 33. */
 private const val PROTECTION_INTERNAL = 4
@@ -185,7 +184,7 @@ internal val APP_OPS =
 object PackageTools {
 
     /** Local calls where possible; ops, bucket and battery exemption need the shell and come back empty without it. */
-    fun loadDetail(context: Context, packageName: String): AppDetail? {
+    fun loadDetail(context: Context, packageName: String, shell: Shell = ShizukuShell): AppDetail? {
         val pm = context.packageManager
         val flags =
             PackageManager.GET_PERMISSIONS or
@@ -223,12 +222,12 @@ object PackageTools {
             lastUpdate = info.lastUpdateTime,
             hasLauncher = runCatching { pm.getLaunchIntentForPackage(packageName) != null }.getOrDefault(false),
             permissions = permissionsOf(pm, info),
-            ops = if (running) AppOps.readOps(context, packageName) else emptyList(),
-            bucket = if (running) readBucket(packageName) else null,
-            batteryUnrestricted = running && isBatteryUnrestricted(packageName),
+            ops = if (running) AppOps.readOps(context, packageName, shell) else emptyList(),
+            bucket = if (running) readBucket(packageName, shell) else null,
+            batteryUnrestricted = running && isBatteryUnrestricted(packageName, shell),
             networkBlocked =
                 if (running) {
-                    AppFirewall.readNetworkBlockedForDisplay(context, UserPackage(UserId.self(), packageName))
+                    AppFirewall.readNetworkBlockedForDisplay(context, UserPackage(UserId.self(), packageName), shell)
                 } else {
                     null
                 },
@@ -308,11 +307,11 @@ object PackageTools {
         return parts.joinToString("|")
     }
 
-    private fun readBucket(packageName: String): StandbyBucket? =
-        StandbyBucket.from(runShellCommand("am get-standby-bucket $packageName"))
+    private fun readBucket(packageName: String, shell: Shell): StandbyBucket? =
+        StandbyBucket.from(shell.output("am get-standby-bucket $packageName"))
 
-    private fun isBatteryUnrestricted(packageName: String): Boolean {
-        val output = runShellCommand("dumpsys deviceidle whitelist") ?: return false
+    private fun isBatteryUnrestricted(packageName: String, shell: Shell): Boolean {
+        val output = shell.output("dumpsys deviceidle whitelist") ?: return false
         // Lines are "<list>,<package>", where the list is "system" or "user".
         return output.lineSequence().any {
             it.trim().substringAfter(',', "").trim() == packageName
@@ -352,7 +351,13 @@ object PackageTools {
             .getOrNull()
 
     /** IPC first (what `pm` calls), then the shell; some releases refuse silently, so the read-back decides. */
-    fun setPermission(context: Context, packageName: String, permission: String, grant: Boolean): Boolean {
+    fun setPermission(
+        context: Context,
+        packageName: String,
+        permission: String,
+        grant: Boolean,
+        shell: Shell = ShizukuShell,
+    ): Boolean {
         if (!ShizukuStateMachine.isRunning()) return false
         val userId = UserHandleCompat.myUserId()
 
@@ -363,39 +368,40 @@ object PackageTools {
         if (granted(context, packageName, permission) == grant) return true
 
         val verb = if (grant) "grant" else "revoke"
-        shellOk("pm $verb --user $userId $packageName $permission")
+        shell.ok("pm $verb --user $userId $packageName $permission")
         return granted(context, packageName, permission) == grant
     }
 
-    fun setBucket(packageName: String, bucket: StandbyBucket): Boolean {
-        shellOk("am set-standby-bucket $packageName ${bucket.id}")
-        return readBucket(packageName) == bucket
+    fun setBucket(packageName: String, bucket: StandbyBucket, shell: Shell = ShizukuShell): Boolean {
+        shell.ok("am set-standby-bucket $packageName ${bucket.id}")
+        return readBucket(packageName, shell) == bucket
     }
 
-    fun setBatteryUnrestricted(packageName: String, unrestricted: Boolean): Boolean {
+    fun setBatteryUnrestricted(packageName: String, unrestricted: Boolean, shell: Shell = ShizukuShell): Boolean {
         val sign = if (unrestricted) "+" else "-"
         val ran =
-            shellOk("dumpsys deviceidle whitelist $sign$packageName") ||
-                shellOk("cmd deviceidle whitelist $sign$packageName")
-        return ran && isBatteryUnrestricted(packageName) == unrestricted
+            shell.ok("dumpsys deviceidle whitelist $sign$packageName") ||
+                shell.ok("cmd deviceidle whitelist $sign$packageName")
+        return ran && isBatteryUnrestricted(packageName, shell) == unrestricted
     }
 
     /** `am force-stop` without `--user` stops the app in every user, work profile included. */
-    fun forceStop(packageName: String): Boolean =
-        shellOk("am force-stop --user ${UserHandleCompat.myUserId()} $packageName")
+    fun forceStop(packageName: String, shell: Shell = ShizukuShell): Boolean =
+        shell.ok("am force-stop --user ${UserHandleCompat.myUserId()} $packageName")
 
-    fun clearData(packageName: String): Boolean = shellOk("pm clear --user ${UserHandleCompat.myUserId()} $packageName")
+    fun clearData(packageName: String, shell: Shell = ShizukuShell): Boolean =
+        shell.ok("pm clear --user ${UserHandleCompat.myUserId()} $packageName")
 
-    fun setSuspended(packageName: String, suspended: Boolean): Boolean {
+    fun setSuspended(packageName: String, suspended: Boolean, shell: Shell = ShizukuShell): Boolean {
         val verb = if (suspended) "suspend" else "unsuspend"
-        return shellOk("pm $verb --user ${UserHandleCompat.myUserId()} $packageName")
+        return shell.ok("pm $verb --user ${UserHandleCompat.myUserId()} $packageName")
     }
 
     /** Checked against the package manager's state, not only the exit code. */
-    fun setDisabled(context: Context, packageName: String, disabled: Boolean): Boolean {
+    fun setDisabled(context: Context, packageName: String, disabled: Boolean, shell: Shell = ShizukuShell): Boolean {
         val userId = UserHandleCompat.myUserId()
         val verb = if (disabled) "disable-user" else "enable"
-        shellOk("pm $verb --user $userId $packageName")
+        shell.ok("pm $verb --user $userId $packageName")
         val now =
             runCatching {
                     context.packageManager.getApplicationInfo(packageName, 0).enabled
@@ -404,9 +410,9 @@ object PackageTools {
         return now != disabled
     }
 
-    fun uninstallForUser(context: Context, packageName: String): Boolean {
+    fun uninstallForUser(context: Context, packageName: String, shell: Shell = ShizukuShell): Boolean {
         val userId = UserHandleCompat.myUserId()
-        shellOk("pm uninstall --user $userId $packageName")
+        shell.ok("pm uninstall --user $userId $packageName")
         return runCatching {
                 context.packageManager.getApplicationInfo(packageName, 0)
                 false
@@ -414,27 +420,13 @@ object PackageTools {
             .getOrDefault(true)
     }
 
-    fun restoreSystemApp(context: Context, packageName: String): Boolean {
+    fun restoreSystemApp(context: Context, packageName: String, shell: Shell = ShizukuShell): Boolean {
         val userId = UserHandleCompat.myUserId()
-        shellOk("pm install-existing --user $userId $packageName")
+        shell.ok("pm install-existing --user $userId $packageName")
         return runCatching {
                 context.packageManager.getApplicationInfo(packageName, 0)
                 true
             }
             .getOrDefault(false)
     }
-}
-
-/** Commands like `am force-stop` print nothing either way, so the exit code is the only answer. */
-private fun shellExit(cmd: String): Int? =
-    runShellCommand("{ $cmd ; } > /dev/null 2>&1; echo \$?")
-        ?.lineSequence()
-        ?.lastOrNull { it.isNotBlank() }
-        ?.trim()
-        ?.toIntOrNull()
-
-internal fun shellOk(cmd: String): Boolean {
-    val code = shellExit(cmd)
-    if (code != 0) Log.event(ShellEvent(COMMAND_FAILED, exitCode = code))
-    return code == 0
 }

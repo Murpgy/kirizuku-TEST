@@ -10,20 +10,26 @@ import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.userPackage
+import moe.shizuku.manager.utils.Shell
+import moe.shizuku.manager.utils.ShizukuShell
 import moe.shizuku.manager.utils.ShizukuSystemApis
-import moe.shizuku.manager.utils.runShellCommand
 
 object AppFirewall {
 
     fun supportsMobileOnly(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
     /** Cleared on the old chain first (a uid can be in both); restored if the new one will not take. */
-    fun setFirewallMobileOnly(context: Context, app: UserPackage, mobileOnly: Boolean): Boolean {
+    fun setFirewallMobileOnly(
+        context: Context,
+        app: UserPackage,
+        mobileOnly: Boolean,
+        shell: Shell = ShizukuShell,
+    ): Boolean {
         if (!supportsMobileOnly()) return false
 
         if ((app in FirewallList.readFirewallMobileOnly()) == mobileOnly) return true
 
-        val blocked = app in FirewallList.readFirewallBlocked() || readNetworkBlocked(context, app) == true
+        val blocked = app in FirewallList.readFirewallBlocked() || readNetworkBlocked(context, app, shell) == true
         val moved = !blocked || moveChain(context, app, mobileOnly)
         if (moved) FirewallList.rememberMobileOnly(app, mobileOnly)
         return moved
@@ -45,20 +51,21 @@ object AppFirewall {
     }
 
     /** Asked, not remembered: other apps (ShizuWall) set it too. */
-    private fun readNetworkBlocked(context: Context, app: UserPackage): Boolean? {
+    private fun readNetworkBlocked(context: Context, app: UserPackage, shell: Shell): Boolean? {
 
         val chain = firewallChain(app)
 
         // The command knows only this user's packages and not the metered chain.
         val fromCommand =
-            if (chain == FirewallApi.CHAIN && app.user == UserId.self()) commandBlocked(app.packageName) else null
+            if (chain == FirewallApi.CHAIN && app.user == UserId.self()) commandBlocked(app.packageName, shell)
+            else null
 
         // Some ROMs lack the command.
         return fromCommand ?: uidOf(context, app)?.let { FirewallApi.isBlocked(FirewallApi.blockedRule(it, chain)) }
     }
 
-    private fun commandBlocked(packageName: String): Boolean? {
-        val answer = runShellCommand("cmd connectivity get-package-networking-enabled $packageName")
+    private fun commandBlocked(packageName: String, shell: Shell): Boolean? {
+        val answer = shell.output("cmd connectivity get-package-networking-enabled $packageName")
         return when {
             answer?.endsWith(":deny") == true -> true
             answer?.endsWith(":allow") == true -> false
@@ -67,8 +74,11 @@ object AppFirewall {
     }
 
     /** Android 13 cannot read a rule back, so this app's record stands in. */
-    internal fun readNetworkBlockedForDisplay(context: Context, app: UserPackage): Boolean? =
-        readNetworkBlocked(context, app) ?: (app in FirewallList.readFirewallBlocked())
+    internal fun readNetworkBlockedForDisplay(
+        context: Context,
+        app: UserPackage,
+        shell: Shell = ShizukuShell,
+    ): Boolean? = readNetworkBlocked(context, app, shell) ?: (app in FirewallList.readFirewallBlocked())
 
     private data class UidLookup(val uid: Int?, val confirmedAbsent: Boolean)
 
@@ -104,7 +114,12 @@ object AppFirewall {
         }
 
     /** The chain is switched on first and left on: turning it off would unblock what others blocked through it. */
-    fun setNetworkBlocked(context: Context, app: UserPackage, blocked: Boolean): Boolean {
+    fun setNetworkBlocked(
+        context: Context,
+        app: UserPackage,
+        blocked: Boolean,
+        shell: Shell = ShizukuShell,
+    ): Boolean {
 
         val chainOn = FirewallChain.isOn() == true || FirewallChain.setOn(true)
         // A rule on a chain that is off blocks nothing, so a block is not reported as made.
@@ -115,7 +130,8 @@ object AppFirewall {
         val uid = lookup.uid
         return when {
             uid == null -> dropMissing(app, blocked, lookup.confirmedAbsent)
-            chain == FirewallApi.CHAIN && app.user == UserId.self() && blockByCommand(context, app, blocked) -> true
+            chain == FirewallApi.CHAIN && app.user == UserId.self() && blockByCommand(context, app, blocked, shell) ->
+                true
             else -> blockByInterface(app, uid, chain, blocked)
         }
     }
@@ -133,10 +149,10 @@ object AppFirewall {
     }
 
     /** Read back: a ROM can accept the verb and change nothing. */
-    private fun blockByCommand(context: Context, app: UserPackage, blocked: Boolean): Boolean {
+    private fun blockByCommand(context: Context, app: UserPackage, blocked: Boolean, shell: Shell): Boolean {
         val value = if (blocked) "false" else "true"
-        val commandWrote = shellOk("cmd connectivity set-package-networking-enabled $value ${app.packageName}")
-        val commandRead = readNetworkBlocked(context, app)
+        val commandWrote = shell.ok("cmd connectivity set-package-networking-enabled $value ${app.packageName}")
+        val commandRead = readNetworkBlocked(context, app, shell)
         val applied = FirewallApi.writeApplied(commandWrote, blocked, commandRead)
         Log.event(
             FirewallEvent(
@@ -173,15 +189,17 @@ object AppFirewall {
      * Framework state, lost on a soft reboot too, so the platform is asked what is still blocked. Returns how many
      * took.
      */
-    fun reapplyNetworkBlocked(context: Context): Int {
+    fun reapplyNetworkBlocked(context: Context, shell: Shell = ShizukuShell): Int {
         val recorded = FirewallList.readFirewallBlocked()
         if (recorded.isEmpty()) return 0
 
         // Android 13 cannot read, so everything is put back; elsewhere a failed read counts as blocked.
         val canRead = FirewallChain.canReadRule()
         val gone =
-            toReapply(recorded, installedApps(context)) { app -> !canRead || readNetworkBlocked(context, app) != false }
-        return gone.count { setNetworkBlocked(context, it, true) }
+            toReapply(recorded, installedApps(context)) { app ->
+                !canRead || readNetworkBlocked(context, app, shell) != false
+            }
+        return gone.count { setNetworkBlocked(context, it, true, shell) }
     }
 
     /** Including work profiles and clones. */

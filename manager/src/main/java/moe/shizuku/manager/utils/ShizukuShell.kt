@@ -7,25 +7,44 @@ import moe.shizuku.manager.log.ShellEvent
 import moe.shizuku.manager.log.Spooled
 import rikka.shizuku.Shizuku
 
-/**
- * Runs [cmd] as shell through Shizuku and returns its output, or null when it couldn't run at all (server down,
- * permission denied, no output).
- *
- * For the few facts an app is not allowed to read itself the SELinux status lives in selinuxfs, which is world-readable
- * on disk but denied to app domains by policy.
- */
-fun runShellCommand(cmd: String): String? {
-    val process = newShellProcess(cmd) ?: return null
+/** The shell user, through Shizuku. */
+object ShizukuShell : Shell {
 
-    return try {
-        process.inputStream.bufferedReader().use { it.readText() }.trim().ifEmpty { null }
-    } catch (e: IOException) {
-        Log.event(ShellEvent(COMMAND_FAILED, error = ErrorClass.of(e)))
-        null
-    } finally {
-        val _ = runCatching { process.destroy() }
+    /**
+     * Null when the command couldn't run at all (server down, permission denied, no output).
+     *
+     * For the few facts an app is not allowed to read itself the SELinux status lives in selinuxfs, which is
+     * world-readable on disk but denied to app domains by policy.
+     */
+    override fun output(command: String): String? {
+        val process = newShellProcess(command) ?: return null
+
+        return try {
+            process.inputStream.bufferedReader().use { it.readText() }.trim().ifEmpty { null }
+        } catch (e: IOException) {
+            Log.event(ShellEvent(COMMAND_FAILED, error = ErrorClass.of(e)))
+            null
+        } finally {
+            val _ = runCatching { process.destroy() }
+        }
     }
+
+    override fun ok(command: String): Boolean {
+        val code = exitCode(command)
+        if (code != 0) Log.event(ShellEvent(COMMAND_FAILED, exitCode = code))
+        return code == 0
+    }
+
+    /** Commands like `am force-stop` print nothing either way, so the exit code is the only answer. */
+    private fun exitCode(command: String): Int? =
+        output("{ $command ; } > /dev/null 2>&1; echo \$?")
+            ?.lineSequence()
+            ?.lastOrNull { it.isNotBlank() }
+            ?.trim()
+            ?.toIntOrNull()
 }
+
+fun runShellCommand(cmd: String): String? = ShizukuShell.output(cmd)
 
 /**
  * The server's and the starter's records, read through the server since their spools are the shell user's alone, into

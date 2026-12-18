@@ -16,6 +16,11 @@ class UserPackageTest {
     }
 
     @Test
+    fun `a command names its user as the shell expects it`() {
+        assertEquals("--user 13", island.shellArg())
+    }
+
+    @Test
     fun `another user's copy is stored with its user in front`() {
         assertEquals("13:com.example", UserPackage(island, "com.example").stored(self = owner))
         assertEquals(UserPackage(island, "com.example"), UserPackage.parse("13:com.example", self = owner))

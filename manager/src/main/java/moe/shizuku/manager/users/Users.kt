@@ -3,9 +3,10 @@ package moe.shizuku.manager.users
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import moe.shizuku.manager.utils.Shell
+import moe.shizuku.manager.utils.ShizukuShell
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.utils.ShizukuSystemApis
-import moe.shizuku.manager.utils.runShellCommand
 import rikka.shizuku.server.UserKind
 
 /** Whether a user's apps can run now: a paused profile keeps its apps but starts none, a stopped user runs nothing. */
@@ -51,14 +52,14 @@ object Users {
     /** The users as last read, for labels drawn without asking the shell again; empty until a read succeeds. */
     val known: StateFlow<Map<UserId, AppUser>> = knownState.asStateFlow()
 
-    fun all(): List<AppUser> = usersOrSelf(allOrNull(), UserId.self())
+    fun all(shell: Shell = ShizukuShell): List<AppUser> = usersOrSelf(allOrNull(shell), UserId.self())
 
     /** Null when Shizuku is down or the hidden API fails in any way, a NoSuchMethodError on a changed ROM included. */
-    fun allOrNull(): List<AppUser>? {
+    fun allOrNull(shell: Shell = ShizukuShell): List<AppUser>? {
         if (!ShizukuStateMachine.isRunning()) return null
         return runCatching {
                 ShizukuSystemApis.getUsersAsShell().map {
-                    appUser(it.id, it.name, it.userType, it.flags, startedState(it.id))
+                    appUser(it.id, it.name, it.userType, it.flags, startedState(it.id, shell))
                 }
             }
             .onSuccess { users -> knownState.value = users.associateBy { it.id } }
@@ -69,14 +70,14 @@ object Users {
      * One user's record. Success with null means the user does not exist, the only confirmation records for it can be
      * pruned on; a failed lookup keeps them.
      */
-    fun lookup(id: UserId): Result<AppUser?> {
+    fun lookup(id: UserId, shell: Shell = ShizukuShell): Result<AppUser?> {
         if (!ShizukuStateMachine.isRunning()) return Result.failure(IllegalStateException("Shizuku is not running"))
         return runCatching {
             ShizukuSystemApis.getUserInfoAsShell(id.value)?.let {
-                appUser(it.id, it.name, it.userType, it.flags, startedState(it.id))
+                appUser(it.id, it.name, it.userType, it.flags, startedState(it.id, shell))
             }
         }
     }
 
-    private fun startedState(id: Int): String? = runShellCommand("cmd activity get-started-user-state $id")
+    private fun startedState(id: Int, shell: Shell): String? = shell.output("cmd activity get-started-user-state $id")
 }
