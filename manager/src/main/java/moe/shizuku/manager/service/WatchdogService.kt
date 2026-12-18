@@ -182,9 +182,12 @@ class WatchdogService : Service() {
         }
     }
 
-    /** Polls only while the server is down: a phone in use is never unlocked, so the unlock trigger alone misses it. */
+    /**
+     * Polls only while the server is down: a phone in use is never unlocked, so the unlock trigger alone misses it. Not
+     * after a deliberate stop, which only a start ends: polling then would wake every 30 s just to skip.
+     */
     private fun syncRecoveryLoop(running: Boolean) {
-        if (running) {
+        if (running || ShizukuSettings.getManuallyStopped()) {
             recoveryJob?.cancel(null)
             recoveryJob = null
             return
@@ -192,7 +195,7 @@ class WatchdogService : Service() {
         if (recoveryJob != null) return
         recoveryJob = serviceScope.launch {
             try {
-                while (isActive && !ShizukuStateMachine.isRunning()) {
+                while (isActive && !ShizukuStateMachine.isRunning() && !ShizukuSettings.getManuallyStopped()) {
                     delay(RECOVERY_POLL_MS)
                     if (
                         !ShizukuSettings.getManuallyStopped() &&
