@@ -466,7 +466,7 @@
     <string name="selinux_enforcing">Enforcing</string>
     <string name="selinux_permissive">Permissive</string>
     <string name="seccomp_strict">Strict</string>
-    <string name="seccomp_filter">Filter</string>
+    <string name="seccomp_filter" tools:ignore="DuplicateStrings">Filter</string>
     <string name="status_value_none">-</string>
     <string name="running">Running</string>
     <string name="status_stopped_short">Stopped</string>
@@ -1004,6 +1004,13 @@
     <string name="user_chip_paused">%1$s · paused</string>
     <string name="user_chip_stopped">%1$s · stopped</string>
     <string name="filter_kind">Kind</string>
+    <string name="filter" tools:ignore="DuplicateStrings">Filter</string>
+    <string name="filter_remove">Remove filter</string>
+    <string name="filter_is">is</string>
+    <string name="filter_is_either_of">is either of</string>
+    <string name="filter_is_not">is not</string>
+    <string name="filter_phrase" translatable="false">%1$s %2$s</string>
+    <string name="filter_value_separator">", "</string>
     <string name="also_in_users">Also in: %1$s</string>
 
     <string name="deny">Deny</string>

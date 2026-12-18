@@ -1,6 +1,8 @@
 package moe.shizuku.manager.ui.screen
 
 import android.content.pm.PackageInfo
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Sort
@@ -21,15 +23,17 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.ui.component.IconMenu
 import moe.shizuku.manager.ui.component.MenuItem
+import moe.shizuku.manager.ui.filter.DisplayButton
+import moe.shizuku.manager.ui.filter.DisplaySwitch
 
 /** The same orders in every app list. */
-enum class SortOrder {
+enum class SortOrder(@param:StringRes val label: Int) {
     /** When the app first appeared on the device. */
-    RECENTLY_INSTALLED,
+    RECENTLY_INSTALLED(R.string.app_management_sort_last_added),
 
     /** When the APK last changed. */
-    RECENTLY_UPDATED,
-    ALPHABETICAL,
+    RECENTLY_UPDATED(R.string.updated),
+    ALPHABETICAL(R.string.app_management_sort_alphabetical),
 }
 
 /**
@@ -109,6 +113,29 @@ fun rememberAppSort(
             initialKeepInPlace = AppSortPreferences.keepInPlace(key),
         )
     }
+
+/** An app list's Display: the orders every app list shares, then [content] such as [KeepInPlaceSwitch]. */
+@Composable
+fun AppDisplayButton(
+    sort: AppSortState,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit = {},
+) {
+    DisplayButton(
+        orders = SortOrder.entries,
+        order = sort.order,
+        orderLabel = { stringResource(it.label) },
+        onOrderChange = { sort.order = it },
+        modifier = modifier,
+        content = content,
+    )
+}
+
+/** For lists that act on their apps, which put those first unless this is on. */
+@Composable
+fun KeepInPlaceSwitch(sort: AppSortState) {
+    DisplaySwitch(stringResource(R.string.apps_sort_keep_in_place), sort.keepInPlace) { sort.keepInPlace = it }
+}
 
 /** [keepInPlace]: lists that act on their apps put those first unless this is checked; null leaves the option out. */
 @Composable
