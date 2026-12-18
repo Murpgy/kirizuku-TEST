@@ -61,12 +61,12 @@ import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarSearchToggle
-import moe.shizuku.manager.ui.component.BarSwitch
 import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.ChoiceRow
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
+import moe.shizuku.manager.ui.component.MainSwitchBar
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
@@ -209,6 +209,13 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize()) {
         RotationTopBar(state, sort, filter, onBack)
 
+        MainSwitchBar(
+            stringResource(R.string.main_switch_use, stringResource(R.string.rotation)),
+            checked = state.gateOn,
+            onCheckedChange = state::setGate,
+            enabled = state.running,
+        )
+
         if (!LocalWatch.current) {
             Text(
                 text = stringResource(R.string.rotation_note),
@@ -323,7 +330,6 @@ private fun RotationTopBar(
                 },
                 contentDescription = stringResource(R.string.search_apps),
             ),
-        switch = BarSwitch(state.gateOn, state::setGate, enabled = state.running),
         filter = { FilterButton(filter, enabled = state.gateOn) },
         display = if (watch) null else ({ AppDisplayButton(sort) { KeepInPlaceSwitch(sort) } }),
     )

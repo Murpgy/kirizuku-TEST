@@ -1148,6 +1148,8 @@ Shizuku 会打开无线调试界面，打开系统的“与设备配对”对话
     <string name="accessibility_boot_summary">重启后再次启动保活。</string>
     <string name="accessibility_empty">未找到无障碍服务。</string>
     <string name="accessibility_gate_off">保活已关闭</string>
+    <string name="accessibility_keep_alive">保持服务开启</string>
+    <string name="main_switch_use">使用%1$s</string>
     <string name="accessibility_count">%1$d 个已开启</string>
     <string name="accessibility_no_match">没有服务与你的搜索匹配。</string>
     <string name="accessibility_write_failed">无法更改该服务。请确认 Shizuku 正在运行。</string>

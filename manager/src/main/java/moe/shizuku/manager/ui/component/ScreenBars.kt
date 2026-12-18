@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -25,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.ui.theme.LocalWatch
 
 /** The top bar's way back. */
@@ -109,9 +107,6 @@ internal sealed interface BarTitle {
     ) : BarTitle
 }
 
-/** The list's own on/off, such as a mode's gate. */
-internal class BarSwitch(val checked: Boolean, val onCheckedChange: (Boolean) -> Unit, val enabled: Boolean = true)
-
 /** A refresh button, shown on a television only: elsewhere a pull refreshes. */
 internal class BarRefresh(val refreshing: Boolean, val onRefresh: () -> Unit)
 
@@ -125,8 +120,8 @@ internal class BarSearchToggle(
 
 /**
  * Every screen's top bar, so titles, spacing and the order of the controls are the same everywhere: navigation, title
- * and subtitle, then [refresh], [watchSearch], the screen's own [actions], the list's [switch], [filter], [display],
- * and [overflow] last. A screen fills slots; it never lays out a bar of its own.
+ * and subtitle, then [refresh], [watchSearch], the screen's own [actions], [filter], [display], and [overflow] last. A
+ * screen fills slots; it never lays out a bar of its own. A page's own on/off is a [MainSwitchBar] under the bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -136,7 +131,6 @@ internal fun ScreenTopBar(
     navigation: BarNavigation? = null,
     refresh: BarRefresh? = null,
     watchSearch: BarSearchToggle? = null,
-    switch: BarSwitch? = null,
     filter: (@Composable () -> Unit)? = null,
     display: (@Composable () -> Unit)? = null,
     overflow: (@Composable () -> Unit)? = null,
@@ -166,14 +160,6 @@ internal fun ScreenTopBar(
                 )
             }
             actions()
-            switch?.let {
-                ExpressiveSwitch(
-                    checked = it.checked,
-                    onCheckedChange = it.onCheckedChange,
-                    enabled = it.enabled,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
-            }
             filter?.invoke()
             display?.invoke()
             overflow?.invoke()

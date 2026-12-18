@@ -70,7 +70,6 @@ import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarSearchToggle
-import moe.shizuku.manager.ui.component.BarSwitch
 import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.ChoiceRow
 import moe.shizuku.manager.ui.component.ConfirmDialog
@@ -80,6 +79,7 @@ import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
+import moe.shizuku.manager.ui.component.MainSwitchBar
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ProgressDialog
 import moe.shizuku.manager.ui.component.ScreenTopBar
@@ -409,6 +409,15 @@ fun LabsToggleScreen(
             ToggleTopBar(state, sort, filter, onBack)
         }
 
+        // A hiding list has no gate: it hides from what it names.
+        if (feature.signal == null) {
+            MainSwitchBar(
+                stringResource(R.string.main_switch_use, stringResource(feature.titleRes)),
+                checked = state.gateOn,
+                onCheckedChange = state::setGate,
+            )
+        }
+
         // A tunnel does not say whose it is, so the VPN list is told which client to stop.
         if (feature.signal == VPN) VpnClientCard(state)
 
@@ -494,8 +503,6 @@ private fun ToggleTopBar(
                 },
                 contentDescription = stringResource(R.string.search_apps),
             ),
-        // A hiding list has no gate: it hides from what it names.
-        switch = if (state.feature.signal == null) BarSwitch(state.gateOn, state::setGate) else null,
         filter = { FilterButton(filter, enabled = state.gateOn) },
         display = {
             AppDisplayButton(sort) {
