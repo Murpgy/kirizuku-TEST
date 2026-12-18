@@ -6,13 +6,10 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -21,15 +18,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.R
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.IconMenu
 import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.SegmentedCard
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 
 /** A list's selection, kept by the screen; rows enter it with a long press. */
@@ -68,7 +66,6 @@ class SelectionState<K> {
  * The top bar while rows are selected: how many, the cross and Back that end it, select all over [shown], and in
  * [content] what the list does to them, usually [SelectionActions].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <K> SelectionTopBar(
     selection: SelectionState<K>,
@@ -78,26 +75,10 @@ fun <K> SelectionTopBar(
 ) {
     BackHandler(onBack = selection::clear)
     val allShown = shown.isNotEmpty() && selection.value.keys.containsAll(shown)
-    TopAppBar(
-        title = {
-            Text(
-                stringResource(R.string.batch_selected_count, selection.value.keys.size),
-                style =
-                    if (LocalWatch.current) MaterialTheme.typography.titleMedium
-                    else MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
+    ScreenTopBar(
+        title = BarTitle.Text(stringResource(R.string.batch_selected_count, selection.value.keys.size)),
         modifier = modifier,
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            IconAction(
-                Icons.Filled.Close,
-                contentDescription = stringResource(R.string.manage_selection_close),
-                onClick = selection::clear,
-            )
-        },
+        navigation = BarNavigation.Close(stringResource(R.string.manage_selection_close), selection::clear),
         actions = {
             IconAction(
                 Icons.Filled.SelectAll,

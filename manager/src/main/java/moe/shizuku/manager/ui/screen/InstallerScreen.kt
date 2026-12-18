@@ -62,10 +62,12 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.files.PrivilegedFiles
 import moe.shizuku.manager.install.AppInstall
 import moe.shizuku.manager.install.PackageInspect
-import moe.shizuku.manager.ui.component.DetailTopBar
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.PillButton
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedColumn
@@ -298,7 +300,7 @@ fun InstallerScreen(path: String?, bottomPadding: Dp, onBack: () -> Unit) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        DetailTopBar(stringResource(R.string.tab_install), onBack)
+        ScreenTopBar(BarTitle.Text(stringResource(R.string.tab_install)), navigation = BarNavigation.Back(onBack))
 
         ScrollingList(
             bottomPadding = bottomPadding,

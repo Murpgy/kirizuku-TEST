@@ -26,7 +26,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -62,13 +61,15 @@ import moe.shizuku.manager.manage.WifiBackup
 import moe.shizuku.manager.manage.WifiCli
 import moe.shizuku.manager.manage.WifiControl
 import moe.shizuku.manager.manage.WifiPasswords
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.ConfirmDialog
-import moe.shizuku.manager.ui.component.DetailTopBar
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.IconMenu
 import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.MenuItem
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SearchField
 import moe.shizuku.manager.ui.component.SegmentedCard
@@ -352,7 +353,6 @@ private fun wifiRows(
             )
         }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WifiTopBar(
     busy: Boolean,
@@ -363,30 +363,35 @@ private fun WifiTopBar(
     onForgetAll: () -> Unit,
 ) {
     var actionsMenu by remember { mutableStateOf(false) }
-    DetailTopBar(stringResource(R.string.tab_wifi_passwords), onBack) {
+    fun closing(action: () -> Unit): () -> Unit = {
+        actionsMenu = false
+        action()
+    }
+    ScreenTopBar(
+        BarTitle.Text(stringResource(R.string.tab_wifi_passwords)),
+        navigation = BarNavigation.Back(onBack),
+        overflow = {
+            IconMenu(
+                icon = Icons.Outlined.MoreVert,
+                contentDescription = stringResource(R.string.all_networks),
+                expanded = actionsMenu,
+                onExpandedChange = { actionsMenu = it },
+            ) {
+                MenuItem(stringResource(R.string.wifi_backup_export), onClick = closing(onExport), enabled = !busy)
+                MenuItem(stringResource(R.string.wifi_backup_import), onClick = closing(onImport), enabled = !busy)
+                MenuItem(
+                    stringResource(R.string.wifi_passwords_forget_all),
+                    onClick = closing(onForgetAll),
+                    enabled = !busy,
+                )
+            }
+        },
+    ) {
         IconAction(
             Icons.Outlined.Refresh,
             contentDescription = stringResource(R.string.device_refresh),
             onClick = onRefresh,
         )
-        fun closing(action: () -> Unit): () -> Unit = {
-            actionsMenu = false
-            action()
-        }
-        IconMenu(
-            icon = Icons.Outlined.MoreVert,
-            contentDescription = stringResource(R.string.all_networks),
-            expanded = actionsMenu,
-            onExpandedChange = { actionsMenu = it },
-        ) {
-            MenuItem(stringResource(R.string.wifi_backup_export), onClick = closing(onExport), enabled = !busy)
-            MenuItem(stringResource(R.string.wifi_backup_import), onClick = closing(onImport), enabled = !busy)
-            MenuItem(
-                stringResource(R.string.wifi_passwords_forget_all),
-                onClick = closing(onForgetAll),
-                enabled = !busy,
-            )
-        }
     }
 }
 

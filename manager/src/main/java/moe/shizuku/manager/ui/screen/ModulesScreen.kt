@@ -56,7 +56,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -66,9 +65,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -91,7 +87,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
@@ -109,6 +104,8 @@ import moe.shizuku.manager.module.ModuleServices
 import moe.shizuku.manager.module.ModuleSettings
 import moe.shizuku.manager.module.ModuleUpdate
 import moe.shizuku.manager.ui.component.AppAlertDialog
+import moe.shizuku.manager.ui.component.BarRefresh
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.CancelDialog
 import moe.shizuku.manager.ui.component.ConfirmDialog
 import moe.shizuku.manager.ui.component.IconAction
@@ -117,13 +114,11 @@ import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.RefreshBox
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollToTopButton
-import moe.shizuku.manager.ui.component.TelevisionRefreshButton
 import moe.shizuku.manager.ui.component.cardOutlineBorder
 import moe.shizuku.manager.ui.component.televisionEnterOnRight
 import moe.shizuku.manager.ui.component.televisionFocusShape
-import moe.shizuku.manager.ui.component.televisionTextInput
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 
 /** What takes the whole tab instead of the module list. */
@@ -473,49 +468,26 @@ private fun ModuleListCard(state: ModulesState, module: AdbModule) {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ModulesTopBar(state: ModulesState) {
-    TopAppBar(
-        title = {
-            if (state.searching) {
-                TextField(
-                    value = state.query,
-                    onValueChange = { state.query = it },
-                    modifier = Modifier.fillMaxWidth().televisionTextInput(TextFieldDefaults.shape),
-                    placeholder = { Text(stringResource(R.string.modules_search)) },
-                    singleLine = true,
-                    colors =
-                        TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                )
-            } else if (!LocalWatch.current) {
-                // A watch header with four actions has no width left for a title.
-                Text(
-                    text = stringResource(R.string.modules),
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+    ScreenTopBar(
+        if (state.searching) {
+            BarTitle.Search(state.query, { state.query = it }, stringResource(R.string.modules_search))
+        } else {
+            BarTitle.Text(stringResource(R.string.modules))
         },
-        windowInsets = watchTopAppBarInsets(),
-        actions = {
-            TelevisionRefreshButton(state.refreshing, state::refresh)
-            if (state.searching) {
-                IconAction(Icons.Filled.Close, contentDescription = null) {
-                    state.searching = false
-                    state.query = ""
-                }
-            } else {
-                ModulesActions(state)
+        refresh = BarRefresh(state.refreshing, state::refresh),
+        display = if (state.searching) null else ({ SortMenu(state) }),
+    ) {
+        if (state.searching) {
+            IconAction(Icons.Filled.Close, contentDescription = null) {
+                state.searching = false
+                state.query = ""
             }
-        },
-    )
+        } else {
+            ModulesActions(state)
+        }
+    }
 }
 
 @Composable
@@ -523,8 +495,6 @@ private fun ModulesActions(state: ModulesState) {
     IconAction(Icons.Outlined.Search, contentDescription = stringResource(R.string.modules_search)) {
         state.searching = true
     }
-
-    SortMenu(state)
 
     // A watch fits one more icon: install takes it, and the module settings move into the sort menu.
     IconAction(Icons.Filled.Cloud, contentDescription = stringResource(R.string.find_modules)) {

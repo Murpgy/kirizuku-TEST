@@ -23,7 +23,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.RingerLock
-import moe.shizuku.manager.ui.component.DetailTopBar
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedListItem
 
@@ -42,7 +44,7 @@ fun RingerLockScreen(bottomPadding: Dp, onBack: () -> Unit) {
     var enabled by remember { mutableStateOf(RingerLock.isEnabled()) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        DetailTopBar(stringResource(R.string.sound_lock), onBack)
+        ScreenTopBar(BarTitle.Text(stringResource(R.string.sound_lock)), navigation = BarNavigation.Back(onBack))
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

@@ -31,10 +31,8 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,11 +61,12 @@ import moe.shizuku.manager.manage.ForceDark
 import moe.shizuku.manager.manage.RingerLock
 import moe.shizuku.manager.manage.RotationOverride
 import moe.shizuku.manager.ui.Detail
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.FeaturePlateIcon
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedListItem
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.televisionReturnFocus
 
 private val ActiveDotSize = 10.dp
@@ -76,7 +75,6 @@ private val ActiveDotSize = 10.dp
 private val ActiveGreen = Color(0xFF34C759)
 
 /** The screens that are gone to rather than lived in, as one list instead of a tab each. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LabsScreen(bottomPadding: Dp, active: Boolean = true, onOpenDetail: (Detail) -> Unit) {
     val context = LocalContext.current
@@ -134,10 +132,7 @@ fun LabsScreen(bottomPadding: Dp, active: Boolean = true, onOpenDetail: (Detail)
         entries.map { entry -> entry to stringResource(entry.labelRes) }.sortedBy { (_, label) -> label.lowercase() }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(stringResource(R.string.tab_labs)) },
-            windowInsets = watchTopAppBarInsets(),
-        )
+        ScreenTopBar(BarTitle.Text(stringResource(R.string.tab_labs)))
 
         ScrollingList(
             bottomPadding = bottomPadding,

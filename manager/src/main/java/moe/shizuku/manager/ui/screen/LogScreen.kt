@@ -33,7 +33,6 @@ import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -44,7 +43,6 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,15 +84,17 @@ import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.manage.Logcat
 import moe.shizuku.manager.manage.clockTime
 import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.CancelDialog
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SearchField
 import moe.shizuku.manager.ui.component.WatchSearchField
 import moe.shizuku.manager.ui.component.appLabel
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.component.watchWindowHeight
 import moe.shizuku.manager.ui.filter.FieldId
 import moe.shizuku.manager.ui.filter.FilterButton
@@ -191,27 +191,14 @@ private enum class LogTab(@param:StringRes val label: Int) {
  * This app's own log, and the device's logcat, which needs the shell: `READ_LOGS` has been signature|privileged since
  * Android 4.1.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogScreen(bottomPadding: Dp, onBack: () -> Unit) {
     var tab by remember { mutableStateOf(LogTab.APP) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Column {
-                    Text(stringResource(R.string.tab_log))
-                    Text(
-                        text = stringResource(tab.label),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            windowInsets = watchTopAppBarInsets(),
-            navigationIcon = {
-                BackButton(onClick = onBack)
-            },
+        ScreenTopBar(
+            BarTitle.Text(stringResource(R.string.tab_log), stringResource(tab.label)),
+            navigation = BarNavigation.Back(onBack),
         )
 
         PrimaryTabRow(selectedTabIndex = tab.ordinal) {

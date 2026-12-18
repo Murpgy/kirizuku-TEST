@@ -7,11 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -40,17 +38,18 @@ import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarSearchToggle
+import moe.shizuku.manager.ui.component.BarSwitch
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
-import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
-import moe.shizuku.manager.ui.component.TitleWithSubtitle
 import moe.shizuku.manager.ui.component.appLabel
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.filter.FilterButton
 import moe.shizuku.manager.ui.filter.FilterPills
 import moe.shizuku.manager.ui.filter.FilterSheet
@@ -235,7 +234,6 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
     FilterSheet(filter, state.apps)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ForceDarkTopBar(
     state: ForceDarkState,
@@ -244,38 +242,21 @@ private fun ForceDarkTopBar(
     onBack: () -> Unit,
 ) {
     val watch = LocalWatch.current
-    TopAppBar(
-        title = {
-            TitleWithSubtitle(
-                stringResource(R.string.tab_force_dark),
-                if (!state.gateOn) {
-                    stringResource(if (watch) R.string.off else R.string.force_dark_gate_disabled)
-                } else {
-                    stringResource(R.string.force_dark_count, state.forced.size)
-                },
-            )
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            BackButton(onClick = onBack)
-        },
-        actions = {
-            if (watch) {
-                SearchToggleButton(
-                    open = state.searchOpen,
-                    onOpenChange = state::openSearch,
-                    contentDescription = stringResource(R.string.search_apps),
-                    enabled = state.gateOn,
-                )
-            }
-            FilterButton(filter, enabled = state.gateOn)
-            if (!watch) AppDisplayButton(sort) { KeepInPlaceSwitch(sort) }
-            ExpressiveSwitch(
-                checked = state.gateOn,
-                onCheckedChange = state::applyGate,
-                modifier = Modifier.padding(end = 16.dp),
-            )
-        },
+    ScreenTopBar(
+        BarTitle.Text(
+            stringResource(R.string.tab_force_dark),
+            if (state.gateOn) {
+                stringResource(R.string.force_dark_count, state.forced.size)
+            } else {
+                stringResource(if (watch) R.string.off else R.string.force_dark_gate_disabled)
+            },
+        ),
+        navigation = BarNavigation.Back(onBack),
+        watchSearch =
+            BarSearchToggle(state.searchOpen, state::openSearch, stringResource(R.string.search_apps), state.gateOn),
+        switch = BarSwitch(state.gateOn, state::applyGate),
+        filter = { FilterButton(filter, enabled = state.gateOn) },
+        display = if (watch) null else ({ AppDisplayButton(sort) { KeepInPlaceSwitch(sort) } }),
     )
 }
 

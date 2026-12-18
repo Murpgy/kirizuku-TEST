@@ -14,23 +14,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -81,24 +77,25 @@ import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
+import moe.shizuku.manager.ui.component.BarRefresh
+import moe.shizuku.manager.ui.component.BarSearchToggle
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.CenteredMessage
 import moe.shizuku.manager.ui.component.ConfirmDialog
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
-import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ProcessCountChip
 import moe.shizuku.manager.ui.component.RefreshBox
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedListItem
-import moe.shizuku.manager.ui.component.TelevisionRefreshButton
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.stripHtmlTags
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.filter.FilterButton
 import moe.shizuku.manager.ui.filter.FilterPills
 import moe.shizuku.manager.ui.filter.FilterSheet
@@ -112,7 +109,6 @@ import moe.shizuku.manager.ui.selection.SelectionCard
 import moe.shizuku.manager.ui.selection.SelectionState
 import moe.shizuku.manager.ui.selection.SelectionTopBar
 import moe.shizuku.manager.ui.selection.selectionClicks
-import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.ui.ownUserDefault
 import moe.shizuku.manager.users.ui.packageLine
 import moe.shizuku.manager.users.ui.rememberUserField
@@ -542,7 +538,21 @@ private fun AppsTopBar(
     if (state.selection.active) {
         AppsSelectionBar(state, shown)
     } else {
-        AppsBar(state, sort, filter)
+        ScreenTopBar(
+            BarTitle.Text(stringResource(R.string.apps)),
+            refresh = BarRefresh(state.refreshing, state::refresh),
+            watchSearch =
+                BarSearchToggle(
+                    open = state.searchOpen,
+                    onOpenChange = {
+                        state.searchOpen = it
+                        if (!it) state.query = ""
+                    },
+                    contentDescription = stringResource(R.string.search_apps),
+                ),
+            filter = { FilterButton(filter) },
+            display = { AppDisplayButton(sort) },
+        )
     }
 }
 
@@ -558,32 +568,6 @@ private fun AppsSelectionBar(state: AppsState, shown: List<Int>) {
             },
         )
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AppsBar(state: AppsState, sort: AppSortState, filter: ListFilterState<PackageInfo>) {
-    val watch = LocalWatch.current
-    TopAppBar(
-        title = {
-            Text(
-                stringResource(R.string.apps),
-                style = if (watch) MaterialTheme.typography.titleMedium else LocalTextStyle.current,
-            )
-        },
-        windowInsets = watchTopAppBarInsets(),
-        actions = {
-            if (watch) {
-                IconAction(Icons.Filled.Search, contentDescription = stringResource(R.string.search_apps)) {
-                    if (state.searchOpen) state.query = ""
-                    state.searchOpen = !state.searchOpen
-                }
-            }
-            TelevisionRefreshButton(state.refreshing, state::refresh)
-            FilterButton(filter)
-            AppDisplayButton(sort)
-        },
-    )
 }
 
 @Composable

@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -39,16 +37,17 @@ import moe.shizuku.manager.accessibility.AccessibilityServiceEntry
 import moe.shizuku.manager.accessibility.AccessibilitySettings
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarSearchToggle
+import moe.shizuku.manager.ui.component.BarSwitch
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
-import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
-import moe.shizuku.manager.ui.component.TitleWithSubtitle
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.filter.FilterButton
 import moe.shizuku.manager.ui.filter.FilterPills
 import moe.shizuku.manager.ui.filter.FilterSheet
@@ -165,7 +164,20 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
     val shown = remember(state.services, state.enabled, state.query, filter.value) { state.shown(filter) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        AccessibilityTopBar(state, filter, onBack)
+        ScreenTopBar(
+            BarTitle.Text(
+                stringResource(R.string.tab_accessibility),
+                if (state.keepAlive) {
+                    stringResource(R.string.accessibility_count, state.onCount)
+                } else {
+                    stringResource(R.string.accessibility_gate_off)
+                },
+            ),
+            navigation = BarNavigation.Back(onBack),
+            watchSearch = BarSearchToggle(state.searchOpen, state::openSearch, stringResource(R.string.search_apps)),
+            switch = BarSwitch(state.keepAlive, state::applyKeepAlive),
+            filter = { FilterButton(filter) },
+        )
 
         SegmentedCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
             ListItem(
@@ -214,46 +226,6 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
     }
 
     FilterSheet(filter, state.services)
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AccessibilityTopBar(
-    state: AccessibilityState,
-    filter: ListFilterState<AccessibilityServiceEntry>,
-    onBack: () -> Unit,
-) {
-    TopAppBar(
-        title = {
-            TitleWithSubtitle(
-                stringResource(R.string.tab_accessibility),
-                if (!state.keepAlive) {
-                    stringResource(R.string.accessibility_gate_off)
-                } else {
-                    stringResource(R.string.accessibility_count, state.onCount)
-                },
-            )
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            BackButton(onClick = onBack)
-        },
-        actions = {
-            if (LocalWatch.current) {
-                SearchToggleButton(
-                    open = state.searchOpen,
-                    onOpenChange = state::openSearch,
-                    contentDescription = stringResource(R.string.search_apps),
-                )
-            }
-            FilterButton(filter)
-            ExpressiveSwitch(
-                checked = state.keepAlive,
-                onCheckedChange = state::applyKeepAlive,
-                modifier = Modifier.padding(end = 16.dp),
-            )
-        },
-    )
 }
 
 @Composable

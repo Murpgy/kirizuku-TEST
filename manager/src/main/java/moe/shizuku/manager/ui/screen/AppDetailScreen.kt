@@ -21,13 +21,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -68,7 +66,8 @@ import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppStatusLabels
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.ChipEmphasis
 import moe.shizuku.manager.ui.component.ChoiceRow
 import moe.shizuku.manager.ui.component.ConfirmDialog
@@ -79,6 +78,7 @@ import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ProgressDialog
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SectionHeader
 import moe.shizuku.manager.ui.component.SegmentedCard
@@ -88,7 +88,6 @@ import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.StatusChip
 import moe.shizuku.manager.ui.component.WatchDialogPanel
 import moe.shizuku.manager.ui.component.statusChipMinWidth
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.ui.line
@@ -252,7 +251,6 @@ private class AppDetailState(
 }
 
 /** One app, and what about it normally needs a computer: permissions, app ops, actions, battery and network. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppDetailScreen(
     app: UserPackage,
@@ -282,24 +280,17 @@ fun AppDetailScreen(
     val label = loaded?.label ?: packageName
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(label, maxLines = 1) },
-            windowInsets = watchTopAppBarInsets(),
-            navigationIcon = {
-                BackButton(onClick = onBack)
-            },
-            actions = {
-                // The settings page opens this user's copy only.
-                if (loaded?.uninstalled != true && app.isOwn()) {
-                    IconAction(
-                        Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = stringResource(R.string.app_info),
-                    ) {
-                        openAppInfo(context, packageName)
-                    }
+        ScreenTopBar(BarTitle.Text(label), navigation = BarNavigation.Back(onBack)) {
+            // The settings page opens this user's copy only.
+            if (loaded?.uninstalled != true && app.isOwn()) {
+                IconAction(
+                    Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = stringResource(R.string.app_info),
+                ) {
+                    openAppInfo(context, packageName)
                 }
-            },
-        )
+            }
+        }
 
         if (loaded == null) {
             if (state.loading) LoadingMessage() else EmptyMessage(stringResource(R.string.app_detail_missing))

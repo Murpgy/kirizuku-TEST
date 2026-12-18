@@ -42,7 +42,6 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -89,8 +88,9 @@ import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.FilesEvent
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.ui.component.AppAlertDialog
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.ConfirmDialog
-import moe.shizuku.manager.ui.component.DetailTopBar
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.IconMenu
@@ -99,6 +99,7 @@ import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.NameDialog
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.ProgressDialog
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.selection.SelectionCard
@@ -519,10 +520,13 @@ private fun FilesSelectionBar(state: FilesState, shown: List<PrivilegedFiles.Ent
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BrowseTopBar(state: FilesState, onBack: () -> Unit) {
-    DetailTopBar(stringResource(R.string.tab_files), onBack) {
+    ScreenTopBar(
+        BarTitle.Text(stringResource(R.string.tab_files)),
+        navigation = BarNavigation.Back(onBack),
+        display = { FilesSortMenu(state) },
+    ) {
         state.clipboard?.let { (paths, mode) ->
             IconAction(
                 Icons.Outlined.ContentPaste,
@@ -540,7 +544,6 @@ private fun BrowseTopBar(state: FilesState, onBack: () -> Unit) {
         ) {
             state.ask = Folder
         }
-        FilesSortMenu(state)
         IconAction(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.device_refresh)) {
             state.version++
         }

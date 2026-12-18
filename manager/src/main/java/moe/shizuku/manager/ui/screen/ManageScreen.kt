@@ -25,13 +25,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -63,7 +61,9 @@ import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarSearchToggle
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.ChoiceRow
 import moe.shizuku.manager.ui.component.ConfirmDialog
 import moe.shizuku.manager.ui.component.DoneDialog
@@ -73,11 +73,10 @@ import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ProgressDialog
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollToTopButton
-import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.appLabel
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.filter.FilterButton
 import moe.shizuku.manager.ui.filter.FilterPills
 import moe.shizuku.manager.ui.filter.FilterSheet
@@ -90,7 +89,6 @@ import moe.shizuku.manager.ui.selection.SelectionCard
 import moe.shizuku.manager.ui.selection.SelectionState
 import moe.shizuku.manager.ui.selection.SelectionTopBar
 import moe.shizuku.manager.ui.selection.selectionClicks
-import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.InstalledPackages
 import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserPackage
@@ -364,7 +362,6 @@ fun ManageScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ManageTopBar(
     state: ManageState,
@@ -372,34 +369,20 @@ private fun ManageTopBar(
     filter: ListFilterState<PackageInfo>,
     onBack: (() -> Unit)?,
 ) {
-    val watch = LocalWatch.current
-    TopAppBar(
-        title = {
-            Text(
-                stringResource(R.string.app_ops),
-                style = if (watch) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge,
-                maxLines = if (watch) 1 else Int.MAX_VALUE,
-                overflow = if (watch) TextOverflow.Ellipsis else TextOverflow.Clip,
-            )
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            if (onBack != null) BackButton(onClick = onBack)
-        },
-        actions = {
-            if (watch) {
-                SearchToggleButton(
-                    open = state.searchOpen,
-                    onOpenChange = {
-                        state.searchOpen = it
-                        if (!it) state.query = ""
-                    },
-                    contentDescription = stringResource(R.string.search_apps),
-                )
-            }
-            FilterButton(filter)
-            AppDisplayButton(sort)
-        },
+    ScreenTopBar(
+        BarTitle.Text(stringResource(R.string.app_ops)),
+        navigation = onBack?.let { BarNavigation.Back(it) },
+        watchSearch =
+            BarSearchToggle(
+                open = state.searchOpen,
+                onOpenChange = {
+                    state.searchOpen = it
+                    if (!it) state.query = ""
+                },
+                contentDescription = stringResource(R.string.search_apps),
+            ),
+        filter = { FilterButton(filter) },
+        display = { AppDisplayButton(sort) },
     )
 }
 

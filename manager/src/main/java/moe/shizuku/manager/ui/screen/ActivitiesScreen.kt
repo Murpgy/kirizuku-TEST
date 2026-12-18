@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -30,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -63,7 +61,9 @@ import moe.shizuku.manager.manage.ActivityFavorites
 import moe.shizuku.manager.ui.component.ActivityStatusLabels
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarSearchToggle
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.IntentDraft
@@ -73,19 +73,17 @@ import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.Note
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
-import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.StatusChip
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.statusChipMinWidth
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.filter.FilterButton
 import moe.shizuku.manager.ui.filter.FilterPills
 import moe.shizuku.manager.ui.filter.FilterSheet
 import moe.shizuku.manager.ui.filter.ListFilterState
 import moe.shizuku.manager.ui.filter.rememberListFilter
-import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.AppUser
 import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserId
@@ -379,7 +377,6 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ActivitiesTopBar(state: ActivitiesState, filter: ListFilterState<PackageInfo>, onBack: () -> Unit) {
     val pm = LocalContext.current.packageManager
@@ -392,70 +389,51 @@ private fun ActivitiesTopBar(state: ActivitiesState, filter: ListFilterState<Pac
                 ?: packageName.orEmpty()
         }
     val onList = state.tab == LIST
-    TopAppBar(
-        title = {
-            Column {
-                Text(
-                    when {
-                        !onList -> stringResource(R.string.tab_intent_builder)
-                        state.picking -> stringResource(R.string.intent_choose_activity)
-                        packageName == null -> stringResource(R.string.tab_activities)
-                        else -> appLabelText
+    val title =
+        when {
+            !onList -> stringResource(R.string.tab_intent_builder)
+            state.picking -> stringResource(R.string.intent_choose_activity)
+            packageName == null -> stringResource(R.string.tab_activities)
+            else -> appLabelText
+        }
+    val subtitle =
+        when {
+            !onList -> null
+            packageName == null -> pluralStringResource(R.plurals.activities_apps_count, apps.size, apps.size)
+            else -> pluralStringResource(R.plurals.activities_count, state.activities.size, state.activities.size)
+        }
+    ScreenTopBar(
+        BarTitle.Text(title, subtitle),
+        navigation =
+            BarNavigation.Back {
+                when {
+                    state.picking -> state.backToBuilder()
+                    !onList || packageName == null -> onBack()
+                    else -> state.leaveApp()
+                }
+            },
+        watchSearch =
+            if (onList && !state.picking) {
+                BarSearchToggle(
+                    open = state.searchOpen,
+                    onOpenChange = {
+                        state.searchOpen = it
+                        if (!it) state.query = ""
                     },
-                    style =
-                        if (LocalWatch.current) MaterialTheme.typography.titleSmall
-                        else MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    contentDescription = stringResource(R.string.search_apps),
                 )
-                if (onList) {
-                    Text(
-                        text =
-                            if (packageName == null) {
-                                pluralStringResource(R.plurals.activities_apps_count, apps.size, apps.size)
-                            } else {
-                                pluralStringResource(
-                                    R.plurals.activities_count,
-                                    state.activities.size,
-                                    state.activities.size,
-                                )
-                            },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            BackButton(
-                onClick = {
-                    when {
-                        state.picking -> state.backToBuilder()
-                        !onList || packageName == null -> onBack()
-                        else -> state.leaveApp()
-                    }
-                }
-            )
-        },
-        actions = { ActivitiesActions(state, filter) },
-    )
+            } else {
+                null
+            },
+        // The builder starts what it is handed in this user, so a pick is never filtered to another.
+        filter = if (onList && state.chosen == null && !state.picking) ({ FilterButton(filter) }) else null,
+    ) {
+        ActivitiesActions(state)
+    }
 }
 
 @Composable
-private fun ActivitiesActions(state: ActivitiesState, filter: ListFilterState<PackageInfo>) {
-    if (LocalWatch.current && state.tab == LIST && !state.picking) {
-        SearchToggleButton(
-            open = state.searchOpen,
-            onOpenChange = {
-                state.searchOpen = it
-                if (!it) state.query = ""
-            },
-            contentDescription = stringResource(R.string.search_apps),
-        )
-    }
-    // The builder starts what it is handed in this user, so a pick is never filtered to another.
-    if (state.tab == LIST && state.chosen == null && !state.picking) FilterButton(filter)
+private fun ActivitiesActions(state: ActivitiesState) {
     if (state.tab == BUILDER) {
         IconAction(
             Icons.AutoMirrored.Filled.Send,

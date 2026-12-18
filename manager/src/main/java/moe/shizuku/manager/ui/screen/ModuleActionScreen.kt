@@ -36,8 +36,10 @@ import moe.shizuku.manager.module.AdbModule
 import moe.shizuku.manager.module.AdbModuleManager
 import moe.shizuku.manager.module.ModuleCommandRequest
 import moe.shizuku.manager.module.ModuleSettings
-import moe.shizuku.manager.ui.component.DetailTopBar
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.IconAction
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 
 /** An action's output stays on screen and streams while it runs; the command still goes through the review. */
@@ -92,7 +94,7 @@ fun ModuleActionScreen(module: AdbModule, onBack: () -> Unit) {
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            DetailTopBar(module.name, onBack) {
+            ScreenTopBar(BarTitle.Text(module.name), navigation = BarNavigation.Back(onBack)) {
                 if (running) {
                     IconAction(Icons.Outlined.Stop, contentDescription = stringResource(R.string.stop)) {
                         AdbModuleManager.stopAction(module)

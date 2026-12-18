@@ -20,14 +20,12 @@ import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,7 +68,10 @@ import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarSearchToggle
+import moe.shizuku.manager.ui.component.BarSwitch
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.ChoiceRow
 import moe.shizuku.manager.ui.component.ConfirmDialog
 import moe.shizuku.manager.ui.component.DoneDialog
@@ -81,13 +82,11 @@ import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ProgressDialog
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
-import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
-import moe.shizuku.manager.ui.component.TitleWithSubtitle
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.warmAppLabels
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.filter.DisplayAction
 import moe.shizuku.manager.ui.filter.FilterButton
 import moe.shizuku.manager.ui.filter.FilterPills
@@ -469,7 +468,6 @@ fun LabsToggleScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ToggleTopBar(
     state: ToggleListState,
@@ -477,43 +475,30 @@ private fun ToggleTopBar(
     filter: ListFilterState<PackageInfo>,
     onBack: () -> Unit,
 ) {
-    val watch = LocalWatch.current
-    TopAppBar(
-        title = {
-            TitleWithSubtitle(
-                title = stringResource(state.feature.titleRes),
-                subtitle =
-                    if (state.gateOn) {
-                        stringResource(state.feature.countRes, state.blocked.size)
-                    } else {
-                        stringResource(R.string.hiding_gate_kept, state.blocked.size)
-                    },
-            )
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            BackButton(onClick = onBack)
-        },
-        actions = {
-            if (state.feature.signal == null) {
-                ExpressiveSwitch(
-                    checked = state.gateOn,
-                    onCheckedChange = state::setGate,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-            }
-            if (watch) {
-                SearchToggleButton(
-                    open = state.searchOpen,
-                    onOpenChange = {
-                        state.searchOpen = it
-                        if (!it) state.query = ""
-                    },
-                    contentDescription = stringResource(R.string.search_apps),
-                )
-            }
-            FilterButton(filter, enabled = state.gateOn)
-            AppDisplayButton(sort, Modifier.padding(end = 8.dp)) {
+    ScreenTopBar(
+        BarTitle.Text(
+            stringResource(state.feature.titleRes),
+            if (state.gateOn) {
+                stringResource(state.feature.countRes, state.blocked.size)
+            } else {
+                stringResource(R.string.hiding_gate_kept, state.blocked.size)
+            },
+        ),
+        navigation = BarNavigation.Back(onBack),
+        watchSearch =
+            BarSearchToggle(
+                open = state.searchOpen,
+                onOpenChange = {
+                    state.searchOpen = it
+                    if (!it) state.query = ""
+                },
+                contentDescription = stringResource(R.string.search_apps),
+            ),
+        // A hiding list has no gate: it hides from what it names.
+        switch = if (state.feature.signal == null) BarSwitch(state.gateOn, state::setGate) else null,
+        filter = { FilterButton(filter, enabled = state.gateOn) },
+        display = {
+            AppDisplayButton(sort) {
                 KeepInPlaceSwitch(sort)
                 if (state.pinned.isNotEmpty()) {
                     DisplayAction(stringResource(R.string.labs_clear_pins)) {

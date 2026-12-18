@@ -22,13 +22,11 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ScreenLockLandscape
 import androidx.compose.material.icons.outlined.ScreenLockPortrait
 import androidx.compose.material.icons.outlined.ScreenRotation
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -61,20 +59,20 @@ import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarSearchToggle
+import moe.shizuku.manager.ui.component.BarSwitch
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.ChoiceRow
 import moe.shizuku.manager.ui.component.EmptyMessage
-import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
-import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
-import moe.shizuku.manager.ui.component.TitleWithSubtitle
 import moe.shizuku.manager.ui.component.WatchDialogPanel
 import moe.shizuku.manager.ui.component.appLabel
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.filter.Clause
 import moe.shizuku.manager.ui.filter.FieldId
 import moe.shizuku.manager.ui.filter.FilterButton
@@ -298,7 +296,6 @@ private fun ModePicker(state: RotationState, app: PackageInfo) {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RotationTopBar(
     state: RotationState,
@@ -307,42 +304,28 @@ private fun RotationTopBar(
     onBack: () -> Unit,
 ) {
     val watch = LocalWatch.current
-    TopAppBar(
-        title = {
-            TitleWithSubtitle(
-                title = stringResource(R.string.rotation),
-                subtitle =
-                    if (state.gateOn) {
-                        stringResource(R.string.rotation_count, state.modes.size)
-                    } else {
-                        stringResource(R.string.rotation_gate_off, state.modes.size)
-                    },
-            )
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            BackButton(onClick = onBack)
-        },
-        actions = {
-            if (watch) {
-                SearchToggleButton(
-                    open = state.searchOpen,
-                    onOpenChange = {
-                        state.searchOpen = it
-                        if (!it) state.query = ""
-                    },
-                    contentDescription = stringResource(R.string.search_apps),
-                )
-            }
-            FilterButton(filter, enabled = state.gateOn)
-            if (!watch) AppDisplayButton(sort) { KeepInPlaceSwitch(sort) }
-            ExpressiveSwitch(
-                checked = state.gateOn,
-                onCheckedChange = state::setGate,
-                enabled = state.running,
-                modifier = Modifier.padding(end = 16.dp),
-            )
-        },
+    ScreenTopBar(
+        BarTitle.Text(
+            stringResource(R.string.rotation),
+            if (state.gateOn) {
+                stringResource(R.string.rotation_count, state.modes.size)
+            } else {
+                stringResource(R.string.rotation_gate_off, state.modes.size)
+            },
+        ),
+        navigation = BarNavigation.Back(onBack),
+        watchSearch =
+            BarSearchToggle(
+                open = state.searchOpen,
+                onOpenChange = {
+                    state.searchOpen = it
+                    if (!it) state.query = ""
+                },
+                contentDescription = stringResource(R.string.search_apps),
+            ),
+        switch = BarSwitch(state.gateOn, state::setGate, enabled = state.running),
+        filter = { FilterButton(filter, enabled = state.gateOn) },
+        display = if (watch) null else ({ AppDisplayButton(sort) { KeepInPlaceSwitch(sort) } }),
     )
 }
 

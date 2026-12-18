@@ -49,9 +49,11 @@ import moe.shizuku.manager.control.ControlMethod
 import moe.shizuku.manager.control.ControlProvider
 import moe.shizuku.manager.control.MAX_ALLOWED_CALLERS
 import moe.shizuku.manager.starter.Starter
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.CancelDialog
-import moe.shizuku.manager.ui.component.DetailTopBar
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedListItem
@@ -91,7 +93,7 @@ fun IntentsScreen(onBack: () -> Unit) {
     val authority = "$PACKAGE.control"
 
     Column(modifier = Modifier.fillMaxSize()) {
-        DetailTopBar(stringResource(R.string.intents_title), onBack)
+        ScreenTopBar(BarTitle.Text(stringResource(R.string.intents_title)), navigation = BarNavigation.Back(onBack))
 
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             val listState = rememberLazyListState()
