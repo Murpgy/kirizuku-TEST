@@ -380,7 +380,7 @@ fun ManageScreen(
 
     if (state.bulkPicker) {
         BulkOpDialog(
-            count = state.selected.size,
+            count = bulkTargets(shown.map(state::copyOf), state.selected, state.pinned).size,
             onDismiss = { state.bulkPicker = false },
             onApply = { choice, mode -> state.beginBulk(choice, mode, shown) { appLabel(pm, it) } },
         )

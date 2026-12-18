@@ -5,9 +5,11 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.Users
+import moe.shizuku.manager.users.deletedUsers
 import moe.shizuku.manager.users.getUserPackages
 import moe.shizuku.manager.users.putUserPackages
 import moe.shizuku.manager.users.userPackage
+import moe.shizuku.manager.users.users
 import moe.shizuku.manager.utils.ShizukuSystemApis
 
 /**
@@ -87,18 +89,9 @@ object FirewallList {
         }
         val enumeratedUsers = listed.mapTo(mutableSetOf()) { it.first }
         val installed = listed.flatMap { (_, packages) -> packages.mapNotNull { it.userPackage() } }.toSet()
-        // A user missing from the list above can be deleted or just filtered out of it, so each
-        // one is asked for directly: only a successful lookup with no record confirms deletion.
-        val knownUsers = users.mapTo(mutableSetOf()) { it.id }
-        val deletedUsers =
-            recorded
-                .mapTo(mutableSetOf()) { it.user }
-                .filterNot { it in knownUsers }
-                .filterTo(mutableSetOf()) { user ->
-                    val info = Users.lookup(user)
-                    info.isSuccess && info.getOrNull() == null
-                }
-        return FirewallEnumeration(installed, enumeratedUsers, deletedUsers)
+        val deleted =
+            deletedUsers(recorded.users(), users.mapTo(mutableSetOf()) { it.id }, UserId.self(), Users::lookup)
+        return FirewallEnumeration(installed, enumeratedUsers, deleted)
     }
 
     /**

@@ -82,5 +82,16 @@ object Users {
         }
     }
 
+    /**
+     * The users among [named] that are confirmed gone. Reads the device's users only when a record names someone other
+     * than the user running kirizuku, so a device with one user asks nothing.
+     */
+    fun deletedAmong(named: Set<UserId>, shell: Shell = ShizukuShell): Set<UserId> {
+        val self = UserId.self()
+        if (named.all { it == self }) return emptySet()
+        val listed = allOrNull(shell)?.mapTo(mutableSetOf()) { it.id }.orEmpty()
+        return deletedUsers(named, listed, self) { lookup(it, shell) }
+    }
+
     private fun startedState(id: Int, shell: Shell): String? = shell.output("cmd activity get-started-user-state $id")
 }

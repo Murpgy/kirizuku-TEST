@@ -32,7 +32,10 @@ enum class SortOrder {
     ALPHABETICAL,
 }
 
-/** Labels are resolved once per app, not per comparison: these lists re-sort on every keystroke. */
+/**
+ * Labels are resolved once per app, not per comparison: these lists re-sort on every keystroke. An app's copies in
+ * other users stay next to it, so they can be compared.
+ */
 fun List<PackageInfo>.sortedForDisplay(
     order: SortOrder,
     label: (PackageInfo) -> String,
@@ -41,7 +44,10 @@ fun List<PackageInfo>.sortedForDisplay(
         RECENTLY_INSTALLED -> sortedByDescending { it.firstInstallTime }
         RECENTLY_UPDATED -> sortedByDescending { it.lastUpdateTime }
         ALPHABETICAL -> map { it to label(it).lowercase() }.sortedBy { it.second }.map { it.first }
-    }
+    }.withCopiesTogether { it.packageName }
+
+/** Every item of a package moved up to the first one's place, the order otherwise kept. */
+internal fun <T> List<T>.withCopiesTogether(packageOf: (T) -> String): List<T> = groupBy(packageOf).values.flatten()
 
 /** Per list, prefixed so the keys cannot collide with another setting. */
 object AppSortPreferences {

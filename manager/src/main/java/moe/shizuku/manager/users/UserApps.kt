@@ -5,6 +5,21 @@ import android.content.pm.PackageInfo
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.utils.ShizukuSystemApis
 
+/**
+ * Each copy keyed by the user it was listed for, the first of a package listed twice kept. A listing that failed (null)
+ * or came back empty, which is how a failed one reads too, is skipped and the other users stay; null when none came
+ * back, the caller's cue to fall back.
+ */
+fun copiesOf(listings: Map<UserId, List<PackageInfo>?>): Map<UserPackage, PackageInfo>? {
+    val answered = listings.filterValues { !it.isNullOrEmpty() }
+    if (answered.isEmpty()) return null
+    val copies = LinkedHashMap<UserPackage, PackageInfo>()
+    answered.forEach { (user, packages) ->
+        packages.orEmpty().forEach { copies.putIfAbsent(UserPackage(user, it.packageName), it) }
+    }
+    return copies
+}
+
 /** Every user's installed apps, one entry per copy. */
 object UserApps {
 
@@ -18,18 +33,16 @@ object UserApps {
      * user's listing came back.
      */
     fun installedCopies(context: Context, flags: Int): Map<UserPackage, PackageInfo> {
-        val own = { InstalledPackages.all(context, flags).associateBy { UserPackage.own(it.packageName) } }
-        if (!ShizukuStateMachine.isRunning()) return own()
-
-        val copies =
-            Users.all()
-                .flatMap { user ->
-                    ShizukuSystemApis.getInstalledPackagesAsShell(flags.toLong(), user.id.value).map {
-                        UserPackage(user.id, it.packageName) to it
-                    }
+        val listings =
+            if (ShizukuStateMachine.isRunning()) {
+                Users.all().associate {
+                    it.id to ShizukuSystemApis.getInstalledPackagesAsShellOrNull(flags.toLong(), it.id.value)
                 }
-                .toMap()
-        return copies.ifEmpty { own() }
+            } else {
+                emptyMap()
+            }
+        return copiesOf(listings)
+            ?: InstalledPackages.all(context, flags).associateBy { UserPackage.own(it.packageName) }
     }
 
     /**

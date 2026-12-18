@@ -2,9 +2,11 @@ package moe.shizuku.manager.manage
 
 import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.getUserPackages
 import moe.shizuku.manager.users.putUserPackages
+import moe.shizuku.manager.users.withoutUsers
 
 /**
  * Apps that bulk changes in Labs leave alone.
@@ -25,6 +27,13 @@ object PinnedApps {
         val shouldPin = app !in pinned
         write(if (shouldPin) pinned + app else pinned - app)
         return shouldPin
+    }
+
+    /** Unpins the copies of [gone] users; [UserRecords] decides who is gone. */
+    fun forgetUsers(gone: Set<UserId>) {
+        val pinned = all()
+        val kept = pinned.withoutUsers(gone)
+        if (kept != pinned) write(kept)
     }
 
     fun clear() {

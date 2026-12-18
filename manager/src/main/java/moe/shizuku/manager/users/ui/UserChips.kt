@@ -22,7 +22,7 @@ import moe.shizuku.manager.users.UserFilter
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserState
 import moe.shizuku.manager.users.Users
-import moe.shizuku.manager.users.unreadUser
+import moe.shizuku.manager.users.chipUsers
 
 /** All, then one chip per user; nothing on a device with one user, so its lists look as they always did. */
 @Composable
@@ -76,7 +76,7 @@ fun notRunningText(state: UserState, name: String, @StringRes paused: Int, @Stri
         STOPPED -> stringResource(stopped, name)
     }
 
-/** The chips a list shows, from the users of [counts], and the filter they leave the list with. */
+/** The chips a list shows, one per user on the device, and the filter they leave the list with. */
 class UserChoice(
     val users: List<AppUser>,
     val counts: Map<UserId, Int>,
@@ -88,9 +88,9 @@ class UserChoice(
 @Composable
 fun rememberUserChoice(listKey: String, counts: Map<UserId, Int>): UserChoice {
     val known by Users.known.collectAsState()
-    val users = remember(counts, known) { counts.keys.sortedBy { it.value }.map { known[it] ?: unreadUser(it) } }
+    val users = remember(counts, known) { chipUsers(known, counts.keys) }
     val state = rememberUserFilter(listKey)
-    return UserChoice(users, counts, state.within(counts.keys), state::choose)
+    return UserChoice(users, counts, state.within(users.mapTo(mutableSetOf()) { it.id }), state::choose)
 }
 
 /** Per list, prefixed so the keys cannot collide with another setting. */

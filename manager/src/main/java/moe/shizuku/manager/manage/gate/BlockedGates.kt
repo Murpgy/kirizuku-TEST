@@ -2,9 +2,11 @@ package moe.shizuku.manager.manage.gate
 
 import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.getUserPackages
 import moe.shizuku.manager.users.putUserPackages
+import moe.shizuku.manager.users.withoutUsers
 
 /**
  * The gate on the two lists that are about an app op: firewall and autostart.
@@ -37,6 +39,25 @@ object BlockedGates {
 
     fun setKept(key: String, apps: Set<UserPackage>) {
         ShizukuSettings.getPreferences().edit { putUserPackages(KEPT_PREFIX + key, apps) }
+    }
+
+    private fun keptKeys(): List<String> =
+        ShizukuSettings.getPreferences()
+            .all
+            .keys
+            .filter { it.startsWith(KEPT_PREFIX) }
+            .map { it.removePrefix(KEPT_PREFIX) }
+
+    /** What every gate kept, together. */
+    fun allKept(): Set<UserPackage> = keptKeys().flatMapTo(mutableSetOf()) { kept(it) }
+
+    /** Drops the copies of [gone] users from what every gate kept. */
+    fun forgetUsers(gone: Set<UserId>) {
+        keptKeys().forEach { key ->
+            val kept = kept(key)
+            val left = kept.withoutUsers(gone)
+            if (left != kept) setKept(key, left)
+        }
     }
 
     /** On while any app of [kept] is blocked again; an empty list has nothing to fail at. */

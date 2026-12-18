@@ -1,5 +1,12 @@
 package moe.shizuku.manager.users
 
+/**
+ * The users a list's chips name: every user on the device, rows or not, so one whose listing failed still has a chip,
+ * and any user a row names that the device list lacks; in id order.
+ */
+fun chipUsers(known: Map<UserId, AppUser>, rowUsers: Set<UserId>): List<AppUser> =
+    (known.keys + rowUsers).sortedBy { it.value }.map { known[it] ?: unreadUser(it) }
+
 /** Which user's copies a list shows. */
 sealed interface UserFilter {
     data object All : UserFilter

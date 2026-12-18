@@ -2,9 +2,11 @@ package moe.shizuku.manager.manage
 
 import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.getUserPackages
 import moe.shizuku.manager.users.putUserPackages
+import moe.shizuku.manager.users.withoutUsers
 
 /**
  * The hiding lists as settings: which apps each signal is hidden for, and whether hiding is suspended. A signal is
@@ -76,6 +78,15 @@ object HidingLists {
         // Changing a list is asking for the rule to run, so it also ends a suspension.
         setPaused(false)
         return appsFor(signal).contains(app) == listed
+    }
+
+    /** Drops the copies of [gone] users from every list; [UserRecords] decides who is gone. */
+    fun forgetUsers(gone: Set<UserId>) {
+        Signal.entries.forEach { signal ->
+            val apps = appsFor(signal)
+            val kept = apps.withoutUsers(gone)
+            if (kept != apps) ShizukuSettings.getPreferences().edit { putUserPackages(appsPref(signal), kept) }
+        }
     }
 
     /** Copies on any list, whether or not that list can apply now. */
