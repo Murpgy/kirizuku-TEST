@@ -998,6 +998,9 @@ Shizuku 会打开无线调试界面，打开系统的“与设备配对”对话
     <string name="log_level_warning">警告</string>
     <string name="log_level_fatal">致命</string>
     <string name="log_level_crash">崩溃</string>
+    <string name="selection_action">%1$s（%2$d）</string>
+    <string name="block">阻止</string>
+    <string name="show">取消隐藏</string>
     <string name="also_in_users">也在：%1$s</string>
     <string name="deny">拒绝</string>
     <string name="manage_status_removed">已移除，数据保留</string>

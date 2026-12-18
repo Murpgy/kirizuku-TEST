@@ -16,10 +16,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.SignalCellularAlt
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,10 +77,8 @@ import moe.shizuku.manager.ui.component.DoneDialog
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.component.IconAction
-import moe.shizuku.manager.ui.component.IconMenu
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
-import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ProgressDialog
 import moe.shizuku.manager.ui.component.ScrollingList
@@ -90,6 +88,7 @@ import moe.shizuku.manager.ui.component.TitleWithSubtitle
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.warmAppLabels
 import moe.shizuku.manager.ui.component.watchTopAppBarInsets
+import moe.shizuku.manager.ui.filter.DisplayAction
 import moe.shizuku.manager.ui.filter.FilterButton
 import moe.shizuku.manager.ui.filter.FilterPills
 import moe.shizuku.manager.ui.filter.FilterSheet
@@ -99,6 +98,12 @@ import moe.shizuku.manager.ui.filter.Switched
 import moe.shizuku.manager.ui.filter.rememberListFilter
 import moe.shizuku.manager.ui.filter.showsOnly
 import moe.shizuku.manager.ui.filter.stateField
+import moe.shizuku.manager.ui.selection.SelectionAction
+import moe.shizuku.manager.ui.selection.SelectionActions
+import moe.shizuku.manager.ui.selection.SelectionCard
+import moe.shizuku.manager.ui.selection.SelectionState
+import moe.shizuku.manager.ui.selection.SelectionTopBar
+import moe.shizuku.manager.ui.selection.selectionClicks
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.InstalledPackages
 import moe.shizuku.manager.users.UserApps
@@ -151,7 +156,7 @@ private class ToggleListState(
     var gateOn by mutableStateOf(readGate())
     var pickingVpn by mutableStateOf(false)
     var pinned by mutableStateOf(PinnedApps.all())
-    var bulkMenu by mutableStateOf(false)
+    val selection = SelectionState<UserPackage>()
     var bulkToggle by mutableStateOf<BulkToggleState?>(null)
 
     // Hiding this setting takes down the shell that hid it, so the list cannot be applied.
@@ -263,17 +268,16 @@ private class ToggleListState(
         }
     }
 
-    // Acts on what is shown, so a search chooses the subset; pins are exactly what bulk changes skip.
-    fun beginBulk(block: Boolean, shown: List<PackageInfo>) {
-        val packages = shown.map { slotKey(it) }.filterNot { it in pinned }
+    /** Acts on the selected rows shown, so a filter or search narrows it; pins are exactly what bulk changes skip. */
+    fun beginBulk(block: Boolean, shown: List<UserPackage>) {
+        val packages = selection.targets(shown, pinned)
         if (packages.isEmpty()) return
-        bulkMenu = false
         bulkToggle =
             BulkToggleState.Confirm(
                 BulkToggleRequest(
                     block = block,
                     packages = packages,
-                    pinnedSkipped = shown.count { slotKey(it) in pinned },
+                    pinnedSkipped = selection.targets(shown).size - packages.size,
                 )
             )
     }
@@ -302,6 +306,7 @@ private class ToggleListState(
                 }
             }
             blocked = readBlockedOffMain()
+            selection.clear()
             bulkToggle = BulkToggleState.Finished(request, failed)
         }
     }
@@ -398,7 +403,11 @@ fun LabsToggleScreen(
     val contentAlpha = if (state.gateOn) 1f else GATE_OFF_ALPHA
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ToggleTopBar(state, sort, filter, onBack) { modifier -> BulkMenu(state, shown, modifier) }
+        if (state.selection.active) {
+            ToggleSelectionBar(state, shown.map(state::slotKey))
+        } else {
+            ToggleTopBar(state, sort, filter, onBack)
+        }
 
         // A tunnel does not say whose it is, so the VPN list is told which client to stop.
         if (feature.signal == VPN) VpnClientCard(state)
@@ -466,7 +475,6 @@ private fun ToggleTopBar(
     sort: AppSortState,
     filter: ListFilterState<PackageInfo>,
     onBack: () -> Unit,
-    bulkActions: @Composable (Modifier) -> Unit,
 ) {
     val watch = LocalWatch.current
     TopAppBar(
@@ -504,48 +512,35 @@ private fun ToggleTopBar(
                 )
             }
             FilterButton(filter, enabled = state.gateOn)
-            if (!watch) AppDisplayButton(sort) { KeepInPlaceSwitch(sort) }
-            bulkActions(Modifier.padding(end = 8.dp))
+            AppDisplayButton(sort, Modifier.padding(end = 8.dp)) {
+                KeepInPlaceSwitch(sort)
+                if (state.pinned.isNotEmpty()) {
+                    DisplayAction(stringResource(R.string.labs_clear_pins)) {
+                        PinnedApps.clear()
+                        state.pinned = emptySet()
+                    }
+                }
+            }
         },
     )
 }
 
+/** Hiding lists hide and show; the others block and allow. Pins are skipped and say so in the confirmation. */
 @Composable
-private fun BulkMenu(state: ToggleListState, shown: List<PackageInfo>, modifier: Modifier) {
+private fun ToggleSelectionBar(state: ToggleListState, shown: List<UserPackage>) {
     val hiding = state.feature.signal != null
-    IconMenu(
-        icon = Icons.Filled.MoreVert,
-        contentDescription = stringResource(R.string.labs_bulk_actions),
-        expanded = state.bulkMenu,
-        onExpandedChange = { state.bulkMenu = it },
-        modifier = modifier,
-        enabled = shown.isNotEmpty() || state.pinned.isNotEmpty(),
-    ) {
-        val canBulk =
-            state.gateOn &&
-                !state.carriesSession &&
-                state.canReachPlatform &&
-                shown.any { state.slotKey(it) !in state.pinned }
-        MenuItem(
-            stringResource(if (hiding) R.string.labs_bulk_show_all else R.string.labs_bulk_allow_all),
-            onClick = { state.beginBulk(false, shown) },
-            enabled = canBulk,
+    val count = state.selection.targets(shown, state.pinned).size
+    val canBulk = state.gateOn && !state.carriesSession && state.canReachPlatform && count > 0
+    SelectionTopBar(state.selection, shown) {
+        SelectionActions(
+            count,
+            SelectionAction(stringResource(if (hiding) R.string.show else R.string.allow), canBulk) {
+                state.beginBulk(false, shown)
+            },
+            SelectionAction(stringResource(if (hiding) R.string.hide else R.string.block), canBulk) {
+                state.beginBulk(true, shown)
+            },
         )
-        MenuItem(
-            stringResource(if (hiding) R.string.labs_bulk_hide_all else R.string.labs_bulk_block_all),
-            onClick = { state.beginBulk(true, shown) },
-            enabled = canBulk,
-        )
-        if (state.pinned.isNotEmpty()) {
-            MenuItem(
-                stringResource(R.string.labs_clear_pins),
-                onClick = {
-                    PinnedApps.clear()
-                    state.pinned = emptySet()
-                    state.bulkMenu = false
-                },
-            )
-        }
     }
 }
 
@@ -640,18 +635,24 @@ private fun ToggleRow(state: ToggleListState, pi: PackageInfo) {
     val watch = LocalWatch.current
     val slot = state.slotKey(pi)
     val isBlocked = slot in state.blocked
-    SegmentedCard {
+    val selected = state.selection.isSelected(slot)
+    SelectionCard(selected) {
         ListItem(
+            modifier = Modifier.selectionClicks(state.selection, slot),
             leadingContent = { AppIcon(pi) },
             content = { Text(appLabel(pm, pi)) },
             supportingContent = {
                 AppRowLine(pi.packageLine()) {
                     if (!watch) RowExtras(state, pi, slot, isBlocked)
-                    ExpressiveSwitch(
-                        checked = isBlocked,
-                        enabled = state.canReachPlatform && !state.carriesSession && state.gateOn,
-                        onCheckedChange = { checked -> state.toggle(slot, checked) },
-                    )
+                    if (state.selection.active) {
+                        Checkbox(checked = selected, onCheckedChange = null)
+                    } else {
+                        ExpressiveSwitch(
+                            checked = isBlocked,
+                            enabled = state.canReachPlatform && !state.carriesSession && state.gateOn,
+                            onCheckedChange = { checked -> state.toggle(slot, checked) },
+                        )
+                    }
                 }
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),

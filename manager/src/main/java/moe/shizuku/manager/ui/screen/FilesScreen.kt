@@ -40,7 +40,6 @@ import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -101,9 +100,10 @@ import moe.shizuku.manager.ui.component.NameDialog
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.ProgressDialog
 import moe.shizuku.manager.ui.component.ScrollToTopButton
-import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedListItem
-import moe.shizuku.manager.ui.component.SelectionTopBar
+import moe.shizuku.manager.ui.selection.SelectionCard
+import moe.shizuku.manager.ui.selection.SelectionState
+import moe.shizuku.manager.ui.selection.SelectionTopBar
 
 /** Folders are always first, whatever this says. */
 private enum class Sort {
@@ -148,7 +148,7 @@ private class FilesState(private val context: Context, private val scope: Corout
     var preview by mutableStateOf<Preview?>(null)
 
     // By full path, so a selection is about the file and not the row.
-    var selected by mutableStateOf(setOf<String>())
+    val selection = SelectionState<String>()
     var ask by mutableStateOf<Ask?>(null)
     var confirmingDelete by mutableStateOf(false)
 
@@ -160,9 +160,6 @@ private class FilesState(private val context: Context, private val scope: Corout
 
     // A package opens in this app's installer rather than through "open with".
     var installing by mutableStateOf<String?>(null)
-
-    val selecting: Boolean
-        get() = selected.isNotEmpty()
 
     /** Progress is written from the worker thread on purpose: each write is one assignment of an immutable value. */
     fun start(
@@ -182,8 +179,7 @@ private class FilesState(private val context: Context, private val scope: Corout
         }
     }
 
-    fun selectedPaths(): List<String> =
-        entries.orEmpty().filter { joinPath(path, it.name) in selected }.map { joinPath(path, it.name) }
+    fun selectedPaths(): List<String> = selection.targets(entries.orEmpty().map { joinPath(path, it.name) })
 
     suspend fun load() {
         entries = null
@@ -197,7 +193,7 @@ private class FilesState(private val context: Context, private val scope: Corout
     fun open(entry: PrivilegedFiles.Entry) {
         val full = joinPath(path, entry.name)
         when {
-            selecting -> selected = toggledIn(selected, full)
+            selection.active -> selection.toggle(full)
             entry.directory -> path = full
             kindOf(entry.name, false) == PACKAGE -> installing = full
             !openFileWith(context, full, entry.name) -> preview = Preview.Loading(full)
@@ -220,7 +216,7 @@ private class FilesState(private val context: Context, private val scope: Corout
         } else if (only.isNotEmpty()) {
             ask = Ask.Archive(defaultArchiveName(only))
         }
-        selected = emptySet()
+        selection.clear()
     }
 
     fun paste(paths: List<String>, mode: ClipMode) {
@@ -235,7 +231,7 @@ private class FilesState(private val context: Context, private val scope: Corout
         }
         // A copy can be pasted again into another folder; a cut is spent.
         if (cut) clipboard = null
-        selected = emptySet()
+        selection.clear()
     }
 
     fun answer(question: Ask, name: String) {
@@ -268,7 +264,7 @@ private class FilesState(private val context: Context, private val scope: Corout
                 }
                 .getOrElse { FileOperations.Outcome.Failed(it.message ?: "rename failed") }
         }
-        selected = emptySet()
+        selection.clear()
     }
 
     private fun makeFolder(name: String) {
@@ -285,7 +281,7 @@ private class FilesState(private val context: Context, private val scope: Corout
     fun deleteSelected() {
         confirmingDelete = false
         val targets = selectedPaths()
-        selected = emptySet()
+        selection.clear()
         start(DELETING) { report, _ -> FileOperations.remove(targets, report) }
     }
 }
@@ -320,7 +316,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     LaunchedEffect(state.path, state.version) { state.load() }
 
-    LaunchedEffect(state.path) { state.selected = emptySet() }
+    LaunchedEffect(state.path) { state.selection.clear() }
 
     val shown =
         remember(state.entries, state.sort, state.descending, state.showHidden) {
@@ -340,10 +336,10 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     }
 
     val up = upFrom(state.path)
-    BackHandler(enabled = !state.selecting && up != null) { up?.let { state.path = it } }
+    BackHandler(enabled = !state.selection.active && up != null) { up?.let { state.path = it } }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        if (state.selecting) {
+        if (state.selection.active) {
             FilesSelectionBar(state, shown)
         } else {
             BrowseTopBar(state, onBack = { up?.let { state.path = it } ?: onBack() })
@@ -399,7 +395,7 @@ private fun ColumnScope.FolderContent(
                 name = "..",
                 detail = null,
                 selected = false,
-                selecting = state.selecting,
+                selecting = state.selection.active,
                 onClick = { state.path = parent },
                 onLongClick = {},
             )
@@ -461,10 +457,10 @@ private fun FileList(
                 icon = kindOf(entry.name, entry.directory).icon,
                 name = entry.name,
                 detail = if (entry.directory) null else detail(entry),
-                selected = full in state.selected,
-                selecting = state.selecting,
+                selected = state.selection.isSelected(full),
+                selecting = state.selection.active,
                 onClick = { state.open(entry) },
-                onLongClick = { state.selected = toggledIn(state.selected, full) },
+                onLongClick = { state.selection.toggle(full) },
             )
         }
     }
@@ -473,10 +469,7 @@ private fun FileList(
 @Composable
 private fun FilesSelectionBar(state: FilesState, shown: List<PrivilegedFiles.Entry>) {
     var actionsMenu by remember { mutableStateOf(false) }
-    SelectionTopBar(
-        title = stringResource(R.string.batch_selected_count, state.selected.size),
-        onClear = { state.selected = emptySet() },
-    ) {
+    SelectionTopBar(state.selection, shown.map { joinPath(state.path, it.name) }) {
         IconAction(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.delete)) {
             state.confirmingDelete = true
         }
@@ -490,14 +483,7 @@ private fun FilesSelectionBar(state: FilesState, shown: List<PrivilegedFiles.Ent
                 actionsMenu = false
                 action()
             }
-            MenuItem(
-                stringResource(R.string.select_all),
-                icon = Icons.Outlined.SelectAll,
-                onClick = {
-                    pick { state.selected = shown.map { joinPath(state.path, it.name) }.toSet() }
-                },
-            )
-            if (state.selected.size == 1) {
+            if (state.selectedPaths().size == 1) {
                 MenuItem(
                     stringResource(R.string.rename),
                     icon = Icons.Outlined.DriveFileRenameOutline,
@@ -512,7 +498,7 @@ private fun FilesSelectionBar(state: FilesState, shown: List<PrivilegedFiles.Ent
             }
             fun clip(mode: ClipMode) = pick {
                 state.clipboard = state.selectedPaths() to mode
-                state.selected = emptySet()
+                state.selection.clear()
             }
             MenuItem(
                 stringResource(R.string.copy),
@@ -623,7 +609,12 @@ private fun FilesDialogs(state: FilesState) {
 
     if (state.confirmingDelete) {
         ConfirmDialog(
-            title = pluralStringResource(R.plurals.files_dialog_delete_title, state.selected.size, state.selected.size),
+            title =
+                pluralStringResource(
+                    R.plurals.files_dialog_delete_title,
+                    state.selectedPaths().size,
+                    state.selectedPaths().size,
+                ),
             message = stringResource(R.string.files_dialog_delete_message),
             onDismiss = { state.confirmingDelete = false },
             onConfirm = state::deleteSelected,
@@ -643,11 +634,7 @@ private fun FileRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    SegmentedCard(
-        color =
-            if (selected) MaterialTheme.colorScheme.secondaryContainer
-            else MaterialTheme.colorScheme.surfaceContainerHigh
-    ) {
+    SelectionCard(selected) {
         SegmentedListItem(
             modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
             focusableOnTelevision = false,

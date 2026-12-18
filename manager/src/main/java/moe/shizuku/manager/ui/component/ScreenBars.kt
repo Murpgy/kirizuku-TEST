@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,36 +50,6 @@ internal fun TitleWithSubtitle(title: String, subtitle: String, modifier: Modifi
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-/**
- * The bar a list shows while rows are selected: how many, the cross that clears them, and in [content] the actions for
- * them.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun SelectionTopBar(
-    title: String,
-    onClear: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit = {},
-) {
-    TopAppBar(
-        title = {
-            Text(
-                title,
-                style =
-                    if (LocalWatch.current) MaterialTheme.typography.titleMedium
-                    else MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        modifier = modifier,
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = { IconButton(onClick = onClear) { Icon(Icons.Filled.Close, contentDescription = null) } },
-        actions = content,
-    )
 }
 
 /** An icon button that opens a menu: the overflow, a sort. The open state is the caller's. */

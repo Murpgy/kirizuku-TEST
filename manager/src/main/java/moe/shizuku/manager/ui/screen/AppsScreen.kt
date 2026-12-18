@@ -3,8 +3,6 @@ package moe.shizuku.manager.ui.screen
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material3.Button
@@ -26,6 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -88,19 +86,15 @@ import moe.shizuku.manager.ui.component.ConfirmDialog
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.component.IconAction
-import moe.shizuku.manager.ui.component.IconMenu
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
-import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ProcessCountChip
 import moe.shizuku.manager.ui.component.RefreshBox
 import moe.shizuku.manager.ui.component.ScrollToTopButton
-import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedListItem
-import moe.shizuku.manager.ui.component.SelectionTopBar
 import moe.shizuku.manager.ui.component.TelevisionRefreshButton
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.stripHtmlTags
@@ -112,6 +106,12 @@ import moe.shizuku.manager.ui.filter.ListFilter
 import moe.shizuku.manager.ui.filter.ListFilterState
 import moe.shizuku.manager.ui.filter.rememberListFilter
 import moe.shizuku.manager.ui.filter.stateField
+import moe.shizuku.manager.ui.selection.SelectionAction
+import moe.shizuku.manager.ui.selection.SelectionActions
+import moe.shizuku.manager.ui.selection.SelectionCard
+import moe.shizuku.manager.ui.selection.SelectionState
+import moe.shizuku.manager.ui.selection.SelectionTopBar
+import moe.shizuku.manager.ui.selection.selectionClicks
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.ui.packageLine
 import moe.shizuku.manager.users.ui.rememberUserField
@@ -129,11 +129,12 @@ private class AppsState(
 ) {
     var all by mutableStateOf<List<PackageInfo>>(emptyList())
     var query by mutableStateOf("")
-    var selected by mutableStateOf(setOf<Int>())
+
+    /** By uid: a row is one app in one user. */
+    val selection = SelectionState<Int>()
     var version by mutableIntStateOf(0)
     var searchOpen by mutableStateOf(false)
     var pendingBatch by mutableStateOf<Boolean?>(null)
-    var pendingToggleAll by mutableStateOf<Boolean?>(null)
     var permissionLimited by mutableStateOf(false)
     var loading by mutableStateOf(true)
     var running by mutableStateOf(ShizukuStateMachine.isRunning())
@@ -154,9 +155,6 @@ private class AppsState(
     private var loadedFor: Triple<Boolean, Int, Set<Int>?>? = null
     var permanentGrantedUids by mutableStateOf(emptySet<Int>())
 
-    val selectionMode: Boolean
-        get() = selected.isNotEmpty()
-
     suspend fun load() {
         val isRefresh = refreshing
         val accessState = withContext(Dispatchers.IO) { AuthorizationManager.accessState() }
@@ -175,7 +173,7 @@ private class AppsState(
             }
         all = loaded
         val loadedUids = loaded.mapNotNull { it.applicationInfo?.uid }.toSet()
-        selected = selected.intersect(loadedUids)
+        selection.retain(loadedUids)
         clientProcessesByUid =
             withContext(Dispatchers.IO) {
                 val uids = loadedUids.toIntArray()
@@ -209,10 +207,6 @@ private class AppsState(
     fun refresh() {
         refreshing = true
         refreshKey++
-    }
-
-    fun toggleSelected(uid: Int) {
-        selected = if (uid in selected) selected - uid else selected + uid
     }
 
     /** The switch moves with the tap and the read-back settles it. */
@@ -430,7 +424,7 @@ fun AppsScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            AppsTopBar(state, sort, filter, shown, grantedUids)
+            AppsTopBar(state, sort, filter, shown.mapNotNull { it.applicationInfo?.uid })
             FilterPills(filter)
             ListSearch(
                 query = state.query,
@@ -541,98 +535,24 @@ private fun AppsTopBar(
     state: AppsState,
     sort: AppSortState,
     filter: ListFilterState<PackageInfo>,
-    shown: List<PackageInfo>,
-    grantedUids: Set<Int>,
+    shown: List<Int>,
 ) {
-    val watch = LocalWatch.current
-    val selectAll = { state.selected = shown.mapNotNull { it.applicationInfo?.uid }.toSet() }
-    // A temporary grant counts, or Toggle all would grant it permanently rather than take it away.
-    val toggleAll: (() -> Unit)? =
-        if (shown.isEmpty()) null
-        else {
-            { state.pendingToggleAll = !shown.all { it.applicationInfo?.uid in grantedUids } }
-        }
-    when {
-        state.selectionMode -> AppsSelectionBar(state, selectAll)
-        watch -> WatchAppsBar(state, sort, filter, toggleAll)
-        else -> AppsBar(state, sort, filter, toggleAll)
+    if (state.selection.active) {
+        AppsSelectionBar(state, shown)
+    } else {
+        AppsBar(state, sort, filter)
     }
 }
 
-/** Pills on a phone, an overflow on a watch. */
 @Composable
-private fun AppsSelectionBar(state: AppsState, selectAll: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    SelectionTopBar(
-        title = stringResource(R.string.batch_selected_count, state.selected.size),
-        onClear = { state.selected = emptySet() },
-    ) {
-        if (LocalWatch.current) {
-            IconMenu(
-                icon = Icons.Filled.MoreVert,
-                contentDescription = null,
-                expanded = menu,
-                onExpandedChange = { menu = it },
-            ) {
-                fun closing(action: () -> Unit): () -> Unit = {
-                    action()
-                    menu = false
-                }
-                MenuItem(stringResource(R.string.select_all), onClick = closing(selectAll))
-                MenuItem(stringResource(R.string.grant), onClick = closing { state.pendingBatch = true })
-                MenuItem(
-                    stringResource(R.string.app_management_action_revoke),
-                    onClick = closing { state.pendingBatch = false },
-                )
-            }
-        } else {
-            PillButtonQuiet(onClick = selectAll) { Text(stringResource(R.string.select_all)) }
-            PillButtonQuiet(onClick = { state.pendingBatch = true }) { Text(stringResource(R.string.grant)) }
-            PillButtonQuiet(onClick = { state.pendingBatch = false }) {
-                Text(stringResource(R.string.app_management_action_revoke))
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun WatchAppsBar(
-    state: AppsState,
-    sort: AppSortState,
-    filter: ListFilterState<PackageInfo>,
-    toggleAll: (() -> Unit)?,
-) {
-    TopAppBar(
-        title = { Text(stringResource(R.string.apps), style = MaterialTheme.typography.titleMedium) },
-        windowInsets = watchTopAppBarInsets(),
-        actions = {
-            IconAction(Icons.Filled.Search, contentDescription = stringResource(R.string.search_apps)) {
-                if (state.searchOpen) state.query = ""
-                state.searchOpen = !state.searchOpen
-            }
-            FilterButton(filter)
-            AppDisplayButton(sort)
-            WatchMoreMenu(toggleAll)
-        },
-    )
-}
-
-@Composable
-private fun WatchMoreMenu(toggleAll: (() -> Unit)?) {
-    var menu by remember { mutableStateOf(false) }
-    if (toggleAll == null) return
-    IconMenu(
-        icon = Icons.Filled.MoreVert,
-        contentDescription = null,
-        expanded = menu,
-        onExpandedChange = { menu = it },
-    ) {
-        MenuItem(
-            stringResource(R.string.app_management_toggle_all),
-            onClick = {
-                menu = false
-                toggleAll()
+private fun AppsSelectionBar(state: AppsState, shown: List<Int>) {
+    val count = state.selection.targets(shown).size
+    SelectionTopBar(state.selection, shown) {
+        SelectionActions(
+            count,
+            SelectionAction(stringResource(R.string.grant), enabled = count > 0) { state.pendingBatch = true },
+            SelectionAction(stringResource(R.string.app_management_action_revoke), enabled = count > 0) {
+                state.pendingBatch = false
             },
         )
     }
@@ -640,18 +560,22 @@ private fun WatchMoreMenu(toggleAll: (() -> Unit)?) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppsBar(
-    state: AppsState,
-    sort: AppSortState,
-    filter: ListFilterState<PackageInfo>,
-    toggleAll: (() -> Unit)?,
-) {
+private fun AppsBar(state: AppsState, sort: AppSortState, filter: ListFilterState<PackageInfo>) {
+    val watch = LocalWatch.current
     TopAppBar(
-        title = { Text(stringResource(R.string.apps)) },
+        title = {
+            Text(
+                stringResource(R.string.apps),
+                style = if (watch) MaterialTheme.typography.titleMedium else LocalTextStyle.current,
+            )
+        },
         windowInsets = watchTopAppBarInsets(),
         actions = {
-            if (toggleAll != null) {
-                PillButtonQuiet(onClick = toggleAll) { Text(stringResource(R.string.app_management_toggle_all)) }
+            if (watch) {
+                IconAction(Icons.Filled.Search, contentDescription = stringResource(R.string.search_apps)) {
+                    if (state.searchOpen) state.query = ""
+                    state.searchOpen = !state.searchOpen
+                }
             }
             TelevisionRefreshButton(state.refreshing, state::refresh)
             FilterButton(filter)
@@ -660,7 +584,6 @@ private fun AppsBar(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppRow(state: AppsState, pi: PackageInfo, oneTime: Boolean) {
     val pm = LocalContext.current.packageManager
@@ -671,25 +594,15 @@ private fun AppRow(state: AppsState, pi: PackageInfo, oneTime: Boolean) {
         }
     // On for either kind of access, so turning it off revokes a temporary grant too.
     val granted = permanentGranted || oneTime
-    val selectionMode = state.selectionMode
-    val isSelected = uid in state.selected
+    val selectionMode = state.selection.active
+    val isSelected = state.selection.isSelected(uid)
     val processes = state.clientProcessesByUid[uid].orEmpty().filter { it.allowed }
     val expanded = state.expandedProcessUid == uid
 
-    SegmentedCard(
-        color =
-            if (selectionMode && isSelected) MaterialTheme.colorScheme.secondaryContainer
-            else MaterialTheme.colorScheme.surfaceContainerHigh
-    ) {
+    SelectionCard(isSelected) {
         Column {
             ListItem(
-                modifier =
-                    Modifier.combinedClickable(
-                        onClick = {
-                            if (selectionMode) state.toggleSelected(uid) else state.updateGrant(pi, !granted)
-                        },
-                        onLongClick = { state.toggleSelected(uid) },
-                    ),
+                modifier = Modifier.selectionClicks(state.selection, uid) { state.updateGrant(pi, !granted) },
                 leadingContent = { AppIcon(pi) },
                 content = {
                     Text(runCatching { pi.applicationInfo!!.loadLabel(pm).toString() }.getOrDefault(pi.packageName))
@@ -769,29 +682,16 @@ private fun AppsDialogs(state: AppsState, shown: List<PackageInfo>) {
         PermissionLimitedDialog(onDismiss = { state.permissionLimited = false })
     }
 
-    state.pendingToggleAll?.let { grant ->
-        BatchDialog(
-            grant = grant,
-            message = pluralStringResource(R.plurals.app_management_toggle_all_message, shown.size, shown.size),
-            onDismiss = { state.pendingToggleAll = null },
-            onConfirm = {
-                val target = shown.toList()
-                state.pendingToggleAll = null
-                state.applyBatch(grant, target)
-            },
-        )
-    }
-
     state.pendingBatch?.let { grant ->
+        val targets = state.selection.targets(shown.mapNotNull { it.applicationInfo?.uid }).toSet()
         BatchDialog(
             grant = grant,
-            message =
-                pluralStringResource(R.plurals.app_management_batch_message, state.selected.size, state.selected.size),
+            message = pluralStringResource(R.plurals.app_management_batch_message, targets.size, targets.size),
             onDismiss = { state.pendingBatch = null },
             onConfirm = {
-                val target = state.all.filter { it.applicationInfo?.uid in state.selected }
+                val target = shown.filter { it.applicationInfo?.uid in targets }
                 state.pendingBatch = null
-                state.selected = emptySet()
+                state.selection.clear()
                 state.applyBatch(grant, target)
             },
         )

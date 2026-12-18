@@ -23,9 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,7 +30,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -72,7 +68,6 @@ import moe.shizuku.manager.ui.component.ChoiceRow
 import moe.shizuku.manager.ui.component.ConfirmDialog
 import moe.shizuku.manager.ui.component.DoneDialog
 import moe.shizuku.manager.ui.component.EmptyMessage
-import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.PillButton
@@ -81,7 +76,6 @@ import moe.shizuku.manager.ui.component.ProgressDialog
 import moe.shizuku.manager.ui.component.RefreshBox
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SearchToggleButton
-import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.TelevisionRefreshButton
 import moe.shizuku.manager.ui.component.appLabel
@@ -92,6 +86,12 @@ import moe.shizuku.manager.ui.filter.FilterSheet
 import moe.shizuku.manager.ui.filter.ListFilter
 import moe.shizuku.manager.ui.filter.ListFilterState
 import moe.shizuku.manager.ui.filter.rememberListFilter
+import moe.shizuku.manager.ui.selection.SelectionAction
+import moe.shizuku.manager.ui.selection.SelectionActions
+import moe.shizuku.manager.ui.selection.SelectionCard
+import moe.shizuku.manager.ui.selection.SelectionState
+import moe.shizuku.manager.ui.selection.SelectionTopBar
+import moe.shizuku.manager.ui.selection.selectionClicks
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.InstalledPackages
 import moe.shizuku.manager.users.UserApps
@@ -117,13 +117,6 @@ private data class BulkOutcome(
     val label: String,
     val changed: Boolean,
 )
-
-/** What a bulk change acts on: the selected copies the list shows, in its order, never a pinned one. */
-internal fun bulkTargets(
-    shown: List<UserPackage>,
-    selected: Set<UserPackage>,
-    pinned: Set<UserPackage>,
-): List<UserPackage> = shown.filter { it in selected && it !in pinned }
 
 private data class BulkReport(
     val choice: AppOpChoice,
@@ -155,8 +148,7 @@ private class ManageState(private val context: Context, private val scope: Corou
     var searchOpen by mutableStateOf(false)
     var version by mutableIntStateOf(0)
     // While selecting, rows pick apps and the batch editor applies one app op to the set.
-    var selecting by mutableStateOf(false)
-    var selected by mutableStateOf<Set<UserPackage>>(emptySet())
+    val selection = SelectionState<UserPackage>()
     var pinned by mutableStateOf(PinnedApps.all())
     var bulkPicker by mutableStateOf(false)
     var bulkState by mutableStateOf<BulkState?>(null)
@@ -198,29 +190,19 @@ private class ManageState(private val context: Context, private val scope: Corou
         refreshKey++
     }
 
-    fun endSelection() {
-        selecting = false
-        selected = emptySet()
-    }
-
     /** Every row is one of [apps], so every row's copy is known. */
     fun copyOf(pi: PackageInfo): UserPackage = copies.getValue(pi)
 
-    fun toggleSelected(app: UserPackage) {
-        selected = if (app in selected) selected - app else selected + app
-    }
-
     fun togglePin(app: UserPackage) {
-        val nowPinned = PinnedApps.toggle(app)
-        pinned = if (nowPinned) pinned + app else pinned - app
-        if (nowPinned) selected = selected - app
+        pinned = if (PinnedApps.toggle(app)) pinned + app else pinned - app
     }
 
     fun beginBulk(choice: AppOpChoice, mode: OpMode, shown: List<PackageInfo>, label: (PackageInfo) -> String) {
         bulkPicker = false
         val labels = shown.associate { copyOf(it) to label(it) }
         val targets =
-            bulkTargets(shown.map(::copyOf), selected, pinned)
+            selection
+                .targets(shown.map(::copyOf), pinned)
                 .map { app -> BulkTarget(app, labels[app] ?: app.packageName) }
                 .sortedBy { it.label.lowercase() }
         if (targets.isNotEmpty()) {
@@ -241,7 +223,7 @@ private class ManageState(private val context: Context, private val scope: Corou
                 outcomes += BulkOutcome(target.app, target.label, changed)
                 bulkState = BulkState.Running(request, outcomes.size)
             }
-            endSelection()
+            selection.clear()
             bulkState = BulkState.Finished(BulkReport(request.choice, request.mode, outcomes))
         }
     }
@@ -293,8 +275,6 @@ fun ManageScreen(
             filtered.sortedForDisplay(sort.order) { appLabel(pm, it) }.sortedBy { state.copyOf(it) !in state.pinned }
         }
 
-    if (state.selecting) BackHandler(onBack = state::endSelection)
-
     val opened = open
     if (opened != null) {
         BackHandler { open = null }
@@ -308,7 +288,11 @@ fun ManageScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ManageTopBar(state, shown, sort, filter, onBack)
+        if (state.selection.active) {
+            ManageSelectionBar(state, shown.map(state::copyOf))
+        } else {
+            ManageTopBar(state, sort, filter, onBack)
+        }
         FilterPills(filter)
         ListSearch(
             query = state.query,
@@ -332,7 +316,7 @@ fun ManageScreen(
                             start = 16.dp,
                             top = 4.dp,
                             end = 16.dp,
-                            bottom = bottomPadding + if (state.selecting) SelectionBarHeight else 0.dp,
+                            bottom = bottomPadding,
                         ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -362,8 +346,6 @@ fun ManageScreen(
                 bottomPadding = bottomPadding,
                 modifier = Modifier.align(Alignment.BottomEnd),
             )
-
-            if (state.selecting) SelectionBar(state, Modifier.align(Alignment.BottomCenter))
         }
     }
 
@@ -371,7 +353,7 @@ fun ManageScreen(
 
     if (state.bulkPicker) {
         BulkOpDialog(
-            count = bulkTargets(shown.map(state::copyOf), state.selected, state.pinned).size,
+            count = state.selection.targets(shown.map(state::copyOf), state.pinned).size,
             onDismiss = { state.bulkPicker = false },
             onApply = { choice, mode -> state.beginBulk(choice, mode, shown) { appLabel(pm, it) } },
         )
@@ -396,13 +378,10 @@ fun ManageScreen(
     }
 }
 
-private val SelectionBarHeight = 88.dp
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ManageTopBar(
     state: ManageState,
-    shown: List<PackageInfo>,
     sort: AppSortState,
     filter: ListFilterState<PackageInfo>,
     onBack: (() -> Unit)?,
@@ -411,11 +390,7 @@ private fun ManageTopBar(
     TopAppBar(
         title = {
             Text(
-                if (state.selecting) {
-                    stringResource(R.string.batch_selected_count, state.selected.size)
-                } else {
-                    stringResource(R.string.app_ops)
-                },
+                stringResource(R.string.app_ops),
                 style = if (watch) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge,
                 maxLines = if (watch) 1 else Int.MAX_VALUE,
                 overflow = if (watch) TextOverflow.Ellipsis else TextOverflow.Clip,
@@ -423,57 +398,34 @@ private fun ManageTopBar(
         },
         windowInsets = watchTopAppBarInsets(),
         navigationIcon = {
-            if (state.selecting) {
-                IconAction(
-                    Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.manage_selection_close),
-                    onClick = state::endSelection,
-                )
-            } else if (onBack != null) {
-                BackButton(onClick = onBack)
-            }
+            if (onBack != null) BackButton(onClick = onBack)
         },
         actions = {
-            if (state.selecting) {
-                SelectAllButton(state, shown)
-            } else {
-                if (watch) {
-                    SearchToggleButton(
-                        open = state.searchOpen,
-                        onOpenChange = {
-                            state.searchOpen = it
-                            if (!it) state.query = ""
-                        },
-                        contentDescription = stringResource(R.string.search_apps),
-                    )
-                }
-                IconAction(
-                    Icons.Filled.Checklist,
-                    contentDescription = stringResource(R.string.manage_select),
-                    enabled = shown.isNotEmpty(),
-                ) {
-                    state.selecting = true
-                }
-                TelevisionRefreshButton(state.refreshing, state::refresh)
-                FilterButton(filter)
-                AppDisplayButton(sort)
+            if (watch) {
+                SearchToggleButton(
+                    open = state.searchOpen,
+                    onOpenChange = {
+                        state.searchOpen = it
+                        if (!it) state.query = ""
+                    },
+                    contentDescription = stringResource(R.string.search_apps),
+                )
             }
+            TelevisionRefreshButton(state.refreshing, state::refresh)
+            FilterButton(filter)
+            AppDisplayButton(sort)
         },
     )
 }
 
-/** Scoped to what is shown, so a search or filter picks the subset. */
 @Composable
-private fun SelectAllButton(state: ManageState, shown: List<PackageInfo>) {
-    val selectableNames = shown.map(state::copyOf).filterNotTo(HashSet()) { it in state.pinned }
-    val allShownSelected = selectableNames.isNotEmpty() && state.selected.containsAll(selectableNames)
-    IconAction(
-        Icons.Filled.SelectAll,
-        contentDescription =
-            stringResource(if (allShownSelected) R.string.manage_clear_selection else R.string.manage_select_all),
-        enabled = selectableNames.isNotEmpty(),
-    ) {
-        state.selected = if (allShownSelected) state.selected - selectableNames else state.selected + selectableNames
+private fun ManageSelectionBar(state: ManageState, shown: List<UserPackage>) {
+    val count = state.selection.targets(shown, state.pinned).size
+    SelectionTopBar(state.selection, shown) {
+        SelectionActions(
+            count,
+            SelectionAction(stringResource(R.string.set_app_op), enabled = count > 0) { state.bulkPicker = true },
+        )
     }
 }
 
@@ -481,9 +433,11 @@ private fun SelectAllButton(state: ManageState, shown: List<PackageInfo>) {
 private fun ManageRow(state: ManageState, pi: PackageInfo, app: UserPackage, removed: Boolean, onOpen: () -> Unit) {
     val pm = LocalContext.current.packageManager
     val isPinned = app in state.pinned
-    SegmentedCard {
+    val selected = state.selection.isSelected(app)
+    SelectionCard(selected) {
         SegmentedListItem(
-            onClick = { if (state.selecting) state.toggleSelected(app) else onOpen() },
+            modifier = Modifier.selectionClicks(state.selection, app, onOpen),
+            focusableOnTelevision = false,
             leadingContent = {
                 // No icon to load; the space keeps the labels aligned.
                 if (removed) Box(modifier = Modifier.padding(20.dp)) else AppIcon(pi)
@@ -508,7 +462,7 @@ private fun ManageRow(state: ManageState, pi: PackageInfo, app: UserPackage, rem
                                 },
                         )
                     }
-                    if (!state.selecting) {
+                    if (!state.selection.active) {
                         Icon(
                             Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
@@ -518,8 +472,8 @@ private fun ManageRow(state: ManageState, pi: PackageInfo, app: UserPackage, rem
                 }
             },
             trailingContent =
-                if (state.selecting) {
-                    { Checkbox(checked = app in state.selected, onCheckedChange = null) }
+                if (state.selection.active) {
+                    { Checkbox(checked = selected, onCheckedChange = null) }
                 } else {
                     null
                 },
@@ -535,31 +489,6 @@ private fun emptyManageRes(query: String, filter: ListFilter): Int =
         filter.clauses.isNotEmpty() -> R.string.manage_filter_empty
         else -> R.string.manage_empty
     }
-
-@Composable
-private fun SelectionBar(state: ManageState, modifier: Modifier) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        tonalElevation = 4.dp,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.batch_selected_count, state.selected.size),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f),
-            )
-            PillButton(
-                onClick = { state.bulkPicker = true },
-                enabled = state.selected.isNotEmpty(),
-            ) {
-                Text(stringResource(R.string.set_app_op))
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
