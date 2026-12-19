@@ -124,7 +124,6 @@ import moe.shizuku.manager.ui.screen.AccessibilityScreen
 import moe.shizuku.manager.ui.screen.ActivitiesScreen
 import moe.shizuku.manager.ui.screen.AppToggleFeature
 import moe.shizuku.manager.ui.screen.AppsScreen
-import moe.shizuku.manager.ui.screen.CatalogScreen
 import moe.shizuku.manager.ui.screen.DeviceInfoScreen
 import moe.shizuku.manager.ui.screen.DisplayScreen
 import moe.shizuku.manager.ui.screen.FilesScreen
@@ -184,10 +183,7 @@ enum class Detail(
     INTENTS,
     HEALTH_CHECK,
     ACCESSIBILITY,
-    QUICK_TILES,
-
-    /** The module index, shown here only when there is no browser to open it in. */
-    MORE_APPS;
+    QUICK_TILES;
 
     companion object {
         fun of(feature: AppToggleFeature): Detail? = entries.firstOrNull { it.feature == feature }
@@ -351,7 +347,6 @@ private fun DetailScreen(detail: Detail, closeDetail: () -> Unit) {
         ROTATION -> RotationScreen(bottomPadding = 0.dp, onBack = closeDetail)
         POWER -> PowerScreen(bottomPadding = 0.dp, onBack = closeDetail)
         LOG -> LogScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        MORE_APPS -> CatalogScreen(onBack = closeDetail)
         STEALTH -> StealthScreen(onBack = closeDetail)
         TERMINAL -> TerminalScreen(onBack = closeDetail)
         INTENTS -> IntentsScreen(onBack = closeDetail)

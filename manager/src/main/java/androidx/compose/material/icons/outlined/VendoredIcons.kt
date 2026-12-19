@@ -240,14 +240,6 @@ val Icons.Outlined.Edit: ImageVector
         _ic_mi_outlined_edit
             ?: vendoredIcon(R.drawable.ic_mi_outlined_edit, "ic_mi_outlined_edit").also { _ic_mi_outlined_edit = it }
 
-private var _ic_mi_outlined_extension: ImageVector? = null
-val Icons.Outlined.Extension: ImageVector
-    get() =
-        _ic_mi_outlined_extension
-            ?: vendoredIcon(R.drawable.ic_mi_outlined_extension, "ic_mi_outlined_extension").also {
-                _ic_mi_outlined_extension = it
-            }
-
 private var _ic_mi_outlined_file_open: ImageVector? = null
 val Icons.Outlined.FileOpen: ImageVector
     get() =
@@ -589,12 +581,6 @@ val Icons.Outlined.Sort: ImageVector
         _ic_mi_outlined_sort
             ?: vendoredIcon(R.drawable.ic_mi_outlined_sort, "ic_mi_outlined_sort").also { _ic_mi_outlined_sort = it }
 
-private var _ic_mi_outlined_star: ImageVector? = null
-val Icons.Outlined.Star: ImageVector
-    get() =
-        _ic_mi_outlined_star
-            ?: vendoredIcon(R.drawable.ic_mi_outlined_star, "ic_mi_outlined_star").also { _ic_mi_outlined_star = it }
-
 private var _ic_mi_outlined_star_border: ImageVector? = null
 val Icons.Outlined.StarBorder: ImageVector
     get() =
@@ -608,6 +594,14 @@ val Icons.Outlined.Stop: ImageVector
     get() =
         _ic_mi_outlined_stop
             ?: vendoredIcon(R.drawable.ic_mi_outlined_stop, "ic_mi_outlined_stop").also { _ic_mi_outlined_stop = it }
+
+private var _ic_mi_outlined_storefront: ImageVector? = null
+val Icons.Outlined.Storefront: ImageVector
+    get() =
+        _ic_mi_outlined_storefront
+            ?: vendoredIcon(R.drawable.ic_mi_outlined_storefront, "ic_mi_outlined_storefront").also {
+                _ic_mi_outlined_storefront = it
+            }
 
 private var _ic_mi_outlined_system_update: ImageVector? = null
 val Icons.Outlined.SystemUpdate: ImageVector

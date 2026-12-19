@@ -48,6 +48,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.SaveAlt
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Translate
@@ -1086,6 +1087,13 @@ private fun AboutSection(state: SettingsState) {
                 },
             )
         }
+        LinkItem(
+            Icons.Outlined.Storefront,
+            R.string.settings_shizustore,
+            stringResource(R.string.settings_shizustore_note),
+        ) {
+            openShizuStore(context)
+        }
         LinkItem(Icons.Outlined.MenuBook, R.string.settings_help, null) {
             CustomTabsHelper.launchUrlOrCopy(context, resources.getString(R.string.help_url))
         }
@@ -1125,6 +1133,18 @@ private fun AboutSection(state: SettingsState) {
             onDismiss = { state.updateOffer = null },
         )
     }
+}
+
+private const val SHIZUSTORE_PACKAGE = "me.timschneeberger.shizustore"
+private const val SHIZUSTORE_URL = "https://f-droid.org/packages/me.timschneeberger.shizustore/"
+
+/**
+ * ShizuStore itself when it is installed, else its F-Droid page. It has a launcher entry, so the manifest's launcher
+ * query already makes it visible to `getLaunchIntentForPackage`.
+ */
+private fun openShizuStore(context: Context) {
+    val launch = context.packageManager.getLaunchIntentForPackage(SHIZUSTORE_PACKAGE)
+    if (launch != null) context.startActivity(launch) else CustomTabsHelper.launchUrlOrCopy(context, SHIZUSTORE_URL)
 }
 
 @Composable

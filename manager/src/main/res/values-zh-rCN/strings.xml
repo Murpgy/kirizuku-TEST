@@ -141,7 +141,6 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="apps">应用</string>
     <string name="shell" tools:ignore="DuplicateStrings">Shell</string>
     <string name="tab_labs">实验室</string>
-    <string name="more_apps">更多应用</string>
     <string name="firewall">防火墙</string>
     <string name="tab_autostart">禁止自启动</string>
     <string name="allowed">已允许</string>
@@ -482,24 +481,8 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="tools_stealth">隐身模式</string>
     <string name="modules">模块</string>
     <string name="find_modules">查找模块</string>
-    <string name="catalog_search">搜索应用、主题、语言…</string>
-    <string name="catalog_filter_category">分类</string>
-    <string name="catalog_filter_all_categories">全部分类</string>
-    <string name="catalog_updated_any">任何时间</string>
-    <string name="catalog_updated_last_7">最近 7 天</string>
-    <string name="catalog_updated_last_30">最近 30 天</string>
-    <string name="catalog_updated_last_90">最近 90 天</string>
-    <string name="catalog_sort_updated">最近更新</string>
-    <string name="catalog_sort_stars">星标最多</string>
-    <string name="catalog_sort_name">名称 A-Z</string>
-    <string name="catalog_sort_released">最新发布</string>
-    <string name="catalog_sort_added">最新添加</string>
-    <string name="catalog_latest_release">最新版本：%1$s</string>
     <string name="catalog_no_release">无版本发布</string>
-    <string name="catalog_no_apk">此版本中没有 APK</string>
     <string name="catalog_apk_installed">已安装 %1$s</string>
-    <string name="catalog_install_failed">无法开始安装。</string>
-    <string name="catalog_view_github">在 GitHub 上查看</string>
     <string name="retry">重试</string>
     <string name="modules_repo_error">无法加载仓库。</string>
     <string name="modules_repo_by_author">作者：%1$s</string>
@@ -811,6 +794,8 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="settings_source_code_note">github.com/kasimeka/kirizuku</string>
     <string name="settings_sponsor">赞助 kirizuku</string>
     <string name="settings_sponsor_note">通过 GitHub Sponsors 支持它的开发</string>
+    <string name="settings_shizustore">查找 Shizuku 应用</string>
+    <string name="settings_shizustore_note">在 ShizuStore 中查找，这是一个支持自动更新的 Shizuku 应用商店</string>
     <string name="settings_legacy_pairing">旧版配对</string>
     <string name="settings_legacy_pairing_summary">在对话框中输入配对码，而不是通过通知</string>
     <string name="bug_report_dialog_before_reporting">首先，请执行以下操作：</string>

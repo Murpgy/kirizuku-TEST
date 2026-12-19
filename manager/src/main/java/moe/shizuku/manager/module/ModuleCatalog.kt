@@ -1,7 +1,6 @@
 package moe.shizuku.manager.module
 
 import java.io.IOException
-import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
@@ -22,14 +21,8 @@ data class ModuleRepo(
     val description: String = "",
     @SerialName("stargazers_count") val stars: Int = 0,
     val language: String? = null,
-    @SerialName("updated_at") val updatedAt: String = "",
     val owner: Owner? = null,
     @SerialName("default_branch") val defaultBranch: String = "",
-    // The directory's own fields beyond GitHub's, for its filters and sort orders.
-    val category: String = "",
-    @SerialName("added_at") val addedAt: String = "",
-    val topics: List<String> = emptyList(),
-    val release: RepoRelease? = null,
 ) {
     @Serializable
     data class Owner(
@@ -37,22 +30,11 @@ data class ModuleRepo(
         @SerialName("avatar_url") val avatarUrl: String = "",
     )
 
-    @Serializable
-    data class RepoRelease(
-        val tag: String = "",
-        val name: String = "",
-        @SerialName("published_at") val publishedAt: String = "",
-        @SerialName("apk_url") val apkUrl: String = "",
-    )
-
     val name: String
         get() = fullName.substringAfter('/')
 
     val avatarUrl: String?
         get() = owner?.avatarUrl?.takeIf { it.isNotEmpty() }
-
-    val releasedAt: String
-        get() = release?.publishedAt.orEmpty()
 }
 
 @Serializable private data class RepoSearch(val items: List<ModuleRepo> = emptyList())
@@ -72,12 +54,8 @@ data class Release(
         get() = assets.firstOrNull { it.name.endsWith(".zip", ignoreCase = true) }
 }
 
-/**
- * No GitHub token: the index is a plain file, and the API's 60 calls an hour unauthenticated is enough for browsing.
- */
+/** No GitHub token: the API's 60 calls an hour unauthenticated is enough for browsing. */
 object ModuleCatalog {
-
-    const val INDEX_URL = "https://raw.githubusercontent.com/rushiranpise/shizuku-modules/main/data/repos.json"
 
     /** Tried after a direct request fails; only gh-proxy serves the API. Only public URLs, never a credential. */
     private const val GH_PROXY = "https://gh-proxy.com/"
@@ -162,20 +140,10 @@ object ModuleCatalog {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun index(url: String = INDEX_URL): List<ModuleRepo> =
-        withContext(Dispatchers.IO) { json.decodeFromString(get(url)) }
-
     /** Null for an error or anything that is not an update. */
     suspend fun updateManifest(url: String): ModuleUpdate? =
         withContext(Dispatchers.IO) {
             runCatching { json.decodeFromString<ModuleUpdate>(get(url)) }.getOrNull()
-        }
-
-    /** For tens of megabytes headed for the shell's directory, without a copy in between. */
-    suspend fun <T> stream(url: String, consume: suspend (InputStream) -> T): T =
-        withContext(Dispatchers.IO) {
-            firstReachable(url, "The download could not be reached.") { open(it) }
-                .use { answer -> answer.byteStream().use { stream -> consume(stream) } }
         }
 
     /** Held whole: a module is a few hundred kilobytes at most. */

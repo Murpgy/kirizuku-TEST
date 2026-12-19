@@ -101,14 +101,6 @@ val Icons.Filled.DeleteSweep: ImageVector
                 _ic_mi_filled_delete_sweep = it
             }
 
-private var _ic_mi_filled_download: ImageVector? = null
-val Icons.Filled.Download: ImageVector
-    get() =
-        _ic_mi_filled_download
-            ?: vendoredIcon(R.drawable.ic_mi_filled_download, "ic_mi_filled_download").also {
-                _ic_mi_filled_download = it
-            }
-
 private var _ic_mi_filled_filter_list: ImageVector? = null
 val Icons.Filled.FilterList: ImageVector
     get() =

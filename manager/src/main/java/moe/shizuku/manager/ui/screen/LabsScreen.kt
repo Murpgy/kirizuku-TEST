@@ -21,7 +21,6 @@ import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhoneAndroid
@@ -124,7 +123,6 @@ fun LabsScreen(bottomPadding: Dp, active: Boolean = true, onOpenDetail: (Detail)
             LabEntry(R.string.tab_wifi_passwords, Icons.Outlined.Wifi, WIFI_PASSWORDS),
             LabEntry(R.string.tab_files, Icons.Outlined.FolderOpen, FILES),
             LabEntry(R.string.tab_install, Icons.Outlined.Android, INSTALL),
-            LabEntry(R.string.more_apps, Icons.Outlined.Extension, MORE_APPS),
         )
 
     // By translated name, so a new row lands where its name goes.
