@@ -1,4 +1,4 @@
-package moe.shizuku.manager.ui.screen
+package moe.shizuku.manager.toolbox.install
 
 import android.content.ComponentName
 import android.content.Context
@@ -60,8 +60,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.files.PrivilegedFiles
-import moe.shizuku.manager.install.AppInstall
-import moe.shizuku.manager.install.PackageInspect
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.IconAction

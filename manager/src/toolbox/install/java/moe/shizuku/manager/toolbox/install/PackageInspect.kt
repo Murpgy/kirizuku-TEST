@@ -1,4 +1,4 @@
-package moe.shizuku.manager.install
+package moe.shizuku.manager.toolbox.install
 
 import android.content.Context
 import android.content.pm.PackageManager

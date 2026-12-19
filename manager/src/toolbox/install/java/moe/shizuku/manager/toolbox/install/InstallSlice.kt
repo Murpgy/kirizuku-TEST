@@ -7,7 +7,6 @@ import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.R
 import moe.shizuku.manager.toolbox.ApkInstaller
 import moe.shizuku.manager.toolbox.ToolboxSlice
-import moe.shizuku.manager.ui.screen.InstallerScreen
 
 object InstallSlice : ToolboxSlice {
     override val route = "install"
