@@ -1,4 +1,4 @@
-package moe.shizuku.manager.ui.screen
+package moe.shizuku.manager.toolbox.display
 
 import android.content.Context
 import android.widget.Toast

@@ -61,6 +61,8 @@ android {
     }
     lint {
         lintConfig = file("lint.xml")
+        // A string two slices share stays in main, so a build without both has it unused; the full build checks it.
+        if (builtSlices.size < toolboxSlices.size) disable += "UnusedResources"
     }
     namespace = "moe.shizuku.manager"
     defaultConfig {

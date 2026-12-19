@@ -1,4 +1,4 @@
-package moe.shizuku.manager.ui.screen
+package moe.shizuku.manager.toolbox.power
 
 import android.widget.Toast
 import androidx.annotation.StringRes
