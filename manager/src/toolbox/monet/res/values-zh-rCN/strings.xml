@@ -1,6 +1,5 @@
 <!-- DuplicateStrings: Chinese uses one word where English has several (apply, apps and app are all 应用). -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="DuplicateStrings">
-    <string name="monet_title">系统颜色</string>
     <string name="monet_description">选择 Android 生成系统调色板所用的颜色和样式。在隐藏了此设置或不再跟随壁纸的 ROM 上也能使用。</string>
     <string name="monet_applied_now">当前应用</string>
     <string name="monet_applied_reading">正在读取设置…</string>

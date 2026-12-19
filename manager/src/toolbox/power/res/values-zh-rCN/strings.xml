@@ -1,7 +1,7 @@
 <!-- DuplicateStrings: Chinese uses one word where English has several (apply, apps and app are all 应用). -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="DuplicateStrings">
-    <string name="tab_power">电源</string>
-    <string name="power_description">无需使用手机按键即可重启或关闭屏幕。</string>
+    <string name="tab_power">电源菜单</string>
+    <string name="power_description">无需使用手机按键即可重启、关机或关闭屏幕，也可重启到恢复模式或 Bootloader。</string>
     <string name="power_needs_shizuku">请先启动 Shizuku 再使用这些选项。</string>
     <string name="power_reboot">重启</string>
     <string name="power_reboot_summary">重启手机。</string>

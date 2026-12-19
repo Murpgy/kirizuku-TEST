@@ -1,6 +1,6 @@
 <!-- DuplicateStrings: Chinese uses one word where English has several (apply, apps and app are all 应用). -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="DuplicateStrings">
-    <string name="power_thermal_title">电源与温控</string>
+    <string name="power_thermal_title">性能与降频</string>
     <string name="power_thermal_description">切换 Android 和 MIUI 的性能模式，并查看造成降频的 CPU 频率上限和温度。页面打开时每 2 秒刷新一次读数。</string>
     <string name="power_read_failed">无法获取读数。</string>
     <string name="power_mode_title">性能模式</string>

@@ -1,5 +1,5 @@
 <resources>
-    <string name="monet_title">System colors</string>
+    <string name="monet_title" translatable="false">Monet</string>
     <string name="monet_description">Choose the color and style Android builds the system palette from. This also works on ROMs that hide the setting or stop following the wallpaper.</string>
     <string name="monet_applied_now">Applied now</string>
     <string name="monet_applied_reading">Reading the setting…</string>
