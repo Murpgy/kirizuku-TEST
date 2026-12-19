@@ -45,13 +45,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.HomeRepairService
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.HomeRepairService
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -123,6 +123,7 @@ import moe.shizuku.manager.ui.component.televisionFocusShape
 import moe.shizuku.manager.ui.screen.AccessibilityScreen
 import moe.shizuku.manager.ui.screen.ActivitiesScreen
 import moe.shizuku.manager.ui.screen.AppToggleFeature
+import moe.shizuku.manager.ui.screen.AppToggleScreen
 import moe.shizuku.manager.ui.screen.AppsScreen
 import moe.shizuku.manager.ui.screen.DeviceInfoScreen
 import moe.shizuku.manager.ui.screen.DisplayScreen
@@ -132,8 +133,6 @@ import moe.shizuku.manager.ui.screen.HealthCheckScreen
 import moe.shizuku.manager.ui.screen.HomeScreen
 import moe.shizuku.manager.ui.screen.InstallerScreen
 import moe.shizuku.manager.ui.screen.IntentsScreen
-import moe.shizuku.manager.ui.screen.LabsScreen
-import moe.shizuku.manager.ui.screen.LabsToggleScreen
 import moe.shizuku.manager.ui.screen.LogScreen
 import moe.shizuku.manager.ui.screen.ManageScreen
 import moe.shizuku.manager.ui.screen.ModulesScreen
@@ -145,6 +144,7 @@ import moe.shizuku.manager.ui.screen.SettingsScreen
 import moe.shizuku.manager.ui.screen.ShellScreen
 import moe.shizuku.manager.ui.screen.StealthScreen
 import moe.shizuku.manager.ui.screen.TerminalScreen
+import moe.shizuku.manager.ui.screen.ToolboxScreen
 import moe.shizuku.manager.ui.screen.WifiPasswordsScreen
 import moe.shizuku.manager.ui.theme.LocalAmoledTheme
 import moe.shizuku.manager.ui.theme.LocalTelevision
@@ -215,7 +215,7 @@ private enum class Page(
     HOME(R.string.tab_home, Icons.Filled.Home, Icons.Outlined.Home),
     APPS(R.string.apps, Icons.Filled.AdminPanelSettings, Icons.Outlined.AdminPanelSettings),
     MODULES(R.string.modules, Icons.Filled.Layers, Icons.Outlined.Layers),
-    LABS(R.string.tab_labs, Icons.Filled.Science, Icons.Outlined.Science),
+    TOOLBOX(R.string.tab_toolbox, Icons.Filled.HomeRepairService, Icons.Outlined.HomeRepairService),
     SETTINGS(R.string.settings, Icons.Filled.Settings, Icons.Outlined.Settings),
 }
 
@@ -334,7 +334,7 @@ private fun DetailScreen(detail: Detail, closeDetail: () -> Unit) {
         HIDE_ACCESSIBILITY,
         HIDE_PRIVATE_DNS,
         HIDE_VPN ->
-            LabsToggleScreen(feature = requireNotNull(detail.feature), bottomPadding = 0.dp, onBack = closeDetail)
+            AppToggleScreen(feature = requireNotNull(detail.feature), bottomPadding = 0.dp, onBack = closeDetail)
         DEVICE_INFO -> DeviceInfoScreen(bottomPadding = 0.dp, onBack = closeDetail)
         FORCE_DARK -> ForceDarkScreen(bottomPadding = 0.dp, onBack = closeDetail)
         RINGER_LOCK -> RingerLockScreen(bottomPadding = 0.dp, onBack = closeDetail)
@@ -561,7 +561,7 @@ private fun PhonePage(
                 active = active,
                 onFullscreenChange = onModulesFullscreenChange,
             )
-        LABS -> LabsScreen(bottomPadding = bottomPadding, active = active, onOpenDetail = onOpenDetail)
+        TOOLBOX -> ToolboxScreen(bottomPadding = bottomPadding, active = active, onOpenDetail = onOpenDetail)
         SETTINGS ->
             SettingsScreen(
                 bottomPadding = bottomPadding,
@@ -974,7 +974,7 @@ private fun TelevisionPage(
             )
         // The rail stays over a module's full screen: it covers nothing of it.
         MODULES -> ModulesScreen(bottomPadding = 0.dp, active = true, onFullscreenChange = {})
-        LABS -> LabsScreen(bottomPadding = 0.dp, onOpenDetail = onOpenDetail)
+        TOOLBOX -> ToolboxScreen(bottomPadding = 0.dp, onOpenDetail = onOpenDetail)
         SETTINGS -> SettingsScreen(bottomPadding = 0.dp, onOpenDetail = onOpenDetail, onRunSetup = onRunSetup)
     }
 }

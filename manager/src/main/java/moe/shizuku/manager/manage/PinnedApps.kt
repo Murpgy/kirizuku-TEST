@@ -9,7 +9,7 @@ import moe.shizuku.manager.users.putUserPackages
 import moe.shizuku.manager.users.withoutUsers
 
 /**
- * Apps that bulk changes in Labs leave alone.
+ * Apps that bulk changes in the Toolbox leave alone.
  *
  * A pin is a property of the app rather than of one list: somebody who pins an app does not want it silently changed by
  * an "all" action, whichever list they are looking at. The set is stored beside the other settings, so a backup carries

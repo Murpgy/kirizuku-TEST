@@ -112,7 +112,7 @@ abstract class LabTileService(private val switch: LabSwitch) : TileService() {
                     UNKNOWN -> Tile.STATE_UNAVAILABLE
                 }
             tile.label = getString(switch.label)
-            // The very icon the Labs screen draws, rasterized at the size a tile wants.
+            // The very icon the Toolbox screen draws, rasterized at the size a tile wants.
             val size = (24 * resources.displayMetrics.density).toInt().coerceAtLeast(1)
             tile.icon = Icon.createWithBitmap(SwitchIcon.bitmap(switch.image, size))
             tile.subtitle = getString(look.label)

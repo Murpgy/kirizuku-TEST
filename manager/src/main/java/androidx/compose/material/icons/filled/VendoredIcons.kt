@@ -115,6 +115,14 @@ val Icons.Filled.Home: ImageVector
         _ic_mi_filled_home
             ?: vendoredIcon(R.drawable.ic_mi_filled_home, "ic_mi_filled_home").also { _ic_mi_filled_home = it }
 
+private var _ic_mi_filled_home_repair_service: ImageVector? = null
+val Icons.Filled.HomeRepairService: ImageVector
+    get() =
+        _ic_mi_filled_home_repair_service
+            ?: vendoredIcon(R.drawable.ic_mi_filled_home_repair_service, "ic_mi_filled_home_repair_service").also {
+                _ic_mi_filled_home_repair_service = it
+            }
+
 private var _ic_mi_filled_keyboard_arrow_down: ImageVector? = null
 val Icons.Filled.KeyboardArrowDown: ImageVector
     get() =
@@ -158,12 +166,6 @@ val Icons.Filled.Refresh: ImageVector
     get() =
         _ic_mi_filled_refresh
             ?: vendoredIcon(R.drawable.ic_mi_filled_refresh, "ic_mi_filled_refresh").also { _ic_mi_filled_refresh = it }
-
-private var _ic_mi_filled_science: ImageVector? = null
-val Icons.Filled.Science: ImageVector
-    get() =
-        _ic_mi_filled_science
-            ?: vendoredIcon(R.drawable.ic_mi_filled_science, "ic_mi_filled_science").also { _ic_mi_filled_science = it }
 
 private var _ic_mi_filled_search: ImageVector? = null
 val Icons.Filled.Search: ImageVector

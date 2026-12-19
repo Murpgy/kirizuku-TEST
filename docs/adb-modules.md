@@ -283,8 +283,8 @@ The card's install takes the newest release and installs the **first asset endin
 attach one zip to the release (a repository with several zips, or none, will not install as
 expected).
 
-The **More apps** list under Labs is a different thing: it is a directory of apps that use Shizuku,
-not of modules.
+Apps that use Shizuku are a different thing: **Find Shizuku apps** in Settings opens ShizuStore for
+those.
 
 To test a module by hand, the button on the modules screen installs any zip from the file picker.
 

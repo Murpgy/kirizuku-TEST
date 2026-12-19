@@ -286,6 +286,14 @@ val Icons.Outlined.Home: ImageVector
         _ic_mi_outlined_home
             ?: vendoredIcon(R.drawable.ic_mi_outlined_home, "ic_mi_outlined_home").also { _ic_mi_outlined_home = it }
 
+private var _ic_mi_outlined_home_repair_service: ImageVector? = null
+val Icons.Outlined.HomeRepairService: ImageVector
+    get() =
+        _ic_mi_outlined_home_repair_service
+            ?: vendoredIcon(R.drawable.ic_mi_outlined_home_repair_service, "ic_mi_outlined_home_repair_service").also {
+                _ic_mi_outlined_home_repair_service = it
+            }
+
 private var _ic_mi_outlined_image: ImageVector? = null
 val Icons.Outlined.Image: ImageVector
     get() =
@@ -497,14 +505,6 @@ val Icons.Outlined.SaveAlt: ImageVector
         _ic_mi_outlined_save_alt
             ?: vendoredIcon(R.drawable.ic_mi_outlined_save_alt, "ic_mi_outlined_save_alt").also {
                 _ic_mi_outlined_save_alt = it
-            }
-
-private var _ic_mi_outlined_science: ImageVector? = null
-val Icons.Outlined.Science: ImageVector
-    get() =
-        _ic_mi_outlined_science
-            ?: vendoredIcon(R.drawable.ic_mi_outlined_science, "ic_mi_outlined_science").also {
-                _ic_mi_outlined_science = it
             }
 
 private var _ic_mi_outlined_screen_lock_landscape: ImageVector? = null

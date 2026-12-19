@@ -28,9 +28,9 @@ import rikka.shizuku.Shizuku
  * A file the user can keep of everything they configured, and put back after a reinstall.
  *
  * The preference files are written by name rather than through the app's own getters, because this has to include the
- * Labs lists, the accessibility locks and the shell's bookmarks, and not the shell's history. Runtime bookkeeping - the
- * auth token, the ADB key, the last port, the last boot, the hiding originals - is left out on purpose: those are facts
- * about this install, not settings.
+ * Toolbox lists, the accessibility locks and the shell's bookmarks, and not the shell's history. Runtime bookkeeping -
+ * the auth token, the ADB key, the last port, the last boot, the hiding originals - is left out on purpose: those are
+ * facts about this install, not settings.
  */
 object SettingsBackup {
 

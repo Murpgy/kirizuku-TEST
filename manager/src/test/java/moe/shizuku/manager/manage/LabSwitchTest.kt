@@ -44,7 +44,7 @@ class LabSwitchTest {
         assertTrue("a switch without a label", labels.none { it == 0 })
         assertEquals("two switches share a label", labels.size, labels.toSet().size)
 
-        // One mark per switch, named after the Material icon the Labs screen draws: a tile is found
+        // One mark per switch, named after the Material icon the Toolbox screen draws: a tile is found
         // by its icon in a grid of them, and six hiding settings that all showed the same eye were
         // six tiles nobody could tell apart without reading them.
         assertEquals("two switches share an icon", icons.size, icons.toSet().size)

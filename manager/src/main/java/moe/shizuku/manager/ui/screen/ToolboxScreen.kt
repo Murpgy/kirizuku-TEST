@@ -75,7 +75,7 @@ private val ActiveGreen = Color(0xFF34C759)
 
 /** The screens that are gone to rather than lived in, as one list instead of a tab each. */
 @Composable
-fun LabsScreen(bottomPadding: Dp, active: Boolean = true, onOpenDetail: (Detail) -> Unit) {
+fun ToolboxScreen(bottomPadding: Dp, active: Boolean = true, onOpenDetail: (Detail) -> Unit) {
     val context = LocalContext.current
 
     // Re-read on every return to the tab, which is when a change made in a list is about to be looked at.
@@ -97,32 +97,32 @@ fun LabsScreen(bottomPadding: Dp, active: Boolean = true, onOpenDetail: (Detail)
     }
     val entries =
         listOfNotNull(
-            LabEntry(R.string.app_ops, Icons.Outlined.AdminPanelSettings, APP_OPS),
-            LabEntry(R.string.shell, Icons.Outlined.Terminal, SHELL),
-            LabEntry(AppToggleFeature.FIREWALL.titleRes, AppToggleFeature.FIREWALL.icon, FIREWALL).takeIf {
+            ToolboxEntry(R.string.app_ops, Icons.Outlined.AdminPanelSettings, APP_OPS),
+            ToolboxEntry(R.string.shell, Icons.Outlined.Terminal, SHELL),
+            ToolboxEntry(AppToggleFeature.FIREWALL.titleRes, AppToggleFeature.FIREWALL.icon, FIREWALL).takeIf {
                 firewallAvailable
             },
-            LabEntry(
+            ToolboxEntry(
                 AppToggleFeature.AUTOSTART.titleRes,
                 AppToggleFeature.AUTOSTART.icon,
                 AUTOSTART,
             ),
-            LabEntry(R.string.tab_log, Icons.AutoMirrored.Outlined.ReceiptLong, LOG),
-            LabEntry(R.string.tab_device_info, Icons.Outlined.PhoneAndroid, DEVICE_INFO),
-            LabEntry(R.string.tab_force_dark, Icons.Outlined.DarkMode, FORCE_DARK),
+            ToolboxEntry(R.string.tab_log, Icons.AutoMirrored.Outlined.ReceiptLong, LOG),
+            ToolboxEntry(R.string.tab_device_info, Icons.Outlined.PhoneAndroid, DEVICE_INFO),
+            ToolboxEntry(R.string.tab_force_dark, Icons.Outlined.DarkMode, FORCE_DARK),
             // `cmd audio set-ringer-mode` arrived with Android 15.
-            LabEntry(R.string.sound_lock, Icons.Outlined.Lock, RINGER_LOCK).takeIf { RingerLock.isSupported() },
-            LabEntry(R.string.tab_accessibility, Icons.Outlined.AccessibilityNew, ACCESSIBILITY),
-            LabEntry(R.string.tab_activities, Icons.Outlined.Widgets, ACTIVITIES),
-            LabEntry(R.string.labs_quick_tiles, Icons.Outlined.Tune, QUICK_TILES),
-            LabEntry(R.string.tab_power, Icons.Outlined.PowerSettingsNew, POWER),
-            LabEntry(R.string.tab_display, Icons.Outlined.AspectRatio, DISPLAY),
-            LabEntry(R.string.rotation, Icons.Outlined.ScreenRotation, ROTATION).takeIf {
+            ToolboxEntry(R.string.sound_lock, Icons.Outlined.Lock, RINGER_LOCK).takeIf { RingerLock.isSupported() },
+            ToolboxEntry(R.string.tab_accessibility, Icons.Outlined.AccessibilityNew, ACCESSIBILITY),
+            ToolboxEntry(R.string.tab_activities, Icons.Outlined.Widgets, ACTIVITIES),
+            ToolboxEntry(R.string.labs_quick_tiles, Icons.Outlined.Tune, QUICK_TILES),
+            ToolboxEntry(R.string.tab_power, Icons.Outlined.PowerSettingsNew, POWER),
+            ToolboxEntry(R.string.tab_display, Icons.Outlined.AspectRatio, DISPLAY),
+            ToolboxEntry(R.string.rotation, Icons.Outlined.ScreenRotation, ROTATION).takeIf {
                 RotationOverride.isSupported()
             },
-            LabEntry(R.string.tab_wifi_passwords, Icons.Outlined.Wifi, WIFI_PASSWORDS),
-            LabEntry(R.string.tab_files, Icons.Outlined.FolderOpen, FILES),
-            LabEntry(R.string.tab_install, Icons.Outlined.Android, INSTALL),
+            ToolboxEntry(R.string.tab_wifi_passwords, Icons.Outlined.Wifi, WIFI_PASSWORDS),
+            ToolboxEntry(R.string.tab_files, Icons.Outlined.FolderOpen, FILES),
+            ToolboxEntry(R.string.tab_install, Icons.Outlined.Android, INSTALL),
         )
 
     // By translated name, so a new row lands where its name goes.
@@ -130,7 +130,7 @@ fun LabsScreen(bottomPadding: Dp, active: Boolean = true, onOpenDetail: (Detail)
         entries.map { entry -> entry to stringResource(entry.labelRes) }.sortedBy { (_, label) -> label.lowercase() }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ScreenTopBar(BarTitle.Text(stringResource(R.string.tab_labs)))
+        ScreenTopBar(BarTitle.Text(stringResource(R.string.tab_toolbox)))
 
         ScrollingList(
             bottomPadding = bottomPadding,
@@ -211,7 +211,7 @@ private fun activeFeatures(context: Context): Set<Detail> = buildSet {
     }
 }
 
-private data class LabEntry(
+private data class ToolboxEntry(
     @param:StringRes val labelRes: Int,
     val icon: ImageVector,
     val detail: Detail,

@@ -356,7 +356,7 @@ private fun shownApps(
 }
 
 @Composable
-fun LabsToggleScreen(
+fun AppToggleScreen(
     feature: AppToggleFeature,
     bottomPadding: Dp,
     onBack: () -> Unit,

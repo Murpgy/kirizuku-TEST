@@ -140,7 +140,7 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="tab_home">主页</string>
     <string name="apps">应用</string>
     <string name="shell" tools:ignore="DuplicateStrings">Shell</string>
-    <string name="tab_labs">实验室</string>
+    <string name="tab_toolbox">工具箱</string>
     <string name="firewall">防火墙</string>
     <string name="tab_autostart">禁止自启动</string>
     <string name="allowed">已允许</string>
@@ -581,9 +581,9 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="settings_section_tools_summary">权限、设置向导、备份、终端和 Intent</string>
     <string name="settings_backup_section">备份和恢复</string>
     <string name="settings_backup_export">备份设置</string>
-    <string name="settings_backup_export_summary">将应用设置、Labs 列表和 Shell 书签保存为 JSON 文件。</string>
+    <string name="settings_backup_export_summary">将应用设置、工具箱列表和 Shell 书签保存为 JSON 文件。</string>
     <string name="settings_backup_restore">恢复设置</string>
-    <string name="settings_backup_restore_summary">从备份文件替换应用设置、Labs 列表和 Shell 书签。</string>
+    <string name="settings_backup_restore_summary">从备份文件替换应用设置、工具箱列表和 Shell 书签。</string>
     <plurals name="settings_backup_exported">
         <item quantity="other">已保存 %1$d 项设置。</item>
     </plurals>
