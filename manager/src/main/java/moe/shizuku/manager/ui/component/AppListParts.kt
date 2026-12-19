@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -81,13 +82,31 @@ fun statusChipMinWidth(labels: List<Int>): Dp {
     }
 }
 
-// Not in the scheme: its red means "wrong", and these are facts. Alpha in the literal tints whatever is behind.
-private val ChipRedSurface = Color(0x4DFF5252)
-private val ChipRedLabel = Color(0xFFFFDAD6)
-private val ChipGreenSurface = Color(0x4D2E7D32)
-private val ChipGreenLabel = Color(0xFFD7F5D9)
-private val ChipBrownSurface = Color(0x4DD7A87E)
-private val ChipBrownLabel = Color(0xFFF2DCC8)
+/** The chips that state a fact about an app, tinted outside the scheme: its red means "wrong", and these are facts. */
+internal enum class FactChip {
+    SYSTEM,
+    USER,
+    HIDDEN,
+}
+
+internal data class ChipTint(val surface: Color, val label: Color)
+
+private const val HALF_LUMINANCE = 0.5f
+
+/** Alpha in a surface tints whatever is behind; the label is dark on a light theme and pale on a dark one. */
+internal fun factTint(chip: FactChip, dark: Boolean): ChipTint =
+    when (chip) {
+        FactChip.SYSTEM -> if (dark) SystemTintDark else SystemTintLight
+        FactChip.USER -> if (dark) UserTintDark else UserTintLight
+        FactChip.HIDDEN -> if (dark) HiddenTintDark else HiddenTintLight
+    }
+
+private val SystemTintDark = ChipTint(Color(0x4DFF5252), Color(0xFFFFDAD6))
+private val SystemTintLight = ChipTint(Color(0x33FF5252), Color(0xFF8C1D18))
+private val UserTintDark = ChipTint(Color(0x4D2E7D32), Color(0xFFD7F5D9))
+private val UserTintLight = ChipTint(Color(0x332E7D32), Color(0xFF1B5E20))
+private val HiddenTintDark = ChipTint(Color(0x4DD7A87E), Color(0xFFF2DCC8))
+private val HiddenTintLight = ChipTint(Color(0x33D7A87E), Color(0xFF5D4037))
 
 enum class ChipEmphasis {
     NONE,
@@ -107,14 +126,16 @@ fun StatusChip(
     minWidth: Dp? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    // Covers light, dark and black themes alike, whichever the setting or the system chose.
+    val dark = colors.background.luminance() < HALF_LUMINANCE
     val (container, content) =
         when (emphasis) {
             NONE -> colors.surfaceContainerHighest to colors.onSurfaceVariant
             SOFT -> colors.secondaryContainer to colors.onSecondaryContainer
             WARN -> colors.errorContainer to colors.onErrorContainer
-            SYSTEM -> ChipRedSurface to ChipRedLabel
-            USER -> ChipGreenSurface to ChipGreenLabel
-            HIDDEN -> ChipBrownSurface to ChipBrownLabel
+            SYSTEM -> factTint(FactChip.SYSTEM, dark).let { it.surface to it.label }
+            USER -> factTint(FactChip.USER, dark).let { it.surface to it.label }
+            HIDDEN -> factTint(FactChip.HIDDEN, dark).let { it.surface to it.label }
         }
     Text(
         text = text,
