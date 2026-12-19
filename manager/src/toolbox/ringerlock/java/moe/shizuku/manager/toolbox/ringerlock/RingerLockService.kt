@@ -1,4 +1,4 @@
-package moe.shizuku.manager.service
+package moe.shizuku.manager.toolbox.ringerlock
 
 import android.app.Notification
 import android.app.NotificationManager
@@ -27,7 +27,6 @@ import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.RingerLockEvent
 import moe.shizuku.manager.log.WatchCause
-import moe.shizuku.manager.manage.RingerLock
 import moe.shizuku.manager.utils.createChannelCompat
 import moe.shizuku.manager.utils.notificationManager
 import moe.shizuku.manager.utils.pendingActivity

@@ -195,18 +195,7 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="hiding_signal_private_dns">私人 DNS</string>
     <string name="hiding_signal_vpn">VPN</string>
     <string name="hiding_vpn_client">要隐藏的 VPN 客户端</string>
-    <string name="sound_lock">声音锁</string>
-    <string name="ringer_lock_summary">将铃声模式保持为设备锁定前的值。</string>
-    <string name="ringer_lock_switch">锁定时锁定铃声</string>
-    <string name="ringer_lock_on_summary">在锁屏上所做的更改会被还原。</string>
-    <string name="ringer_lock_off_summary">铃声模式可以在锁屏上更改。</string>
-    <string name="ringer_lock_requirements">使用 Shizuku shell，因此 Shizuku 必须处于运行状态。更改会在做出后片刻被还原，而不是被阻止。需要 Android 15 或更高版本。</string>
-    <string name="ringer_lock_notification_title">声音模式已锁定</string>
-    <string name="ringer_lock_notification_text">设备锁定期间保持为 %1$s。</string>
-    <string name="ringer_lock_notification_watching">正在等待设备锁定。</string>
-    <string name="ringer_lock_mode_normal">响铃</string>
     <string name="vibrate">振动</string>
-    <string name="ringer_lock_mode_silent">静音</string>
     <string name="tab_force_dark">强制深色模式</string>
     <string name="force_dark_gate_disabled">强制深色模式已关闭</string>
     <string name="force_dark_count" tools:ignore="PluralsCandidate">已强制 %1$d 个</string>

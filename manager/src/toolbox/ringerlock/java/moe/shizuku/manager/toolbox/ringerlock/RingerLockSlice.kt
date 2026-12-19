@@ -7,11 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.R
 import moe.shizuku.manager.log.WatchCause
-import moe.shizuku.manager.manage.RingerLock
-import moe.shizuku.manager.service.RingerLockService
 import moe.shizuku.manager.toolbox.SliceBackup
 import moe.shizuku.manager.toolbox.ToolboxSlice
-import moe.shizuku.manager.ui.screen.RingerLockScreen
 
 object RingerLockSlice : ToolboxSlice {
     override val route = "ringerlock"

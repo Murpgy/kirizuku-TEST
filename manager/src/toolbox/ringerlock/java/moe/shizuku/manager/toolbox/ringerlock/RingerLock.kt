@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.ringerlock
 
 import android.app.KeyguardManager
 import android.content.Context
@@ -8,7 +8,6 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.RingerLockEvent
-import moe.shizuku.manager.service.RingerLockService
 import moe.shizuku.manager.utils.newShellProcess
 import rikka.shizuku.Shizuku
 
