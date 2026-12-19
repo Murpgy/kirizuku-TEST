@@ -9,13 +9,15 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
-import androidx.core.view.isGone
-import androidx.core.view.isVisible
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.app.AppBarActivity
-import moe.shizuku.manager.databinding.AdbPairingTutorialActivityBinding
+import moe.shizuku.manager.app.AppActivity
 import moe.shizuku.manager.home.AdbPairDialogFragment
 import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
@@ -23,12 +25,13 @@ import moe.shizuku.manager.log.PairingEvent
 import moe.shizuku.manager.start.localHotspotPermission
 import moe.shizuku.manager.start.localNetworkPermission
 import moe.shizuku.manager.start.needsLocalHotspotPermissionFor
+import moe.shizuku.manager.ui.theme.ShizukuTheme
 import moe.shizuku.manager.utils.SettingsHelper
 import moe.shizuku.manager.utils.SettingsPage
 import moe.shizuku.manager.utils.notificationManager
 import rikka.compatibility.DeviceCompatibility
 
-class AdbPairingTutorialActivity : AppBarActivity() {
+class AdbPairingTutorialActivity : AppActivity() {
 
     companion object {
         private const val EXTRA_PAIR_IN_APP = "moe.shizuku.manager.extra.PAIR_IN_APP"
@@ -39,60 +42,40 @@ class AdbPairingTutorialActivity : AppBarActivity() {
             Intent(context, AdbPairingTutorialActivity::class.java).putExtra(EXTRA_PAIR_IN_APP, true)
     }
 
-    private lateinit var binding: AdbPairingTutorialActivityBinding
-
-    private var notificationEnabled: Boolean = false
+    private var notificationEnabled by mutableStateOf(false)
     private var pairInApp = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val context = this
-
-        binding = AdbPairingTutorialActivityBinding.inflate(layoutInflater, rootView, true)
-
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        enableEdgeToEdge()
 
         pairInApp = intent.getBooleanExtra(EXTRA_PAIR_IN_APP, false)
+        // In-app pairing skips the tutorial: it describes the notification flow, which this mode exists to avoid.
+        if (!pairInApp) notificationEnabled = isNotificationEnabled()
+        val miui = DeviceCompatibility.isMiui()
+
+        setContent {
+            ShizukuTheme {
+                AdbPairingTutorialScreen(
+                    page =
+                        if (pairInApp) {
+                            TutorialPage.BehindDialog
+                        } else {
+                            TutorialPage.Steps(notificationEnabled, miui)
+                        },
+                    onBack = ::finish,
+                    onDeveloperOptions = { SettingsHelper.launchOrHighlightWirelessDebugging(this) },
+                    onNotificationSettings = { SettingsPage.Notifications.NotificationSettings.launch(this) },
+                )
+            }
+        }
+
         if (pairInApp) {
-            // The tutorial describes the notification flow, which this mode exists to avoid.
-            // The permissions are still needed for discovery, so ask for them first and then
-            // go straight to the code dialog.
-            binding.scrollView.isGone = true
+            // The permissions are still needed for discovery, so ask for them first and then go straight to the
+            // code dialog.
             startInAppPairing()
-            return
-        }
-
-        notificationEnabled = isNotificationEnabled()
-
-        if (notificationEnabled) {
+        } else if (notificationEnabled) {
             startPairingService()
-        }
-
-        binding.apply {
-            syncNotificationEnabled()
-
-            if (DeviceCompatibility.isMiui()) {
-                miui.isVisible = true
-            }
-
-            developerOptions.setOnClickListener {
-                SettingsHelper.launchOrHighlightWirelessDebugging(context)
-            }
-
-            notificationOptions.setOnClickListener {
-                SettingsPage.Notifications.NotificationSettings.launch(context)
-            }
-        }
-    }
-
-    private fun syncNotificationEnabled() {
-        binding.apply {
-            step1.isVisible = notificationEnabled
-            step2.isVisible = notificationEnabled
-            step3.isVisible = notificationEnabled
-            network.isVisible = notificationEnabled
-            notification.isVisible = notificationEnabled
-            notificationDisabled.isGone = notificationEnabled
         }
     }
 
@@ -112,7 +95,6 @@ class AdbPairingTutorialActivity : AppBarActivity() {
         val newNotificationEnabled = isNotificationEnabled()
         if (newNotificationEnabled != notificationEnabled) {
             notificationEnabled = newNotificationEnabled
-            syncNotificationEnabled()
 
             if (newNotificationEnabled) {
                 startPairingService()
