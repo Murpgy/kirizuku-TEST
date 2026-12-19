@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -30,11 +29,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -58,11 +58,12 @@ import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.Activities
 import moe.shizuku.manager.manage.ActivityFavorites
-import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.ui.component.ActivityStatusLabels
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarSearchToggle
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.IntentDraft
@@ -72,15 +73,33 @@ import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.Note
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
-import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.StatusChip
 import moe.shizuku.manager.ui.component.appLabel
-import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.statusChipMinWidth
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
-import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.ui.filter.FilterButton
+import moe.shizuku.manager.ui.filter.FilterPills
+import moe.shizuku.manager.ui.filter.FilterSheet
+import moe.shizuku.manager.ui.filter.ListFilterState
+import moe.shizuku.manager.ui.filter.rememberListFilter
+import moe.shizuku.manager.users.AppUser
+import moe.shizuku.manager.users.UserApps
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.UserState
+import moe.shizuku.manager.users.Users
+import moe.shizuku.manager.users.stateOf
+import moe.shizuku.manager.users.ui.PackageChangesEffect
+import moe.shizuku.manager.users.ui.notRunningText
+import moe.shizuku.manager.users.ui.ownUserDefault
+import moe.shizuku.manager.users.ui.packageLine
+import moe.shizuku.manager.users.ui.rememberUserField
+import moe.shizuku.manager.users.ui.rowKey
+import moe.shizuku.manager.users.ui.userName
+import moe.shizuku.manager.users.userPackage
+import moe.shizuku.manager.users.userPackageOrOwn
 import rikka.core.util.ClipboardUtils
 
 private enum class ActivitiesTab {
@@ -98,6 +117,12 @@ internal fun Activities.Outcome.problem(@StringRes refused: Int): Int? =
         REFUSED -> refused
     }
 
+/** A paused or stopped user's apps cannot run, so a start would fail without a word. */
+internal fun startable(chosen: UserPackage?, known: Map<UserId, AppUser>): Boolean {
+    val user = chosen?.user ?: return true
+    return user.isSelf() || known.stateOf(user) == UserState.RUNNING
+}
+
 @Stable
 private class ActivitiesState(
     private val context: Context,
@@ -105,7 +130,15 @@ private class ActivitiesState(
     tabState: MutableState<ActivitiesTab>,
 ) {
     var apps by mutableStateOf<List<PackageInfo>>(emptyList())
-    var chosen by mutableStateOf<String?>(null)
+    var chosen by mutableStateOf<UserPackage?>(null)
+
+    /**
+     * Whether what is picked now starts in this user, as saved activities and the intent builder do; true before an app
+     * is chosen.
+     */
+    val opensInThisUser: Boolean
+        get() = chosen?.isOwn() ?: true
+
     var activities by mutableStateOf<List<Activities.Activity>>(emptyList())
     var loading by mutableStateOf(true)
     var activitiesLoading by mutableStateOf(false)
@@ -126,22 +159,22 @@ private class ActivitiesState(
         loading = true
         apps =
             withContext(Dispatchers.IO) {
-                InstalledPackages.all(context, PackageManager.GET_ACTIVITIES).filter { !it.activities.isNullOrEmpty() }
+                UserApps.installed(context, PackageManager.GET_ACTIVITIES).filter { !it.activities.isNullOrEmpty() }
             }
         loading = false
     }
 
-    suspend fun loadActivities(packageName: String) {
+    suspend fun loadActivities(app: UserPackage) {
         activitiesLoading = true
         message = null
-        activities = withContext(Dispatchers.IO) { Activities.of(context, packageName) }
+        activities = withContext(Dispatchers.IO) { Activities.of(context, app) }
         activitiesLoading = false
     }
 
-    fun choose(packageName: String) {
+    fun choose(app: UserPackage) {
         query = ""
         message = null
-        chosen = packageName
+        chosen = app
     }
 
     fun leaveApp() {
@@ -183,8 +216,10 @@ private class ActivitiesState(
     }
 
     fun start(activity: Activities.Activity) {
+        val user = chosen?.user ?: UserId.self()
+        if (!startable(chosen, Users.known.value)) return
         scope.launch {
-            val outcome = withContext(Dispatchers.IO) { Activities.launch(context, activity) }
+            val outcome = withContext(Dispatchers.IO) { Activities.launch(context, activity, user) }
             message = outcome.problem(R.string.activities_refused)
         }
     }
@@ -274,6 +309,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     val state = remember { ActivitiesState(context, scope, tabState) }
 
     LaunchedEffect(state.version) { state.loadApps() }
+    PackageChangesEffect { state.version++ }
     LaunchedEffect(state.chosen) { state.chosen?.let { state.loadActivities(it) } }
 
     // Re-read on returning to the apps list, where a star toggled inside an app shows.
@@ -281,13 +317,21 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     LaunchedEffect(state.draft.lookupKey()) { lookUpTargets(context, state.draft) }
 
+    val rowUsers = remember(state.apps) { state.apps.mapTo(HashSet()) { it.userPackageOrOwn().user } }
+    val filter =
+        rememberListFilter(
+            "ACTIVITIES",
+            listOf(rememberUserField(rowUsers) { pi: PackageInfo -> pi.userPackageOrOwn().user }),
+            defaults = ownUserDefault(),
+        )
+
     // Back leaves an app's activities, or returns a picker to the form, before it leaves the screen.
     BackHandler(enabled = state.tab == LIST && (state.chosen != null || state.picking)) {
         if (state.picking) state.backToBuilder() else state.leaveApp()
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ActivitiesTopBar(state, onBack)
+        ActivitiesTopBar(state, filter, onBack)
 
         PrimaryTabRow(selectedTabIndex = state.tab.ordinal) {
             Tab(
@@ -305,10 +349,13 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         if (state.tab == BUILDER) {
             IntentForm(draft = state.draft, bottomPadding = bottomPadding, onPick = state::pick)
         } else {
+            if (state.chosen == null && !state.picking) FilterPills(filter)
             ActivitiesSearch(state)
-            ActivitiesLists(state, bottomPadding)
+            ActivitiesLists(state, filter, bottomPadding)
         }
     }
+
+    FilterSheet(filter, state.apps)
 
     state.details?.let { activity ->
         ActivityDetailsDialog(
@@ -318,89 +365,77 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 state.start(activity)
             },
             onCopy = { copyName(context, activity.name) },
-            onBuild = {
-                state.details = null
-                state.prefill(activity)
-            },
+            onBuild =
+                if (state.opensInThisUser) {
+                    {
+                        state.details = null
+                        state.prefill(activity)
+                    }
+                } else {
+                    null
+                },
             onDismiss = { state.details = null },
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ActivitiesTopBar(state: ActivitiesState, onBack: () -> Unit) {
+private fun ActivitiesTopBar(state: ActivitiesState, filter: ListFilterState<PackageInfo>, onBack: () -> Unit) {
     val pm = LocalContext.current.packageManager
-    val packageName = state.chosen
+    val chosen = state.chosen
+    val packageName = chosen?.packageName
     val apps = state.apps
     val appLabelText =
-        remember(packageName, apps) {
-            packageName?.let { name -> apps.firstOrNull { it.packageName == name } }?.let { appLabel(pm, it) }
+        remember(chosen, apps) {
+            chosen?.let { app -> apps.firstOrNull { it.userPackage() == app } }?.let { appLabel(pm, it) }
                 ?: packageName.orEmpty()
         }
     val onList = state.tab == LIST
-    TopAppBar(
-        title = {
-            Column {
-                Text(
-                    when {
-                        !onList -> stringResource(R.string.tab_intent_builder)
-                        state.picking -> stringResource(R.string.intent_choose_activity)
-                        packageName == null -> stringResource(R.string.tab_activities)
-                        else -> appLabelText
+    val title =
+        when {
+            !onList -> stringResource(R.string.tab_intent_builder)
+            state.picking -> stringResource(R.string.intent_choose_activity)
+            packageName == null -> stringResource(R.string.tab_activities)
+            else -> appLabelText
+        }
+    val subtitle =
+        when {
+            !onList -> null
+            packageName == null -> pluralStringResource(R.plurals.activities_apps_count, apps.size, apps.size)
+            else -> pluralStringResource(R.plurals.activities_count, state.activities.size, state.activities.size)
+        }
+    ScreenTopBar(
+        BarTitle.Text(title, subtitle),
+        navigation =
+            BarNavigation.Back {
+                when {
+                    state.picking -> state.backToBuilder()
+                    !onList || packageName == null -> onBack()
+                    else -> state.leaveApp()
+                }
+            },
+        watchSearch =
+            if (onList && !state.picking) {
+                BarSearchToggle(
+                    open = state.searchOpen,
+                    onOpenChange = {
+                        state.searchOpen = it
+                        if (!it) state.query = ""
                     },
-                    style =
-                        if (LocalWatch.current) MaterialTheme.typography.titleSmall
-                        else MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    contentDescription = stringResource(R.string.search_apps),
                 )
-                if (onList) {
-                    Text(
-                        text =
-                            if (packageName == null) {
-                                pluralStringResource(R.plurals.activities_apps_count, apps.size, apps.size)
-                            } else {
-                                pluralStringResource(
-                                    R.plurals.activities_count,
-                                    state.activities.size,
-                                    state.activities.size,
-                                )
-                            },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            BackButton(
-                onClick = {
-                    when {
-                        state.picking -> state.backToBuilder()
-                        !onList || packageName == null -> onBack()
-                        else -> state.leaveApp()
-                    }
-                }
-            )
-        },
-        actions = { ActivitiesActions(state) },
-    )
+            } else {
+                null
+            },
+        // The builder starts what it is handed in this user, so a pick is never filtered to another.
+        filter = if (onList && state.chosen == null && !state.picking) ({ FilterButton(filter) }) else null,
+    ) {
+        ActivitiesActions(state)
+    }
 }
 
 @Composable
 private fun ActivitiesActions(state: ActivitiesState) {
-    if (LocalWatch.current && state.tab == LIST && !state.picking) {
-        SearchToggleButton(
-            open = state.searchOpen,
-            onOpenChange = {
-                state.searchOpen = it
-                if (!it) state.query = ""
-            },
-            contentDescription = stringResource(R.string.search_apps),
-        )
-    }
     if (state.tab == BUILDER) {
         IconAction(
             Icons.AutoMirrored.Filled.Send,
@@ -428,10 +463,18 @@ private fun ActivitiesSearch(state: ActivitiesState) {
 }
 
 @Composable
-private fun ActivitiesLists(state: ActivitiesState, bottomPadding: Dp) {
+private fun ActivitiesLists(state: ActivitiesState, filter: ListFilterState<PackageInfo>, bottomPadding: Dp) {
     val pm = LocalContext.current.packageManager
     val query = state.query
-    val shownApps = remember(state.apps, query) { state.apps.sortedMatching(query, pm) }
+    val known by Users.known.collectAsState()
+    val shownApps =
+        remember(state.apps, query, filter.value, state.picking) {
+            // The builder starts what it is handed in this user, so a pick comes from this user's apps.
+            val admitted =
+                if (state.picking) state.apps.filter { it.userPackageOrOwn().user.isSelf() }
+                else state.apps.filter(filter::matches)
+            admitted.sortedMatching(query, pm)
+        }
     val shownActivities =
         remember(state.activities, query) { state.activities.matching(query) { listOf(it.title, it.name) } }
     val shownSaved =
@@ -440,6 +483,8 @@ private fun ActivitiesLists(state: ActivitiesState, bottomPadding: Dp) {
         }
     val savedKeys = remember(state.saved.list) { state.saved.list.mapTo(HashSet()) { it.key } }
     val onApps = state.chosen == null
+    val notes = chosenUserNotes(state.chosen?.user, known)
+    val startable = startable(state.chosen, known)
 
     ScrollingList(
         modifier = Modifier.fillMaxSize(),
@@ -462,8 +507,22 @@ private fun ActivitiesLists(state: ActivitiesState, bottomPadding: Dp) {
             }
         },
     ) {
-        if (onApps) appsList(state, shownSaved, shownApps) else activitiesList(state, shownActivities, savedKeys)
+        if (onApps) {
+            appsList(state, shownSaved, shownApps)
+        } else {
+            activitiesList(state, shownActivities, savedKeys, notes, startable)
+        }
     }
+}
+
+/** For another user's app: what can be opened there, and why nothing can while that user is not running. */
+@Composable
+private fun chosenUserNotes(user: UserId?, known: Map<UserId, AppUser>): List<String> {
+    if (user == null || user.isSelf()) return emptyList()
+    val name = userName(user, known[user]?.name)
+    val notRunning =
+        notRunningText(known.stateOf(user), name, R.string.activities_user_paused, R.string.activities_user_stopped)
+    return listOfNotNull(notRunning, stringResource(R.string.activities_other_user, name))
 }
 
 private fun LazyListScope.appsList(
@@ -475,21 +534,28 @@ private fun LazyListScope.appsList(
         item(key = "saved_heading") { Note(stringResource(R.string.activities_saved), Modifier.padding(bottom = 4.dp)) }
 
         items(shownSaved, key = { "saved:" + it.key }) { entry ->
-            SavedRow(entry, pi = state.apps.firstOrNull { it.packageName == entry.packageName }, state)
+            val own = UserPackage.own(entry.packageName)
+            SavedRow(entry, pi = state.apps.firstOrNull { it.userPackage() == own }, state)
         }
 
         item(key = "apps_heading") { Note(stringResource(R.string.apps), Modifier.padding(bottom = 4.dp)) }
     }
 
-    items(shownApps, key = { it.rowKey() }) { pi -> AppPickRow(pi, onClick = { state.choose(pi.packageName) }) }
+    items(shownApps, key = { it.rowKey() }) { pi ->
+        AppPickRow(pi, onClick = { state.choose(pi.userPackageOrOwn()) })
+    }
 }
 
 private fun LazyListScope.activitiesList(
     state: ActivitiesState,
     shownActivities: List<Activities.Activity>,
     savedKeys: Set<String>,
+    userNotes: List<String>,
+    startable: Boolean,
 ) {
     state.message?.let { text -> item { Note(stringResource(text), Modifier.padding(bottom = 4.dp), error = true) } }
+
+    userNotes.forEach { text -> item { Note(text, Modifier.padding(bottom = 4.dp)) } }
 
     item {
         Note(
@@ -502,9 +568,11 @@ private fun LazyListScope.activitiesList(
         ActivityRow(
             activity = activity,
             saved = activity.key in savedKeys,
+            enabled = state.picking || startable,
             onClick = { if (state.picking) state.prefill(activity) else state.start(activity) },
             onLongClick = { state.details = activity },
-            onToggleSaved = { state.saved.toggle(activity) },
+            // Saved activities reopen in this user.
+            onToggleSaved = if (state.opensInThisUser) ({ state.saved.toggle(activity) }) else null,
         )
     }
 }
@@ -541,13 +609,14 @@ private fun AppPickRow(pi: PackageInfo, onClick: () -> Unit) {
             modifier = Modifier.clickable(onClick = onClick),
             leadingContent = { AppIcon(pi) },
             content = { Text(appLabel(pm, pi)) },
-            supportingContent = { Text(pi.packageName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = { Text(pi.packageLine(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingContent = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    StatusChip(text = (pi.activities?.size ?: 0).toString())
+                    val own = pi.userPackageOrOwn().isOwn()
+                    StatusChip(text = pi.activities.orEmpty().count { own || it.exported }.toString())
                     Icon(Icons.Filled.ChevronRight, contentDescription = null)
                 }
             },
@@ -569,13 +638,17 @@ private fun Activities.Activity.stateLabel(): Int =
 private fun ActivityRow(
     activity: Activities.Activity,
     saved: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    onToggleSaved: () -> Unit,
+    onToggleSaved: (() -> Unit)?,
 ) {
     SegmentedCard {
         ListItem(
-            modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            // Dimmed, not disabled: the long-press still shows the names to copy.
+            modifier =
+                Modifier.combinedClickable(onClick = { if (enabled) onClick() }, onLongClick = onLongClick)
+                    .alpha(if (enabled) 1f else GATE_OFF_ALPHA),
             content = { Text(activity.title) },
             supportingContent = { Text(activity.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingContent = {
@@ -588,15 +661,17 @@ private fun ActivityRow(
                         text = stringResource(activity.stateLabel()),
                         emphasis = if (activity.launcher || !activity.exported) SOFT else NONE,
                     )
-                    IconButton(onClick = onToggleSaved) {
-                        Icon(
-                            if (saved) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                            contentDescription =
-                                stringResource(if (saved) R.string.activities_unsave else R.string.save),
-                            tint =
-                                if (saved) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    if (onToggleSaved != null) {
+                        IconButton(onClick = onToggleSaved) {
+                            Icon(
+                                if (saved) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                contentDescription =
+                                    stringResource(if (saved) R.string.activities_unsave else R.string.save),
+                                tint =
+                                    if (saved) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             },
@@ -611,7 +686,8 @@ private fun ActivityDetailsDialog(
     activity: Activities.Activity,
     onOpen: () -> Unit,
     onCopy: (String) -> Unit,
-    onBuild: () -> Unit,
+    /** Null for another user's activity: the builder starts intents in this user. */
+    onBuild: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     AppAlertDialog(
@@ -635,8 +711,10 @@ private fun ActivityDetailsDialog(
                 PillButtonQuiet(onClick = { onCopy(activity.name) }) {
                     Text(stringResource(R.string.copy))
                 }
-                PillButtonQuiet(onClick = onBuild) {
-                    Text(stringResource(R.string.activities_edit_as_intent))
+                if (onBuild != null) {
+                    PillButtonQuiet(onClick = onBuild) {
+                        Text(stringResource(R.string.activities_edit_as_intent))
+                    }
                 }
             }
         },

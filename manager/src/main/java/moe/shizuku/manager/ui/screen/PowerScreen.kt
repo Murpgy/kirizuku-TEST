@@ -32,7 +32,9 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.log.AppEvent
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.ui.component.AppAlertDialog
-import moe.shizuku.manager.ui.component.DetailTopBar
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedListItem
@@ -138,7 +140,7 @@ fun PowerScreen(bottomPadding: Dp, onBack: () -> Unit) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        DetailTopBar(stringResource(R.string.tab_power), onBack)
+        ScreenTopBar(BarTitle.Text(stringResource(R.string.tab_power)), navigation = BarNavigation.Back(onBack))
 
         ScrollingList(
             bottomPadding = bottomPadding,

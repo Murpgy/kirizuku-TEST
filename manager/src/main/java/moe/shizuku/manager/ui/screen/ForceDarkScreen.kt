@@ -5,16 +5,14 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -35,40 +32,51 @@ import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.ForceDark
 import moe.shizuku.manager.manage.ForceDarkHold
-import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.service.HidingWatchService
-import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarSearchToggle
+import moe.shizuku.manager.ui.component.BarSwitch
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
-import moe.shizuku.manager.ui.component.FilterRow
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
-import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
-import moe.shizuku.manager.ui.component.TitleWithSubtitle
 import moe.shizuku.manager.ui.component.appLabel
-import moe.shizuku.manager.ui.component.rowKey
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
+import moe.shizuku.manager.ui.filter.FilterButton
+import moe.shizuku.manager.ui.filter.FilterPills
+import moe.shizuku.manager.ui.filter.FilterSheet
+import moe.shizuku.manager.ui.filter.ListFilterState
+import moe.shizuku.manager.ui.filter.Switched
+import moe.shizuku.manager.ui.filter.rememberListFilter
+import moe.shizuku.manager.ui.filter.showsOnly
+import moe.shizuku.manager.ui.filter.stateField
 import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.users.SharedApp
+import moe.shizuku.manager.users.UserApps
+import moe.shizuku.manager.users.ui.AlsoInNote
+import moe.shizuku.manager.users.ui.PackageChangesEffect
+import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
 @Stable
 private class ForceDarkState(private val context: Context, private val scope: CoroutineScope) {
-    var apps by mutableStateOf<List<PackageInfo>>(emptyList())
+    /** One row per package: the setting is the package's, so a row stands for every user's copy. */
+    private var shared by mutableStateOf<List<SharedApp>>(emptyList())
+    val apps by derivedStateOf { shared.map { it.info } }
+    val alsoIn by derivedStateOf { shared.associate { it.info.packageName to it.alsoIn } }
     var forced by mutableStateOf<Set<String>>(emptySet())
     var loading by mutableStateOf(true)
     var query by mutableStateOf("")
     var searchOpen by mutableStateOf(false)
-    var showOnlyForced by mutableStateOf(false)
     var version by mutableIntStateOf(0)
     var running by mutableStateOf(ShizukuStateMachine.isRunning())
     var gateOn by mutableStateOf(ForceDark.isEnabled())
-    var systemTheme by mutableStateOf(ForceDark.usesSystemTheme())
     var justToggled by mutableStateOf<String?>(null)
 
     fun openSearch(open: Boolean) {
@@ -78,11 +86,10 @@ private class ForceDarkState(private val context: Context, private val scope: Co
 
     suspend fun load() {
         loading = true
-        apps = withContext(Dispatchers.IO) { launchableApps(context) }
+        shared = withContext(Dispatchers.IO) { UserApps.launchablePerPackage(context) }
         forced = withContext(Dispatchers.IO) { ForceDark.apps() }
         running = ShizukuStateMachine.isRunning()
         gateOn = ForceDark.isEnabled()
-        systemTheme = ForceDark.usesSystemTheme()
         // The watch may have stood down while Shizuku was away.
         if (ForceDark.hasWorkToDo()) {
             withContext(Dispatchers.IO) { HidingWatchService.refresh(context) }
@@ -118,34 +125,15 @@ private class ForceDarkState(private val context: Context, private val scope: Co
             version++
         }
     }
-
-    fun applySystemTheme(checked: Boolean) {
-        systemTheme = checked
-        scope.launch {
-            withContext(Dispatchers.IO) {
-                ForceDark.setUsesSystemTheme(checked)
-                if (!checked) ForceDarkHold.restoreAlways()
-                HidingWatchService.refresh(context)
-            }
-        }
-    }
-}
-
-/** Only launchable apps: force dark matters for an app somebody sits in front of. */
-internal fun launchableApps(context: Context): List<PackageInfo> {
-    val pm = context.packageManager
-    val all = InstalledPackages.all(context, 0)
-    val launchable = InstalledPackages.launchable()
-    return if (launchable != null) {
-        all.filter { it.packageName in launchable }
-    } else {
-        all.filter { runCatching { pm.getLaunchIntentForPackage(it.packageName) != null }.getOrDefault(false) }
-    }
 }
 
 /** Stable sorts: the chosen order, then (unless kept in place) the apps already forced. */
-private fun ForceDarkState.shownApps(sort: AppSortState, pm: PackageManager): List<PackageInfo> {
-    val byState = if (showOnlyForced) apps.filter { it.packageName in forced } else apps
+private fun ForceDarkState.shownApps(
+    sort: AppSortState,
+    filter: ListFilterState<PackageInfo>,
+    pm: PackageManager,
+): List<PackageInfo> {
+    val byState = apps.filter(filter::matches)
     val trimmed = query.trim()
     val searched =
         if (trimmed.isBlank()) {
@@ -170,28 +158,29 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
     val sort = rememberAppSort("FORCE_DARK")
 
     LaunchedEffect(state.version) { state.load() }
+    PackageChangesEffect { state.version++ }
+
+    val filter =
+        rememberListFilter(
+            "FORCE_DARK",
+            listOf(
+                stateField(R.string.force_dark_filter_not, R.string.force_dark_filter_forced) { pi: PackageInfo ->
+                    pi.packageName in state.forced
+                }
+            ),
+        )
 
     val shown =
-        remember(state.apps, state.forced, state.query, state.showOnlyForced, sort.order, sort.keepInPlace) {
-            state.shownApps(sort, pm)
+        remember(state.apps, state.forced, state.query, filter.value, sort.order, sort.keepInPlace) {
+            state.shownApps(sort, filter, pm)
         }
+
+    val contentAlpha = if (state.gateOn) 1f else GATE_OFF_ALPHA
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ForceDarkTopBar(state, sort, onBack)
+        ForceDarkTopBar(state, sort, filter, onBack)
 
-        SegmentedCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            ListItem(
-                content = { Text(stringResource(R.string.force_dark_system_theme)) },
-                trailingContent = {
-                    ExpressiveSwitch(checked = state.systemTheme, onCheckedChange = state::applySystemTheme)
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            )
-        }
-
-        val contentAlpha = if (state.gateOn) 1f else GATE_OFF_ALPHA
-
-        ForceDarkFilters(state, contentAlpha)
+        FilterPills(filter, Modifier.alpha(contentAlpha), enabled = state.gateOn)
         ForceDarkSearch(state, contentAlpha)
 
         ScrollingList(
@@ -206,7 +195,8 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             when {
                                 !state.running -> R.string.apps_needs_shizuku
                                 state.query.isNotBlank() -> R.string.apps_no_match
-                                state.showOnlyForced -> R.string.force_dark_empty
+                                filter.value.showsOnly(Switched.ON) -> R.string.force_dark_empty
+                                filter.value.clauses.isNotEmpty() -> R.string.apps_filter_empty
                                 else -> R.string.apps_empty
                             }
                         )
@@ -217,72 +207,34 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
             items(shown, key = { it.rowKey() }) { pi -> ForceDarkRow(state, pi) }
         }
     }
+
+    FilterSheet(filter, state.apps)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ForceDarkTopBar(state: ForceDarkState, sort: AppSortState, onBack: () -> Unit) {
+private fun ForceDarkTopBar(
+    state: ForceDarkState,
+    sort: AppSortState,
+    filter: ListFilterState<PackageInfo>,
+    onBack: () -> Unit,
+) {
     val watch = LocalWatch.current
-    TopAppBar(
-        title = {
-            TitleWithSubtitle(
-                stringResource(R.string.tab_force_dark),
-                if (!state.gateOn) {
-                    stringResource(if (watch) R.string.off else R.string.force_dark_gate_disabled)
-                } else {
-                    stringResource(R.string.force_dark_count, state.forced.size)
-                },
-            )
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            BackButton(onClick = onBack)
-        },
-        actions = {
-            if (!watch) {
-                AppSortMenu(
-                    onSortOrderChange = { sort.order = it },
-                    keepInPlace = sort.keepInPlace,
-                    onKeepInPlaceChange = { sort.keepInPlace = it },
-                )
-            }
-            ExpressiveSwitch(
-                checked = state.gateOn,
-                onCheckedChange = state::applyGate,
-                modifier = Modifier.padding(end = 16.dp),
-            )
-        },
+    ScreenTopBar(
+        BarTitle.Text(
+            stringResource(R.string.tab_force_dark),
+            if (state.gateOn) {
+                stringResource(R.string.force_dark_count, state.forced.size)
+            } else {
+                stringResource(if (watch) R.string.off else R.string.force_dark_gate_disabled)
+            },
+        ),
+        navigation = BarNavigation.Back(onBack),
+        watchSearch =
+            BarSearchToggle(state.searchOpen, state::openSearch, stringResource(R.string.search_apps), state.gateOn),
+        switch = BarSwitch(state.gateOn, state::applyGate),
+        filter = { FilterButton(filter, enabled = state.gateOn) },
+        display = if (watch) null else ({ AppDisplayButton(sort) { KeepInPlaceSwitch(sort) } }),
     )
-}
-
-@Composable
-private fun ForceDarkFilters(state: ForceDarkState, contentAlpha: Float) {
-    FilterRow(modifier = Modifier.alpha(contentAlpha)) {
-        AppFilterChip(
-            modifier = Modifier.weight(1f),
-            label = stringResource(R.string.force_dark_filter_not),
-            count = state.apps.count { it.packageName !in state.forced },
-            selected = !state.showOnlyForced,
-            enabled = state.gateOn,
-            onClick = { state.showOnlyForced = false },
-        )
-        AppFilterChip(
-            modifier = Modifier.weight(1f),
-            label = stringResource(R.string.force_dark_filter_forced),
-            count = state.apps.count { it.packageName in state.forced },
-            selected = state.showOnlyForced,
-            enabled = state.gateOn,
-            onClick = { state.showOnlyForced = true },
-        )
-        if (LocalWatch.current) {
-            SearchToggleButton(
-                open = state.searchOpen,
-                onOpenChange = state::openSearch,
-                contentDescription = stringResource(R.string.search_apps),
-                enabled = state.gateOn,
-            )
-        }
-    }
 }
 
 @Composable
@@ -305,20 +257,23 @@ private fun ForceDarkRow(state: ForceDarkState, pi: PackageInfo) {
             leadingContent = { AppIcon(pi) },
             content = { Text(appLabel(pm, pi)) },
             supportingContent = {
-                AppRowLine(
-                    text =
-                        if (state.justToggled == pi.packageName) {
-                            stringResource(R.string.force_dark_toggled)
-                        } else {
-                            pi.packageName
-                        }
-                ) {
-                    AppStatusChips(pi, hidden = false)
-                    ExpressiveSwitch(
-                        checked = pi.packageName in state.forced,
-                        enabled = state.running && state.gateOn,
-                        onCheckedChange = { checked -> state.toggle(pi.packageName, checked) },
-                    )
+                Column {
+                    AppRowLine(
+                        text =
+                            if (state.justToggled == pi.packageName) {
+                                stringResource(R.string.force_dark_toggled)
+                            } else {
+                                pi.packageName
+                            }
+                    ) {
+                        AppStatusChips(pi, hidden = false)
+                        ExpressiveSwitch(
+                            checked = pi.packageName in state.forced,
+                            enabled = state.running && state.gateOn,
+                            onCheckedChange = { checked -> state.toggle(pi.packageName, checked) },
+                        )
+                    }
+                    AlsoInNote(state.alsoIn[pi.packageName].orEmpty())
                 }
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),

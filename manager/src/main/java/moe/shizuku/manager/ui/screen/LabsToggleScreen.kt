@@ -16,18 +16,16 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.SignalCellularAlt
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,63 +52,72 @@ import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PackageName
 import moe.shizuku.manager.manage.AppFirewall
 import moe.shizuku.manager.manage.AppOps
-import moe.shizuku.manager.manage.FirewallKey
 import moe.shizuku.manager.manage.FirewallList
 import moe.shizuku.manager.manage.Hiding
 import moe.shizuku.manager.manage.HidingGrants
 import moe.shizuku.manager.manage.HidingLists
 import moe.shizuku.manager.manage.HidingOpening
 import moe.shizuku.manager.manage.HidingVpn
-import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.manage.PinnedApps
 import moe.shizuku.manager.manage.Signal
-import moe.shizuku.manager.manage.firewallKey
 import moe.shizuku.manager.manage.gate.AutoStartGate
 import moe.shizuku.manager.manage.gate.BlockedGates
 import moe.shizuku.manager.manage.gate.FirewallGate
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.ui.component.AppAlertDialog
-import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarSearchToggle
+import moe.shizuku.manager.ui.component.BarSwitch
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.ChoiceRow
 import moe.shizuku.manager.ui.component.ConfirmDialog
 import moe.shizuku.manager.ui.component.DoneDialog
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
-import moe.shizuku.manager.ui.component.FilterRow
 import moe.shizuku.manager.ui.component.IconAction
-import moe.shizuku.manager.ui.component.IconMenu
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
-import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ProgressDialog
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
-import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
-import moe.shizuku.manager.ui.component.TitleWithSubtitle
 import moe.shizuku.manager.ui.component.appLabel
-import moe.shizuku.manager.ui.component.packageLine
-import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.warmAppLabels
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
+import moe.shizuku.manager.ui.filter.DisplayAction
+import moe.shizuku.manager.ui.filter.FilterButton
+import moe.shizuku.manager.ui.filter.FilterPills
+import moe.shizuku.manager.ui.filter.FilterSheet
+import moe.shizuku.manager.ui.filter.ListFilter
+import moe.shizuku.manager.ui.filter.ListFilterState
+import moe.shizuku.manager.ui.filter.Switched
+import moe.shizuku.manager.ui.filter.rememberListFilter
+import moe.shizuku.manager.ui.filter.showsOnly
+import moe.shizuku.manager.ui.filter.stateField
+import moe.shizuku.manager.ui.selection.SelectionAction
+import moe.shizuku.manager.ui.selection.SelectionActions
+import moe.shizuku.manager.ui.selection.SelectionCard
+import moe.shizuku.manager.ui.selection.SelectionState
+import moe.shizuku.manager.ui.selection.SelectionTopBar
+import moe.shizuku.manager.ui.selection.selectionClicks
 import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.users.InstalledPackages
+import moe.shizuku.manager.users.UserApps
+import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.ui.PackageChangesEffect
+import moe.shizuku.manager.users.ui.ownUserDefault
+import moe.shizuku.manager.users.ui.packageLine
+import moe.shizuku.manager.users.ui.rememberUserField
+import moe.shizuku.manager.users.ui.rowKey
+import moe.shizuku.manager.users.userPackageOrOwn
 import moe.shizuku.manager.utils.ShizukuStateMachine
-import moe.shizuku.manager.utils.UserHandleCompat
-
-/** Neither chip chosen means both. */
-private enum class ToggleFilter {
-    ALL,
-    ALLOWED,
-    BLOCKED,
-}
 
 private data class BulkToggleRequest(
     val block: Boolean,
-    val packages: List<String>,
+    val packages: List<UserPackage>,
     val pinnedSkipped: Int,
 )
 
@@ -136,24 +143,21 @@ private class ToggleListState(
     private val scope: CoroutineScope,
 ) {
     var apps by mutableStateOf<List<PackageInfo>>(emptyList())
-    var blocked by mutableStateOf<Set<String>>(emptySet())
+    var blocked by mutableStateOf<Set<UserPackage>>(emptySet())
     /** [blocked] as the page loaded: rows sort by it, so a toggle leaves its row under the finger. */
-    var loadedBlocked by mutableStateOf<Set<String>>(emptySet())
-    var mobileOnly by mutableStateOf<Set<String>>(emptySet())
+    var loadedBlocked by mutableStateOf<Set<UserPackage>>(emptySet())
+    var mobileOnly by mutableStateOf<Set<UserPackage>>(emptySet())
     var launcherless by mutableStateOf<Set<String>>(emptySet())
     var loading by mutableStateOf(true)
     var query by mutableStateOf("")
     var searchOpen by mutableStateOf(false)
-    var filter by mutableStateOf(ToggleFilter.ALL)
-    // Hiding lists default to user apps so system packages do not bury them.
-    var kind by mutableStateOf(if (feature.signal != null) ManageFilter.USER else ManageFilter.ALL)
     var version by mutableIntStateOf(0)
     var running by mutableStateOf(ShizukuStateMachine.isRunning())
     var vpnClient by mutableStateOf(HidingVpn.chosenVpnClient())
     var gateOn by mutableStateOf(readGate())
     var pickingVpn by mutableStateOf(false)
     var pinned by mutableStateOf(PinnedApps.all())
-    var bulkMenu by mutableStateOf(false)
+    val selection = SelectionState<UserPackage>()
     var bulkToggle by mutableStateOf<BulkToggleState?>(null)
 
     // Hiding this setting takes down the shell that hid it, so the list cannot be applied.
@@ -167,13 +171,14 @@ private class ToggleListState(
         // A hiding list has no switch: it hides from what it names, and an empty one hides nothing.
         feature.signal != null || BlockedGates.isEnabled(feature.name)
 
-    fun slotKey(pi: PackageInfo): String = if (feature == FIREWALL) pi.firewallKey() else pi.packageName
+    /** Every list acts per copy; an app without application info is read as this user's. */
+    fun slotKey(pi: PackageInfo): UserPackage = pi.userPackageOrOwn()
 
-    private suspend fun writeBlocked(packageName: String, shouldBlock: Boolean): Boolean =
+    private suspend fun writeBlocked(app: UserPackage, shouldBlock: Boolean): Boolean =
         when {
-            feature.signal != null -> HidingLists.setOnList(feature.signal, packageName, shouldBlock)
-            feature == AUTOSTART -> AppOps.setOpBlocked(packageName, feature.op, shouldBlock)
-            else -> AppFirewall.setNetworkBlocked(context, packageName, shouldBlock)
+            feature.signal != null -> HidingLists.setOnList(feature.signal, app, shouldBlock)
+            feature == AUTOSTART -> AppOps.setOpBlocked(app, feature.op, shouldBlock)
+            else -> AppFirewall.setNetworkBlocked(context, app, shouldBlock)
         }
 
     private suspend fun readBlockedOffMain() = withContext(Dispatchers.IO) { readBlocked(feature) }
@@ -181,14 +186,7 @@ private class ToggleListState(
     suspend fun load() {
         loading = true
 
-        apps =
-            withContext(Dispatchers.IO) {
-                if (feature == FIREWALL) {
-                    InstalledPackages.allUsers(context, 0)
-                } else {
-                    InstalledPackages.all(context, 0)
-                }
-            }
+        apps = withContext(Dispatchers.IO) { UserApps.installed(context, 0) }
         blocked = readBlockedOffMain()
         loadedBlocked = blocked
         mobileOnly =
@@ -221,7 +219,7 @@ private class ToggleListState(
     }
 
     /** The switch moves with the tap and the read-back settles it, so a refused change does not stick. */
-    fun toggle(slot: String, shouldBlock: Boolean) {
+    fun toggle(slot: UserPackage, shouldBlock: Boolean) {
         blocked = if (shouldBlock) blocked + slot else blocked - slot
         scope.launch {
             val applied =
@@ -245,9 +243,9 @@ private class ToggleListState(
         }
     }
 
-    private fun keep(packages: List<String>, block: Boolean) {
+    private fun keep(apps: List<UserPackage>, block: Boolean) {
         val kept = BlockedGates.kept(feature.name)
-        BlockedGates.setKept(feature.name, if (block) kept + packages else kept - packages.toSet())
+        BlockedGates.setKept(feature.name, if (block) kept + apps else kept - apps.toSet())
     }
 
     fun setGate(checked: Boolean) {
@@ -271,17 +269,16 @@ private class ToggleListState(
         }
     }
 
-    // Acts on what is shown, so a search chooses the subset; pins are exactly what bulk changes skip.
-    fun beginBulk(block: Boolean, shown: List<PackageInfo>) {
-        val packages = shown.map { slotKey(it) }.filterNot { it in pinned }
+    /** Acts on the selected rows shown, so a filter or search narrows it; pins are exactly what bulk changes skip. */
+    fun beginBulk(block: Boolean, shown: List<UserPackage>) {
+        val packages = selection.targets(shown, pinned)
         if (packages.isEmpty()) return
-        bulkMenu = false
         bulkToggle =
             BulkToggleState.Confirm(
                 BulkToggleRequest(
                     block = block,
                     packages = packages,
-                    pinnedSkipped = shown.count { slotKey(it) in pinned },
+                    pinnedSkipped = selection.targets(shown).size - packages.size,
                 )
             )
     }
@@ -294,14 +291,14 @@ private class ToggleListState(
                 keep(request.packages, request.block)
                 bulkToggle = BulkToggleState.Running(request, request.packages.size, 0)
             } else {
-                request.packages.forEachIndexed { index, packageName ->
+                request.packages.forEachIndexed { index, app ->
                     val applied =
                         withContext(Dispatchers.IO) {
-                            runCatching { writeBlocked(packageName, request.block) }.getOrDefault(false)
+                            runCatching { writeBlocked(app, request.block) }.getOrDefault(false)
                         }
                     if (!applied) {
                         failed++
-                        Log.event(LabsEvent(BULK_TOGGLE_FAILED, feature.name, PackageName(packageName)))
+                        Log.event(LabsEvent(BULK_TOGGLE_FAILED, feature.name, PackageName(app.packageName)))
                     }
                     bulkToggle = BulkToggleState.Running(request, index + 1, failed)
                 }
@@ -310,11 +307,12 @@ private class ToggleListState(
                 }
             }
             blocked = readBlockedOffMain()
+            selection.clear()
             bulkToggle = BulkToggleState.Finished(request, failed)
         }
     }
 
-    fun toggleMobileOnly(slot: String, isMobileOnly: Boolean) {
+    fun toggleMobileOnly(slot: UserPackage, isMobileOnly: Boolean) {
         scope.launch {
             val changed =
                 withContext(Dispatchers.IO) { AppFirewall.setFirewallMobileOnly(context, slot, !isMobileOnly) }
@@ -330,24 +328,18 @@ private class ToggleListState(
         scope.launch { withContext(Dispatchers.IO) { HidingOpening.openWithHiding(signal, packageName) } }
     }
 
-    fun togglePin(key: String) {
-        pinned = if (PinnedApps.toggle(key)) pinned + key else pinned - key
+    fun togglePin(app: UserPackage) {
+        pinned = if (PinnedApps.toggle(app)) pinned + app else pinned - app
     }
 }
 
 private fun shownApps(
     state: ToggleListState,
-    kinds: PackageKinds,
+    filter: ListFilterState<PackageInfo>,
     sort: AppSortState,
     label: (PackageInfo) -> String,
 ): List<PackageInfo> {
-    val byKind = kinds.select(state.kind, state.launcherless)
-    val byState =
-        when (state.filter) {
-            ALL -> byKind
-            BLOCKED -> byKind.filter { state.slotKey(it) in state.blocked }
-            ALLOWED -> byKind.filter { state.slotKey(it) !in state.blocked }
-        }
+    val byState = state.apps.filter(filter::matches)
     val trimmed = state.query.trim()
     val searched =
         if (trimmed.isBlank()) {
@@ -377,8 +369,21 @@ fun LabsToggleScreen(
 
     LaunchedEffect(state.version) { state.load() }
     LaunchedEffect(state.apps) { state.loadLauncherless() }
+    PackageChangesEffect { state.version++ }
 
-    val kinds = remember(state.apps) { PackageKinds(state.apps) }
+    val rowUsers = remember(state.apps) { state.apps.mapTo(HashSet()) { state.slotKey(it).user } }
+    val filter =
+        rememberListFilter(
+            feature.name,
+            listOf(
+                rememberUserField(rowUsers) { pi: PackageInfo -> state.slotKey(pi).user },
+                kindField(state.launcherless),
+                stateField(feature.offLabelRes, feature.onLabelRes) { pi: PackageInfo ->
+                    state.slotKey(pi) in state.blocked
+                },
+            ),
+            defaults = KIND_DEFAULT + ownUserDefault(),
+        )
 
     val shown =
         remember(
@@ -386,34 +391,30 @@ fun LabsToggleScreen(
             state.blocked,
             state.loadedBlocked,
             state.launcherless,
-            kinds,
             state.query,
-            state.filter,
-            state.kind,
+            filter.value,
             state.pinned,
             sort.order,
             sort.keepInPlace,
         ) {
-            shownApps(state, kinds, sort) { appLabel(pm, it) }
+            shownApps(state, filter, sort) { appLabel(pm, it) }
         }
 
     if (state.pickingVpn) VpnClientDialog(state)
 
-    // On a watch the header has no room, so the menu sits on the chip row.
-    val bulkActions: @Composable (Modifier) -> Unit = { modifier -> BulkMenu(state, shown, modifier) }
-
     val contentAlpha = if (state.gateOn) 1f else GATE_OFF_ALPHA
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ToggleTopBar(state, sort, onBack, bulkActions)
+        if (state.selection.active) {
+            ToggleSelectionBar(state, shown.map(state::slotKey))
+        } else {
+            ToggleTopBar(state, sort, filter, onBack)
+        }
 
         // A tunnel does not say whose it is, so the VPN list is told which client to stop.
         if (feature.signal == VPN) VpnClientCard(state)
 
-        // Two chip rows would leave a watch no list, so it keeps only the state row.
-        if (!LocalWatch.current) KindChips(state, kinds, Modifier.alpha(contentAlpha))
-
-        StateChips(state, Modifier.alpha(contentAlpha), bulkActions)
+        FilterPills(filter, Modifier.alpha(contentAlpha), enabled = state.gateOn)
 
         ListSearch(
             query = state.query,
@@ -437,7 +438,7 @@ fun LabsToggleScreen(
             overlay = {
                 when {
                     state.loading -> LoadingMessage()
-                    shown.isEmpty() -> EmptyMessage(stringResource(emptyListRes(state)))
+                    shown.isEmpty() -> EmptyMessage(stringResource(emptyListRes(state, filter.value)))
                 }
             },
         ) {
@@ -445,6 +446,8 @@ fun LabsToggleScreen(
             items(shown, key = { it.rowKey() }) { pi -> ToggleRow(state, pi) }
         }
     }
+
+    FilterSheet(filter, state.apps)
 
     when (val bulk = state.bulkToggle) {
         is Confirm ->
@@ -467,87 +470,65 @@ fun LabsToggleScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ToggleTopBar(
     state: ToggleListState,
     sort: AppSortState,
+    filter: ListFilterState<PackageInfo>,
     onBack: () -> Unit,
-    bulkActions: @Composable (Modifier) -> Unit,
 ) {
-    val watch = LocalWatch.current
-    TopAppBar(
-        title = {
-            TitleWithSubtitle(
-                title = stringResource(state.feature.titleRes),
-                subtitle =
-                    if (state.gateOn) {
-                        stringResource(state.feature.countRes, state.blocked.size)
-                    } else {
-                        stringResource(R.string.hiding_gate_kept, state.blocked.size)
-                    },
-            )
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            BackButton(onClick = onBack)
-        },
-        actions = {
-            if (state.feature.signal == null) {
-                ExpressiveSwitch(
-                    checked = state.gateOn,
-                    onCheckedChange = state::setGate,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-            }
-            if (!watch) {
-                AppSortMenu(
-                    onSortOrderChange = { sort.order = it },
-                    keepInPlace = sort.keepInPlace,
-                    onKeepInPlaceChange = { sort.keepInPlace = it },
-                )
-                bulkActions(Modifier.padding(end = 8.dp))
+    ScreenTopBar(
+        BarTitle.Text(
+            stringResource(state.feature.titleRes),
+            if (state.gateOn) {
+                stringResource(state.feature.countRes, state.blocked.size)
+            } else {
+                stringResource(R.string.hiding_gate_kept, state.blocked.size)
+            },
+        ),
+        navigation = BarNavigation.Back(onBack),
+        watchSearch =
+            BarSearchToggle(
+                open = state.searchOpen,
+                onOpenChange = {
+                    state.searchOpen = it
+                    if (!it) state.query = ""
+                },
+                contentDescription = stringResource(R.string.search_apps),
+            ),
+        // A hiding list has no gate: it hides from what it names.
+        switch = if (state.feature.signal == null) BarSwitch(state.gateOn, state::setGate) else null,
+        filter = { FilterButton(filter, enabled = state.gateOn) },
+        display = {
+            AppDisplayButton(sort) {
+                KeepInPlaceSwitch(sort)
+                if (state.pinned.isNotEmpty()) {
+                    DisplayAction(stringResource(R.string.labs_clear_pins)) {
+                        PinnedApps.clear()
+                        state.pinned = emptySet()
+                    }
+                }
             }
         },
     )
 }
 
+/** Hiding lists hide and show; the others block and allow. Pins are skipped and say so in the confirmation. */
 @Composable
-private fun BulkMenu(state: ToggleListState, shown: List<PackageInfo>, modifier: Modifier) {
+private fun ToggleSelectionBar(state: ToggleListState, shown: List<UserPackage>) {
     val hiding = state.feature.signal != null
-    IconMenu(
-        icon = Icons.Filled.MoreVert,
-        contentDescription = stringResource(R.string.labs_bulk_actions),
-        expanded = state.bulkMenu,
-        onExpandedChange = { state.bulkMenu = it },
-        modifier = modifier,
-        enabled = shown.isNotEmpty() || state.pinned.isNotEmpty(),
-    ) {
-        val canBulk =
-            state.gateOn &&
-                !state.carriesSession &&
-                state.canReachPlatform &&
-                shown.any { state.slotKey(it) !in state.pinned }
-        MenuItem(
-            stringResource(if (hiding) R.string.labs_bulk_show_all else R.string.labs_bulk_allow_all),
-            onClick = { state.beginBulk(false, shown) },
-            enabled = canBulk,
+    val count = state.selection.targets(shown, state.pinned).size
+    val canBulk = state.gateOn && !state.carriesSession && state.canReachPlatform && count > 0
+    SelectionTopBar(state.selection, shown) {
+        SelectionActions(
+            count,
+            SelectionAction(stringResource(if (hiding) R.string.show else R.string.allow), canBulk) {
+                state.beginBulk(false, shown)
+            },
+            SelectionAction(stringResource(if (hiding) R.string.hide else R.string.block), canBulk) {
+                state.beginBulk(true, shown)
+            },
         )
-        MenuItem(
-            stringResource(if (hiding) R.string.labs_bulk_hide_all else R.string.labs_bulk_block_all),
-            onClick = { state.beginBulk(true, shown) },
-            enabled = canBulk,
-        )
-        if (state.pinned.isNotEmpty()) {
-            MenuItem(
-                stringResource(R.string.labs_clear_pins),
-                onClick = {
-                    PinnedApps.clear()
-                    state.pinned = emptySet()
-                    state.bulkMenu = false
-                },
-            )
-        }
     }
 }
 
@@ -605,58 +586,6 @@ private fun VpnClientDialog(state: ToggleListState) {
     )
 }
 
-/** Every chip gets an equal slot and shrinks its label to fit: a wide font changes the text size, not the rows. */
-@Composable
-private fun KindChips(state: ToggleListState, kinds: PackageKinds, modifier: Modifier) {
-    FilterRow(modifier) {
-        ManageFilter.entries.forEach { option ->
-            AppFilterChip(
-                modifier = Modifier.weight(1f),
-                label = stringResource(option.labelRes()),
-                count = kinds.count(option, state.launcherless),
-                selected = state.kind == option,
-                enabled = state.gateOn,
-                onClick = { state.kind = option },
-            )
-        }
-    }
-}
-
-@Composable
-private fun StateChips(state: ToggleListState, modifier: Modifier, bulkActions: @Composable (Modifier) -> Unit) {
-    FilterRow(modifier) {
-        AppFilterChip(
-            modifier = Modifier.weight(1f),
-            label = stringResource(state.feature.offLabelRes),
-            count = state.apps.count { state.slotKey(it) !in state.blocked },
-            selected = state.filter == ALLOWED,
-            enabled = state.gateOn,
-            onClick = { state.filter = toggled(state.filter, ALLOWED) },
-        )
-        AppFilterChip(
-            modifier = Modifier.weight(1f),
-            label = stringResource(state.feature.onLabelRes),
-            count = state.apps.count { state.slotKey(it) in state.blocked },
-            selected = state.filter == BLOCKED,
-            enabled = state.gateOn,
-            onClick = { state.filter = toggled(state.filter, BLOCKED) },
-        )
-        if (LocalWatch.current) {
-            SearchToggleButton(
-                open = state.searchOpen,
-                onOpenChange = {
-                    state.searchOpen = it
-                    if (!it) state.query = ""
-                },
-                contentDescription = stringResource(R.string.search_apps),
-            )
-            bulkActions(Modifier)
-        }
-    }
-}
-
-private fun toggled(current: ToggleFilter, tapped: ToggleFilter): ToggleFilter = if (current == tapped) ALL else tapped
-
 private fun LazyListScope.listNotes(state: ToggleListState) {
     if (state.carriesSession) {
         item {
@@ -694,18 +623,24 @@ private fun ToggleRow(state: ToggleListState, pi: PackageInfo) {
     val watch = LocalWatch.current
     val slot = state.slotKey(pi)
     val isBlocked = slot in state.blocked
-    SegmentedCard {
+    val selected = state.selection.isSelected(slot)
+    SelectionCard(selected) {
         ListItem(
+            modifier = Modifier.selectionClicks(state.selection, slot),
             leadingContent = { AppIcon(pi) },
             content = { Text(appLabel(pm, pi)) },
             supportingContent = {
                 AppRowLine(pi.packageLine()) {
                     if (!watch) RowExtras(state, pi, slot, isBlocked)
-                    ExpressiveSwitch(
-                        checked = isBlocked,
-                        enabled = state.canReachPlatform && !state.carriesSession && state.gateOn,
-                        onCheckedChange = { checked -> state.toggle(slot, checked) },
-                    )
+                    if (state.selection.active) {
+                        Checkbox(checked = selected, onCheckedChange = null)
+                    } else {
+                        ExpressiveSwitch(
+                            checked = isBlocked,
+                            enabled = state.canReachPlatform && !state.carriesSession && state.gateOn,
+                            onCheckedChange = { checked -> state.toggle(slot, checked) },
+                        )
+                    }
                 }
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -715,10 +650,13 @@ private fun ToggleRow(state: ToggleListState, pi: PackageInfo) {
 
 /** Left off a watch, where they leave the package name no room. */
 @Composable
-private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: String, isBlocked: Boolean) {
-    // A check made during startup is only beaten by hiding first, then launching.
+private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: UserPackage, isBlocked: Boolean) {
+    // A check made during startup is only beaten by hiding first, then launching. This app can launch only the
+    // copy in its own user.
     val openWithHiding =
-        state.feature.signal?.takeIf { isBlocked && state.gateOn && !state.carriesSession && state.canReachPlatform }
+        state.feature.signal?.takeIf {
+            isBlocked && state.gateOn && !state.carriesSession && state.canReachPlatform && slot.isOwn()
+        }
     if (openWithHiding != null) {
         IconAction(Icons.Outlined.OpenInNew, contentDescription = stringResource(R.string.hiding_open_with_hiding)) {
             state.openWithHiding(openWithHiding, pi.packageName)
@@ -727,7 +665,7 @@ private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: String, isB
 
     AppStatusChips(
         pi,
-        hidden = FirewallKey.userIdOf(slot) == UserHandleCompat.myUserId() && pi.packageName in state.launcherless,
+        hidden = slot.isOwn() && pi.packageName in state.launcherless,
     )
     if (state.feature == FIREWALL && AppFirewall.supportsMobileOnly()) {
         MobileOnlyButton(state, slot)
@@ -743,7 +681,7 @@ private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: String, isB
 }
 
 @Composable
-private fun MobileOnlyButton(state: ToggleListState, slot: String) {
+private fun MobileOnlyButton(state: ToggleListState, slot: UserPackage) {
     val isMobileOnly = slot in state.mobileOnly
     IconButton(
         enabled = state.gateOn && state.canReachPlatform,
@@ -759,12 +697,12 @@ private fun MobileOnlyButton(state: ToggleListState, slot: String) {
 }
 
 @StringRes
-private fun emptyListRes(state: ToggleListState): Int =
+private fun emptyListRes(state: ToggleListState, filter: ListFilter): Int =
     when {
         !state.running && state.feature.needsShell -> R.string.apps_needs_shizuku
         state.query.isNotBlank() -> R.string.apps_no_match
-        state.filter == BLOCKED -> state.feature.emptyRes
-        state.kind != ALL -> R.string.apps_filter_empty
+        filter.showsOnly(Switched.ON) -> state.feature.emptyRes
+        filter.clauses.isNotEmpty() -> R.string.apps_filter_empty
         else -> R.string.apps_empty
     }
 
@@ -854,7 +792,7 @@ private fun BulkResultDialog(
     }
 }
 
-internal suspend fun readBlocked(feature: AppToggleFeature): Set<String> =
+internal suspend fun readBlocked(feature: AppToggleFeature): Set<UserPackage> =
     when {
         feature.signal != null -> HidingLists.appsFor(feature.signal)
 

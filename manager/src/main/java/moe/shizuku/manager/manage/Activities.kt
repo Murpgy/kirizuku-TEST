@@ -18,8 +18,12 @@ import moe.shizuku.manager.log.ActivitiesWhat
 import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.module.shellQuote
+import moe.shizuku.manager.users.InstalledPackages
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.utils.Shell
+import moe.shizuku.manager.utils.ShizukuShell
 import moe.shizuku.manager.utils.ShizukuStateMachine
-import moe.shizuku.manager.utils.runShellCommand
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 /**
@@ -72,13 +76,14 @@ object Activities {
         REFUSED,
     }
 
-    /** [info] must have been read with `GET_ACTIVITIES`. */
-    private fun of(packageManager: PackageManager, info: PackageInfo): List<Activity> {
+    /** [info] must have been read with `GET_ACTIVITIES`; this app's launcher lookup answers for its own user only. */
+    private fun of(packageManager: PackageManager, info: PackageInfo, user: UserId): List<Activity> {
         val launcher =
             runCatching {
                     packageManager.getLaunchIntentForPackage(info.packageName)?.component?.className
                 }
                 .getOrNull()
+                ?.takeIf { user.isSelf() }
 
         // An inherited app label says nothing inside the app's own list; the class name heads the row instead.
         val appLabel =
@@ -103,15 +108,14 @@ object Activities {
         )
 
     /** Read as the shell where possible: packages this app cannot see have unreadable manifests too. */
-    fun of(context: Context, packageName: String): List<Activity> {
-        val packageManager = context.packageManager
-        val info = InstalledPackages.one(context, packageName, PackageManager.GET_ACTIVITIES) ?: return emptyList()
-        return of(packageManager, info)
+    fun of(context: Context, app: UserPackage): List<Activity> {
+        val info = InstalledPackages.one(context, app, PackageManager.GET_ACTIVITIES) ?: return emptyList()
+        return ActivitiesInUser.offered(of(context.packageManager, info, app.user), app.user)
     }
 
-    /** Null when the app no longer declares it. */
+    /** Null when the app no longer declares it. Saved activities are this user's. */
     fun one(context: Context, packageName: String, name: String): Activity? =
-        of(context, packageName).firstOrNull { it.name == name }
+        of(context, UserPackage.own(packageName)).firstOrNull { it.name == name }
 
     private fun activity(
         packageManager: PackageManager,
@@ -131,7 +135,18 @@ object Activities {
             launcher = declared.name == launcher,
         )
 
-    fun launch(context: Context, activity: Activity): Outcome {
+    /** In [user]: this user's activities here, another user's through the shell. */
+    fun launch(
+        context: Context,
+        activity: Activity,
+        user: UserId = UserId.self(),
+        shell: Shell = ShizukuShell,
+    ): Outcome {
+        if (!user.isSelf()) {
+            val outcome = ActivitiesInUser.start(activity, user, shell)
+            note(if (outcome == STARTED) STARTED_IN_USER else REFUSED_IN_USER, activity.key)
+            return outcome
+        }
         val intent = Intent().setComponent(activity.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         // A signature permission does not show in the export flag, so a refusal falls through to the elevated route.
         val started =
@@ -140,20 +155,20 @@ object Activities {
             note(STARTED, activity.component.flattenToShortString())
             STARTED
         } else {
-            launchElevated(activity.component)
+            launchElevated(activity.component, shell)
         }
     }
 
-    private fun launchElevated(component: ComponentName): Outcome =
+    private fun launchElevated(component: ComponentName, shell: Shell): Outcome =
         when {
             !holdsWriteSecureSettings() -> REFUSED
-            elevate(component) -> ELEVATED
+            elevate(component, shell) -> ELEVATED
             ShizukuStateMachine.isRunning() -> REFUSED
             else -> NO_SHELL
         }
 
     /** A refused start falls through to the assistant swap, as for an activity row. */
-    fun launch(context: Context, intent: Intent): Outcome {
+    fun launch(context: Context, intent: Intent, shell: Shell = ShizukuShell): Outcome {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         if (runCatching { context.startActivity(intent) }.isSuccess) {
@@ -161,12 +176,12 @@ object Activities {
             return STARTED
         }
 
-        return intent.component?.let(::launchElevated) ?: REFUSED
+        return intent.component?.let { launchElevated(it, shell) } ?: REFUSED
     }
 
     /** The shell first: unexported receivers, the usual target, are unreachable from an app. */
-    fun broadcast(context: Context, intent: Intent): Outcome {
-        if (ShizukuStateMachine.isRunning() && broadcastAsShell(intent)) {
+    fun broadcast(context: Context, intent: Intent, shell: Shell = ShizukuShell): Outcome {
+        if (ShizukuStateMachine.isRunning() && broadcastAsShell(intent, shell)) {
             note(BROADCAST_AS_SHELL, target(intent))
             return STARTED
         }
@@ -186,9 +201,9 @@ object Activities {
         Log.event(ActivitiesEvent(what, target, error?.let(ErrorClass::of)))
 
     /** A marker follows: the command prints nothing, and empty output means the shell did not run. */
-    private fun broadcastAsShell(intent: Intent): Boolean {
+    private fun broadcastAsShell(intent: Intent, shell: Shell): Boolean {
         val arguments = intentArguments(intent).joinToString(" ") { it }
-        return runShellCommand("am broadcast $arguments; echo broadcast") != null
+        return shell.output("am broadcast $arguments; echo broadcast") != null
     }
 
     private fun intentArguments(intent: Intent): List<String> = buildList {
@@ -260,7 +275,7 @@ object Activities {
     /** Save, swap, press, wait, restore (in a `finally`). */
     // The settings provider can throw anything across the binder; a launch button needs an answer either way.
     @Suppress("TooGenericExceptionCaught")
-    private fun elevate(component: ComponentName): Boolean {
+    private fun elevate(component: ComponentName, shell: Shell): Boolean {
         val resolver = ShizukuApplication.application.contentResolver
         val assistant = Settings.Secure.getString(resolver, KEY_ASSISTANT)
         val voice = Settings.Secure.getString(resolver, KEY_VOICE_INTERACTION)
@@ -278,7 +293,7 @@ object Activities {
             Settings.Secure.putString(resolver, KEY_VOICE_INTERACTION, "")
 
             // The shell first: the hidden in-process call can return having done nothing.
-            val asked = pressAssistKey() || askInProcess()
+            val asked = pressAssistKey(shell) || askInProcess()
             if (asked) Thread.sleep(ASSIST_WINDOW_MS)
 
             note(
@@ -321,10 +336,10 @@ object Activities {
         return started
     }
 
-    private fun pressAssistKey(): Boolean {
+    private fun pressAssistKey(shell: Shell): Boolean {
         if (!ShizukuStateMachine.isRunning()) return false
         // The marker tells a silent success from a shell that did not run.
-        val pressed = runShellCommand("input keyevent $ASSIST_KEYCODE; echo pressed") != null
+        val pressed = shell.output("input keyevent $ASSIST_KEYCODE; echo pressed") != null
         if (pressed) note(ASSIST_THROUGH_SHELL)
         return pressed
     }

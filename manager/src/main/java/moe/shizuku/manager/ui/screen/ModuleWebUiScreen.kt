@@ -24,7 +24,9 @@ import moe.shizuku.manager.module.ModuleCommandRequest
 import moe.shizuku.manager.module.ModuleJsBridge
 import moe.shizuku.manager.module.ModuleProp
 import moe.shizuku.manager.module.ModuleSettings
-import moe.shizuku.manager.ui.component.DetailTopBar
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
+import moe.shizuku.manager.ui.component.ScreenTopBar
 
 /** A module's page with no internet, whose bridge reaches only what the format grants and approved commands. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,7 +59,7 @@ fun ModuleWebUiScreen(
     BackHandler(enabled = active && canGoBack) { webView?.goBack() }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        DetailTopBar(module.name, onBack)
+        ScreenTopBar(BarTitle.Text(module.name), navigation = BarNavigation.Back(onBack))
 
         AndroidView(
             modifier = Modifier.fillMaxWidth().weight(1f),

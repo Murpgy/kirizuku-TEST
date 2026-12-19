@@ -57,9 +57,11 @@ import moe.shizuku.manager.stealth.UiState
 import moe.shizuku.manager.stealth.validateDisplayName
 import moe.shizuku.manager.stealth.validatePackageName
 import moe.shizuku.manager.ui.component.AppAlertDialog
-import moe.shizuku.manager.ui.component.DetailTopBar
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedListItem
@@ -124,7 +126,7 @@ fun StealthScreen(onBack: () -> Unit) {
     val fieldsValid = packageNameError == null && displayNameError == null
 
     Column(modifier = Modifier.fillMaxSize()) {
-        DetailTopBar(stringResource(R.string.tools_stealth), onBack)
+        ScreenTopBar(BarTitle.Text(stringResource(R.string.tools_stealth)), navigation = BarNavigation.Back(onBack))
 
         if (busy) {
             LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())

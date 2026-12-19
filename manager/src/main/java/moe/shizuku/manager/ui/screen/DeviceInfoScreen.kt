@@ -43,10 +43,12 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.BatteryText
 import moe.shizuku.manager.manage.DeviceInfo
 import moe.shizuku.manager.manage.DeviceInfoText
-import moe.shizuku.manager.ui.component.DetailTopBar
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.Note
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SectionTitle
 import moe.shizuku.manager.ui.component.SegmentedCard
@@ -74,7 +76,7 @@ fun DeviceInfoScreen(bottomPadding: Dp, onBack: () -> Unit) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        DetailTopBar(stringResource(R.string.tab_device_info), onBack) {
+        ScreenTopBar(BarTitle.Text(stringResource(R.string.tab_device_info)), navigation = BarNavigation.Back(onBack)) {
             IconAction(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.device_refresh)) {
                 version++
             }

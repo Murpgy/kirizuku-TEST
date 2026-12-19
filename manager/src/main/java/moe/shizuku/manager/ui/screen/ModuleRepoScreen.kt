@@ -34,14 +34,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,20 +66,19 @@ import moe.shizuku.manager.module.ModuleCatalog
 import moe.shizuku.manager.module.ModuleRepo
 import moe.shizuku.manager.module.ModuleSettings
 import moe.shizuku.manager.module.Release
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarRefresh
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.IconMenu
 import moe.shizuku.manager.ui.component.RefreshBox
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollToTopButton
-import moe.shizuku.manager.ui.component.TelevisionRefreshButton
 import moe.shizuku.manager.ui.component.cardOutlineBorder
 import moe.shizuku.manager.ui.component.televisionEnterOnRight
-import moe.shizuku.manager.ui.component.televisionTextInput
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.utils.CustomTabsHelper
 
 /** Modules found by their GitHub topic, drawn as KernelSU-Next's Module Repo screen. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModuleRepoScreen(
     installedKeys: Set<String>,
@@ -96,9 +91,7 @@ fun ModuleRepoScreen(
     var repos by remember { mutableStateOf<List<ModuleRepo>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(RepoOrder.load()) }
-    var sortDialog by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var releases by remember { mutableStateOf<Map<String, Release?>>(emptyMap()) }
     var installing by remember { mutableStateOf<String?>(null) }
@@ -138,55 +131,13 @@ fun ModuleRepoScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                if (searching) {
-                    TextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth().televisionTextInput(TextFieldDefaults.shape),
-                        placeholder = { Text(stringResource(R.string.modules_search)) },
-                        singleLine = true,
-                        colors =
-                            TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                            ),
-                    )
-                } else {
-                    Text(stringResource(R.string.find_modules))
-                }
-            },
-            windowInsets = watchTopAppBarInsets(),
-            navigationIcon = {
-                BackButton(onClick = onBack)
-            },
-            actions = {
-                TelevisionRefreshButton(refreshing, refresh)
-                if (searching) {
-                    IconAction(Icons.Filled.Close, contentDescription = null) {
-                        searching = false
-                        query = ""
-                    }
-                } else {
-                    IconAction(Icons.Outlined.Search, contentDescription = stringResource(R.string.modules_search)) {
-                        searching = true
-                    }
-
-                    IconMenu(
-                        icon = Icons.Filled.Sort,
-                        contentDescription = stringResource(R.string.sort),
-                        expanded = sortDialog,
-                        onExpandedChange = { sortDialog = it },
-                    ) {
-                        RepoOrder.entries.forEach { order ->
-                            RepoSortChoice(order.label, sort == order) { sort = order.saved() }
-                        }
-                    }
-                }
-            },
+        RepoTopBar(
+            query = query,
+            onQueryChange = { query = it },
+            sort = sort,
+            onSortChange = { sort = it.saved() },
+            refresh = BarRefresh(refreshing, refresh),
+            onBack = onBack,
         )
 
         when {
@@ -519,6 +470,56 @@ private enum class RepoOrder(
         private val precedence = listOf(Z_TO_A, STARS_LOW_TO_HIGH, STARS_HIGH_TO_LOW)
 
         fun load(): RepoOrder = precedence.firstOrNull { ModuleSettings.sortFlag(it.key) } ?: A_TO_Z
+    }
+}
+
+@Composable
+private fun RepoTopBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    sort: RepoOrder,
+    onSortChange: (RepoOrder) -> Unit,
+    refresh: BarRefresh,
+    onBack: () -> Unit,
+) {
+    var searching by remember { mutableStateOf(false) }
+    var sortMenu by remember { mutableStateOf(false) }
+    ScreenTopBar(
+        if (searching) {
+            BarTitle.Search(query, onQueryChange, stringResource(R.string.modules_search))
+        } else {
+            BarTitle.Text(stringResource(R.string.find_modules))
+        },
+        navigation = BarNavigation.Back(onBack),
+        refresh = refresh,
+        display =
+            if (searching) {
+                null
+            } else {
+                {
+                    IconMenu(
+                        icon = Icons.Filled.Sort,
+                        contentDescription = stringResource(R.string.sort),
+                        expanded = sortMenu,
+                        onExpandedChange = { sortMenu = it },
+                    ) {
+                        RepoOrder.entries.forEach { order ->
+                            RepoSortChoice(order.label, sort == order) { onSortChange(order) }
+                        }
+                    }
+                }
+            },
+    ) {
+        if (searching) {
+            IconAction(Icons.Filled.Close, contentDescription = null) {
+                searching = false
+                onQueryChange("")
+            }
+        } else {
+            IconAction(Icons.Outlined.Search, contentDescription = stringResource(R.string.modules_search)) {
+                searching = true
+            }
+        }
     }
 }
 

@@ -57,13 +57,11 @@ import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -122,12 +120,14 @@ import moe.shizuku.manager.start.turnOffTcpMode
 import moe.shizuku.manager.start.turnOnTcpMode
 import moe.shizuku.manager.ui.Detail
 import moe.shizuku.manager.ui.component.AppAlertDialog
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.CancelDialog
 import moe.shizuku.manager.ui.component.ChoiceRow
 import moe.shizuku.manager.ui.component.ConfirmDialog
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SectionHeader
 import moe.shizuku.manager.ui.component.SegmentedColumn
@@ -136,7 +136,6 @@ import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.UpdateDialog
 import moe.shizuku.manager.ui.component.stopWarning
 import moe.shizuku.manager.ui.component.stripHtmlTags
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.component.watchWindowHeight
 import moe.shizuku.manager.ui.televisionReturnFocus
 import moe.shizuku.manager.ui.theme.DEFAULT_ACCENT_COLOR
@@ -391,7 +390,6 @@ private class SettingsState(private val context: Context, val scope: CoroutineSc
 internal fun booleanPreference(key: String, default: Boolean): Boolean =
     ShizukuSettings.getPreferences().getBoolean(key, default)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     bottomPadding: Dp,
@@ -500,19 +498,9 @@ fun SettingsScreen(
     BackHandler(enabled = currentSection != null) { section = null }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    if (currentSection == null) stringResource(R.string.settings)
-                    else stringResource(currentSection.titleRes)
-                )
-            },
-            navigationIcon = {
-                if (currentSection != null) {
-                    BackButton(onClick = { section = null })
-                }
-            },
-            windowInsets = watchTopAppBarInsets(),
+        ScreenTopBar(
+            BarTitle.Text(stringResource(currentSection?.titleRes ?: R.string.settings)),
+            navigation = currentSection?.let { BarNavigation.Back { section = null } },
         )
 
         ScrollingList(

@@ -182,6 +182,8 @@
                 "values": [
                     "started",
                     "intent_started",
+                    "started_in_user",
+                    "refused_in_user",
                     "broadcast_as_shell",
                     "broadcast_from_app",
                     "assistant_not_saved",

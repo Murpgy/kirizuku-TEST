@@ -18,6 +18,7 @@ import moe.shizuku.manager.log.Opened
 import moe.shizuku.manager.log.PackageName
 import moe.shizuku.manager.start.AdbEnvironment
 import moe.shizuku.manager.start.liveAdbEnvironment
+import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.utils.EnvironmentUtils
 import rikka.shizuku.Shizuku
 
@@ -25,7 +26,7 @@ import rikka.shizuku.Shizuku
 @JvmInline value class WallMs(val value: Long)
 
 /** What a pass decided: the app in front, every app something is hidden for, and the grace's own pass. */
-data class Reconciled(val front: String?, val hidingFor: Set<String>, val grace: GracePass)
+data class Reconciled(val front: UserPackage?, val hidingFor: Set<UserPackage>, val grace: GracePass)
 
 /** What the countdown notification asked of the next pass, which is the only thing that changes a hold. */
 object HoldRequests {
@@ -183,7 +184,7 @@ object Hiding {
      */
     @Synchronized
     fun reconcile(): Reconciled {
-        val foreground = HidingForeground.foregroundPackage()
+        val foreground = HidingForeground.foreground()
 
         // An app we just launched counts as in front until it is: by then it may already have read the settings.
         val opening = HidingOpening.settle(foreground, HidingForeground.foregroundResumedAt)
@@ -231,28 +232,28 @@ object Hiding {
      * When each app hidden for joined, in wall time to compare with exit records: a close before that is history, and
      * one after ends its hold.
      */
-    private val episodes = HashMap<String, WallMs>()
+    private val episodes = HashMap<UserPackage, WallMs>()
 
-    private fun noteEpisodes(hidingFor: Set<String>) {
+    private fun noteEpisodes(hidingFor: Set<UserPackage>) {
         episodes.keys.retainAll(hidingFor)
         val now = WallMs(System.currentTimeMillis())
         hidingFor.forEach { episodes.putIfAbsent(it, now) }
     }
 
     /** Recorded as closes, so a closed app still named in front is not acted for until it is opened again. */
-    private fun closedSinceHiding(apps: Set<String>): Set<String> =
+    private fun closedSinceHiding(apps: Set<UserPackage>): Set<UserPackage> =
         apps.filterTo(mutableSetOf()) { app ->
             episodes[app]?.let { HidingCloses.recordClose(app, it.value) } != null
         }
 
-    private fun listedGraces(): Map<String, Grace> {
+    private fun listedGraces(): Map<UserPackage, Grace> {
         val default = HidingGraceSettings.default()
         val overrides = HidingGraceSettings.overrides()
         return activeListedPackages().associateWith { HidingGrace.graceFor(it, default, overrides) }
     }
 
     /** The hidden window cannot be watched over adb, so the interval's record is the only account of why it ended. */
-    private fun endOf(changes: List<HoldChange>, closed: Set<String>): HidingEnd {
+    private fun endOf(changes: List<HoldChange>, closed: Set<UserPackage>): HidingEnd {
         val ends = changes.mapNotNullTo(mutableSetOf()) { (it as? Ended)?.why }
         return when {
             closed.isNotEmpty() || HoldEnd.CLOSED_BY_USER in ends -> HidingEnd.CLOSED_BY_USER
@@ -264,7 +265,7 @@ object Hiding {
     }
 
     private fun HoldChange.logged(): HidingEvent {
-        val name = PackageName(app)
+        val name = PackageName(app.packageName)
         return when (this) {
             is Started -> HidingEvent(HOLD_STARTED, name, graceMinutes = grace.value)
             is Extended -> HidingEvent(HOLD_EXTENDED, name)
@@ -282,7 +283,7 @@ object Hiding {
     }
 
     /** Whether [signal] is hidden afterwards: while the app in front or any held app lists it. */
-    private fun applyRule(signal: Signal, hideFor: Set<String>, inFront: String?): Boolean {
+    private fun applyRule(signal: Signal, hideFor: Set<UserPackage>, inFront: UserPackage?): Boolean {
         val apps = HidingLists.appsFor(signal)
         val owner = inFront?.takeIf { it in apps && it in hideFor } ?: hideFor.firstOrNull { it in apps }
         return when {
@@ -306,23 +307,28 @@ object Hiding {
         }
     }
 
-    private var lastFront: String? = null
+    private var lastFront: UserPackage? = null
 
-    /** The interval being hidden for, written once when it ends. */
-    private var interval: Opened<HidingInterval>? = null
+    /** An interval being hidden for, and the copy it is for: its record names only the package. */
+    private class OpenInterval(val app: UserPackage, val opened: Opened<HidingInterval>)
+
+    /** Written once when it ends. */
+    private var interval: OpenInterval? = null
 
     /** The interval for [app], begun at its first hide; one for another app ends first. */
     @Synchronized
-    private fun intervalFor(app: String): HidingInterval {
+    private fun intervalFor(app: UserPackage): HidingInterval {
         val open = interval
-        if (open != null && open.record.app.value == app) return open.record
+        if (open != null && open.app == app) return open.opened.record
         if (open != null) endInterval(OTHER_APP_LISTED)
-        return Log.open(HidingInterval(PackageName(app))).also { interval = it }.record
+        val opened = Log.open(HidingInterval(PackageName(app.packageName)))
+        interval = OpenInterval(app, opened)
+        return opened.record
     }
 
     @Synchronized
     private fun endInterval(end: HidingEnd) {
-        val open = interval ?: return
+        val open = interval?.opened ?: return
         interval = null
         open.record.end = end
         open.end()
@@ -331,7 +337,7 @@ object Hiding {
     /** Puts back what an interval hid, or what one left behind when the process died during it. */
     @Synchronized
     private fun noteRestore(signal: Signal, restored: Boolean) {
-        val open = interval
+        val open = interval?.opened
         val logged = signal.logged()
         when {
             open != null && restored -> open.record.restored.add(logged)
@@ -343,7 +349,7 @@ object Hiding {
 
     @Synchronized
     private fun noteSkippedRestore(signal: Signal) {
-        interval?.record?.restoreSkipped?.add(signal.logged())
+        interval?.opened?.record?.restoreSkipped?.add(signal.logged())
     }
 
     /** The server is a child of adbd, so switching off its transport kills it mid-hide, and the watchdog loops. */
@@ -361,33 +367,33 @@ object Hiding {
                 else -> false
             }
 
-    fun isListed(packageName: String): Boolean =
-        Signal.entries.any { signal -> packageName in HidingLists.appsFor(signal) && !carriesSession(signal) }
+    fun isListed(app: UserPackage): Boolean =
+        Signal.entries.any { signal -> app in HidingLists.appsFor(signal) && !carriesSession(signal) }
 
-    fun activeListedPackages(): Set<String> = buildSet {
+    fun activeListedPackages(): Set<UserPackage> = buildSet {
         Signal.entries.forEach { signal -> if (!carriesSession(signal)) addAll(HidingLists.appsFor(signal)) }
     }
 
-    fun isAccessibilityHiddenFor(packageName: String): Boolean =
-        packageName in HidingLists.appsFor(ACCESSIBILITY) && isHidden(ACCESSIBILITY)
+    fun isAccessibilityHiddenFor(app: UserPackage): Boolean =
+        app in HidingLists.appsFor(ACCESSIBILITY) && isHidden(ACCESSIBILITY)
 
     /**
-     * Stops [HidingOpening.restartForLaunch] made this hiding interval, per app: an unmatched stop's exit record reads
+     * Stops [HidingOpening.restartForLaunch] made this hiding interval, per copy: an unmatched stop's exit record reads
      * as the user closing the app, and the settings come back while it is open.
      */
     internal class ManagerStops {
-        private val stops = HashMap<String, MutableList<Long>>()
+        private val stops = HashMap<UserPackage, MutableList<Long>>()
 
         @Synchronized
-        fun record(packageName: String, at: Long) {
-            stops.getOrPut(packageName) { mutableListOf() }.add(at)
+        fun record(app: UserPackage, at: Long) {
+            stops.getOrPut(app) { mutableListOf() }.add(at)
         }
 
         /** Each stop accounts for at most one exit, the closest within the slack: a stop leaves exactly one record. */
         @Synchronized
-        fun userExits(packageName: String, exits: List<Long>): List<Long> {
+        fun userExits(app: UserPackage, exits: List<Long>): List<Long> {
             val unmatched = exits.toMutableList()
-            stops[packageName].orEmpty().sorted().forEach { stop ->
+            stops[app].orEmpty().sorted().forEach { stop ->
                 unmatched
                     .filter { kotlin.math.abs(it - stop) <= LOOPBACK_STOP_SLACK_MS }
                     .minByOrNull { kotlin.math.abs(it - stop) }
@@ -398,12 +404,12 @@ object Hiding {
 
         /** Matched before the time filter: a restart's exit comes before the hide began. */
         @Synchronized
-        fun latestUserExit(packageName: String, exits: List<Long>, sinceMillis: Long): Long? =
-            userExits(packageName, exits).filter { it >= sinceMillis }.maxOrNull()
+        fun latestUserExit(app: UserPackage, exits: List<Long>, sinceMillis: Long): Long? =
+            userExits(app, exits).filter { it >= sinceMillis }.maxOrNull()
 
         @Synchronized
-        fun forget(packageName: String, at: Long) {
-            stops[packageName]?.remove(at)
+        fun forget(app: UserPackage, at: Long) {
+            stops[app]?.remove(at)
         }
 
         @Synchronized fun clear() = stops.clear()
@@ -412,7 +418,7 @@ object Hiding {
     private const val LOOPBACK_STOP_SLACK_MS = 3_000L
 
     /** Originals are recorded before the first write and never overwritten, so a second hide cannot record the lie. */
-    internal fun hide(signal: Signal, app: String): Boolean {
+    internal fun hide(signal: Signal, app: UserPackage): Boolean {
         val record = intervalFor(app)
         val hidden = hideSignal(signal)
         if (hidden) record.hidden.add(signal.logged()) else record.hideFailed.add(signal.logged())

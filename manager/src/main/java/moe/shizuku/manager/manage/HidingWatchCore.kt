@@ -1,5 +1,8 @@
 package moe.shizuku.manager.manage
 
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
+
 /**
  * Pure decision core for the hybrid event-driven hiding watch.
  *
@@ -76,9 +79,13 @@ object HidingWatchCore {
                 }
         }
 
-    fun shouldFastHide(
-        packageName: String?,
-        listedPackages: Set<String>,
-        paused: Boolean,
-    ): Boolean = !paused && packageName != null && packageName in listedPackages
+    /**
+     * The listed copy to hide for as [packageName] starts, or null. The hook names no user, so this user's copy is
+     * guessed first; a wrong guess is released once the foreground names the copy that came up.
+     */
+    fun fastHideFor(packageName: String?, listed: Set<UserPackage>, paused: Boolean, self: UserId): UserPackage? {
+        if (paused || packageName == null) return null
+        val copies = listed.filter { it.packageName == packageName }
+        return copies.firstOrNull { it.user == self } ?: copies.minByOrNull { it.user.value }
+    }
 }

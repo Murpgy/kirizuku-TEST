@@ -69,7 +69,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -115,7 +114,6 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.log.AppEvent
 import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
-import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.shell.LibraryCommand
 import moe.shizuku.manager.shell.ShellBookmarks
 import moe.shizuku.manager.shell.ShellCommands
@@ -129,19 +127,23 @@ import moe.shizuku.manager.shell.ShellSuggestion
 import moe.shizuku.manager.shell.ShellSuggestions
 import moe.shizuku.manager.shell.SuggestionSource
 import moe.shizuku.manager.ui.component.AppIcon
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.CancelDialog
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.IconMenu
 import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.NameDialog
 import moe.shizuku.manager.ui.component.PillButtonQuiet
-import moe.shizuku.manager.ui.component.TitleWithSubtitle
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.appLabel
-import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.stripHtmlTags
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.users.UserApps
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.sharedApps
+import moe.shizuku.manager.users.ui.PackageChangesEffect
+import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import rikka.shizuku.Shizuku
 
@@ -395,12 +397,19 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
 
     val suggestions = remember(state.installed) { ShellSuggestions.from(context.packageManager, state.installed) }
 
-    LaunchedEffect(Unit) {
-        // The shell's view of packages, not this app's: suggestions cover apps this app cannot see.
+    var packagesVersion by remember { mutableIntStateOf(0) }
+    PackageChangesEffect { packagesVersion++ }
+    LaunchedEffect(packagesVersion) {
+        // The shell's view of packages, not this app's: suggestions cover apps this app cannot see, in every user,
+        // one per package.
         state.installed =
             withContext(Dispatchers.IO) {
-                @Suppress("DEPRECATION") InstalledPackages.all(context, PackageManager.GET_PERMISSIONS)
+                @Suppress("DEPRECATION")
+                sharedApps(UserApps.installed(context, PackageManager.GET_PERMISSIONS), UserId.self()).map { it.info }
             }
+    }
+
+    LaunchedEffect(Unit) {
         state.uid =
             withContext(Dispatchers.IO) {
                 runCatching { if (Shizuku.pingBinder()) Shizuku.requireServer().uid else null }.getOrNull()
@@ -453,98 +462,79 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     ShellDialogs(state)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ShellSearchBar(state: ShellState, matches: List<Int>) {
-    TopAppBar(
-        title = {
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = {
-                    state.searchQuery = it
-                    state.matchAt = 0
-                },
-                modifier = Modifier.fillMaxWidth().focusRequester(state.searchFocus),
-                placeholder = { Text(stringResource(R.string.shell_search_hint)) },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium,
-            )
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            IconAction(Icons.Filled.Close, contentDescription = stringResource(R.string.shell_search_close)) {
+    ScreenTopBar(
+        BarTitle.Search(
+            query = state.searchQuery,
+            onQueryChange = {
+                state.searchQuery = it
+                state.matchAt = 0
+            },
+            hint = stringResource(R.string.shell_search_hint),
+            modifier = Modifier.focusRequester(state.searchFocus),
+        ),
+        navigation =
+            BarNavigation.Close(stringResource(R.string.shell_search_close)) {
                 state.searching = false
                 state.searchQuery = ""
+            },
+    ) {
+        if (state.searchQuery.isNotBlank()) {
+            Text(
+                stringResource(
+                    R.string.shell_search_position,
+                    if (matches.isEmpty()) 0 else state.matchAt + 1,
+                    matches.size,
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            IconAction(
+                Icons.Filled.KeyboardArrowUp,
+                contentDescription = stringResource(R.string.shell_search_previous),
+                enabled = matches.isNotEmpty(),
+            ) {
+                state.matchAt = (state.matchAt - 1 + matches.size) % matches.size
             }
-        },
-        actions = {
-            if (state.searchQuery.isNotBlank()) {
-                Text(
-                    stringResource(
-                        R.string.shell_search_position,
-                        if (matches.isEmpty()) 0 else state.matchAt + 1,
-                        matches.size,
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                IconAction(
-                    Icons.Filled.KeyboardArrowUp,
-                    contentDescription = stringResource(R.string.shell_search_previous),
-                    enabled = matches.isNotEmpty(),
-                ) {
-                    state.matchAt = (state.matchAt - 1 + matches.size) % matches.size
-                }
-                IconAction(
-                    Icons.Filled.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.shell_search_next),
-                    enabled = matches.isNotEmpty(),
-                ) {
-                    state.matchAt = (state.matchAt + 1) % matches.size
-                }
+            IconAction(
+                Icons.Filled.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.shell_search_next),
+                enabled = matches.isNotEmpty(),
+            ) {
+                state.matchAt = (state.matchAt + 1) % matches.size
             }
-        },
-    )
+        }
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ShellTopBar(state: ShellState, printed: List<String>, onBack: (() -> Unit)?, onSave: () -> Unit) {
     val watch = LocalWatch.current
-    TopAppBar(
-        title = {
-            TitleWithSubtitle(stringResource(R.string.shell), backendStatus(state.uid, watch))
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            if (onBack != null) {
-                BackButton(onClick = onBack)
-            }
-        },
-        actions = {
+    ScreenTopBar(
+        BarTitle.Text(stringResource(R.string.shell), backendStatus(state.uid, watch)),
+        navigation = onBack?.let { BarNavigation.Back(it) },
+        overflow = if (state.lines.isEmpty()) null else ({ OutputMenu(state, printed, onSave) }),
+    ) {
+        IconAction(
+            Icons.Filled.ContentPaste,
+            contentDescription = stringResource(R.string.shell_paste),
+            onClick = state::pasteFromClipboard,
+        )
+        if (!watch && state.field.text.isNotBlank()) {
             IconAction(
-                Icons.Filled.ContentPaste,
-                contentDescription = stringResource(R.string.shell_paste),
-                onClick = state::pasteFromClipboard,
-            )
-            if (!watch && state.field.text.isNotBlank()) {
-                IconAction(
-                    Icons.Outlined.BookmarkAdd,
-                    contentDescription = stringResource(R.string.shell_bookmark_save),
-                ) {
-                    state.naming = NameRequest.Save(command = state.field.text.trim())
-                }
+                Icons.Outlined.BookmarkAdd,
+                contentDescription = stringResource(R.string.shell_bookmark_save),
+            ) {
+                state.naming = NameRequest.Save(command = state.field.text.trim())
             }
-            if (state.lines.isNotEmpty()) {
-                if (!watch) {
-                    IconAction(Icons.Filled.Search, contentDescription = stringResource(R.string.shell_search)) {
-                        state.searching = true
-                    }
-                }
-                OutputMenu(state, printed, onSave)
+        }
+        if (state.lines.isNotEmpty() && !watch) {
+            IconAction(Icons.Filled.Search, contentDescription = stringResource(R.string.shell_search)) {
+                state.searching = true
             }
-        },
-    )
+        }
+    }
 }
 
 @Composable

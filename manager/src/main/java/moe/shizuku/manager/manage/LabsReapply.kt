@@ -31,16 +31,18 @@ object LabsReapply {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
-     * Looks at the firewall list and puts back what is missing, logging what it found.
+     * Forgets the records of users confirmed gone, which needs the shell too, then looks at the firewall list and puts
+     * back what is missing, logging what it found.
      *
      * Silent when there is nothing blocked, and a line either way when there is - an automation author reading the log
      * should be able to tell "nothing was lost" from "nothing ran".
      */
     fun putBack() {
         val context = ShizukuApplication.appContext
-        if (FirewallList.readFirewallBlocked().isEmpty()) return
 
         scope.launch {
+            val _ = runCatching { UserRecords.forgetDeletedUsers() }
+            if (FirewallList.readFirewallBlocked().isEmpty()) return@launch
             val restored =
                 runCatching { AppFirewall.reapplyNetworkBlocked(context) }
                     .onFailure { Log.event(FirewallEvent(REAPPLY_FAILED, error = ErrorClass.of(it))) }

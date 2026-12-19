@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -15,12 +17,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.ui.theme.LocalWatch
 
 /** The top bar's way back. */
@@ -29,58 +34,6 @@ internal fun BackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     IconButton(onClick = onClick, modifier = modifier) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
     }
-}
-
-/**
- * A top bar title with a line under it - how many apps a mode holds, or that the mode is off. On a watch the title is a
- * size down and one line, so it fits between the bar's icons.
- */
-@Composable
-internal fun TitleWithSubtitle(title: String, subtitle: String, modifier: Modifier = Modifier) {
-    val watch = LocalWatch.current
-    Column(modifier = modifier) {
-        Text(
-            title,
-            style = if (watch) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge,
-            maxLines = if (watch) 1 else Int.MAX_VALUE,
-            overflow = if (watch) TextOverflow.Ellipsis else TextOverflow.Clip,
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-/**
- * The bar a list shows while rows are selected: how many, the cross that clears them, and in [content] the actions for
- * them.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun SelectionTopBar(
-    title: String,
-    onClear: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit = {},
-) {
-    TopAppBar(
-        title = {
-            Text(
-                title,
-                style =
-                    if (LocalWatch.current) MaterialTheme.typography.titleMedium
-                    else MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        modifier = modifier,
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = { IconButton(onClick = onClear) { Icon(Icons.Filled.Close, contentDescription = null) } },
-        actions = content,
-    )
 }
 
 /** An icon button that opens a menu: the overflow, a sort. The open state is the caller's. */
@@ -135,15 +88,137 @@ internal fun IconAction(
     }
 }
 
-/** A detail screen's bar: its title, the way back, and [actions]. */
+/** What the bar's leading icon does; a tab root has none. */
+internal sealed interface BarNavigation {
+    class Back(val onClick: () -> Unit) : BarNavigation
+
+    /** Ends a mode that took the bar over, such as selecting or searching. */
+    class Close(val contentDescription: String, val onClick: () -> Unit) : BarNavigation
+}
+
+internal sealed interface BarTitle {
+    /** [subtitle]: a line under the title, such as how many apps a mode holds. */
+    class Text(val title: String, val subtitle: String? = null) : BarTitle
+
+    /** The title gives way to a field while the screen searches. */
+    class Search(
+        val query: String,
+        val onQueryChange: (String) -> Unit,
+        val hint: String,
+        val modifier: Modifier = Modifier,
+    ) : BarTitle
+}
+
+/** The list's own on/off, such as a mode's gate. */
+internal class BarSwitch(val checked: Boolean, val onCheckedChange: (Boolean) -> Unit, val enabled: Boolean = true)
+
+/** A refresh button, shown on a television only: elsewhere a pull refreshes. */
+internal class BarRefresh(val refreshing: Boolean, val onRefresh: () -> Unit)
+
+/** A search toggle, shown on a watch only: elsewhere the search field is always there. */
+internal class BarSearchToggle(
+    val open: Boolean,
+    val onOpenChange: (Boolean) -> Unit,
+    val contentDescription: String,
+    val enabled: Boolean = true,
+)
+
+/**
+ * Every screen's top bar, so titles, spacing and the order of the controls are the same everywhere: navigation, title
+ * and subtitle, then [refresh], [watchSearch], the screen's own [actions], the list's [switch], [filter], [display],
+ * and [overflow] last. A screen fills slots; it never lays out a bar of its own.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("ComposableLambdaParameterNaming") // Named after the TopAppBar slot it fills.
 @Composable
-internal fun DetailTopBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
+internal fun ScreenTopBar(
+    title: BarTitle,
+    modifier: Modifier = Modifier,
+    navigation: BarNavigation? = null,
+    refresh: BarRefresh? = null,
+    watchSearch: BarSearchToggle? = null,
+    switch: BarSwitch? = null,
+    filter: (@Composable () -> Unit)? = null,
+    display: (@Composable () -> Unit)? = null,
+    overflow: (@Composable () -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val watch = LocalWatch.current
     TopAppBar(
-        title = { Text(title) },
+        title = { BarTitleContent(title) },
+        modifier = modifier,
         windowInsets = watchTopAppBarInsets(),
-        navigationIcon = { BackButton(onClick = onBack) },
-        actions = actions,
+        navigationIcon = {
+            when (navigation) {
+                is BarNavigation.Back -> BackButton(onClick = navigation.onClick)
+                is BarNavigation.Close ->
+                    IconAction(Icons.Filled.Close, navigation.contentDescription, onClick = navigation.onClick)
+                null -> Unit
+            }
+        },
+        actions = {
+            refresh?.let { TelevisionRefreshButton(it.refreshing, it.onRefresh) }
+            if (watch && watchSearch != null) {
+                SearchToggleButton(
+                    open = watchSearch.open,
+                    onOpenChange = watchSearch.onOpenChange,
+                    contentDescription = watchSearch.contentDescription,
+                    enabled = watchSearch.enabled,
+                )
+            }
+            actions()
+            switch?.let {
+                ExpressiveSwitch(
+                    checked = it.checked,
+                    onCheckedChange = it.onCheckedChange,
+                    enabled = it.enabled,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+            }
+            filter?.invoke()
+            display?.invoke()
+            overflow?.invoke()
+        },
     )
+}
+
+/** One title style and one subtitle style for every bar, each a single line; a watch takes the title a size down. */
+@Composable
+private fun BarTitleContent(title: BarTitle) {
+    when (title) {
+        is BarTitle.Text ->
+            Column {
+                Text(
+                    title.title,
+                    style =
+                        if (LocalWatch.current) MaterialTheme.typography.titleSmall
+                        else MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                title.subtitle?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        is BarTitle.Search ->
+            TextField(
+                value = title.query,
+                onValueChange = title.onQueryChange,
+                modifier = title.modifier.fillMaxWidth().televisionTextInput(TextFieldDefaults.shape),
+                placeholder = { Text(title.hint) },
+                singleLine = true,
+                colors =
+                    TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+            )
+    }
 }

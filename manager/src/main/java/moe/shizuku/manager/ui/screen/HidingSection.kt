@@ -105,7 +105,7 @@ private fun readPage(context: Context): HidingPage {
         defaultGrace = HidingGraceSettings.default(),
         overrides = HidingGraceSettings.overrides(),
         apps =
-            HidingLists.appsOnLists()
+            HidingLists.packagesOnLists()
                 .map { app ->
                     val label =
                         runCatching { pm.getApplicationInfo(app, 0).loadLabel(pm).toString() }

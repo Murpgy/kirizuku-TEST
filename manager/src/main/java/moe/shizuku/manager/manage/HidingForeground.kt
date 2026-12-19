@@ -5,6 +5,8 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.os.Process
 import moe.shizuku.manager.ShizukuApplication
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.utils.runShellCommand
 
 /** Which app is in front, asked of the usage events where the platform will answer and of the shell where not. */
@@ -26,8 +28,35 @@ object HidingForeground {
     /**
      * Usage events keep answering while hiding the transport has killed the shell. Folded incrementally: an app can sit
      * in front longer than any query window. The shell is the fallback without usage access.
+     *
+     * Usage events see only this user's apps, so while a list holds another user's copy the activity dump is read too:
+     * it is what tells a work copy is in front.
      */
-    fun foregroundPackage(): String? = if (hasUsageAccess()) foregroundFromUsage() else foregroundFromShell()
+    fun foreground(): UserPackage? =
+        if (hasUsageAccess()) foregroundFromUsageAndDump(UserId.self()) else foregroundFromShell()
+
+    private fun foregroundFromUsageAndDump(self: UserId): UserPackage? {
+        val fromUsage = foregroundFromUsage()?.let { UserPackage(self, it) }
+        if (!readsDump(HidingLists.appsOnLists(), self)) return fromUsage
+        val front = combined(fromUsage, readDump(), self)
+        // The dump is a live read: it carries no resume time to be stale against.
+        if (front != fromUsage) foregroundResumedAt = null
+        return front
+    }
+
+    /** Only lists holding another user's copy pay for the dump. */
+    internal fun readsDump(listed: Set<UserPackage>, self: UserId): Boolean = listed.any { it.user != self }
+
+    /** The dump is trusted only for another user's copy; for this user's apps the usage events keep their timing. */
+    internal fun combined(fromUsage: UserPackage?, fromDump: UserPackage?, self: UserId): UserPackage? =
+        fromDump?.takeIf { it.user != self } ?: fromUsage
+
+    /** `topResumedActivity=ActivityRecord{91967062 u13 com.example/.MainActivity t429}`: the user is the `u` token. */
+    internal fun foregroundOfDump(line: String?): UserPackage? =
+        line?.let(FOREGROUND::find)?.let { match ->
+            val (user, packageName) = match.destructured
+            user.toIntOrNull()?.let { UserPackage(UserId(it), packageName) }
+        }
 
     /** By activity: switching screens can record the old activity's pause after the new one's resume. */
     internal data class TopActivity(
@@ -106,19 +135,20 @@ object HidingForeground {
         return cachedForeground
     }
 
-    /** Filtered on the device: ~20 ms. */
-    private fun foregroundFromShell(): String? {
+    private fun foregroundFromShell(): UserPackage? {
         foregroundResumedAt = null
-        val line =
+        return readDump()
+    }
+
+    /** Filtered on the device: ~20 ms. */
+    private fun readDump(): UserPackage? =
+        foregroundOfDump(
             runShellCommand(
                 "dumpsys activity activities 2>/dev/null | " + "grep -m1 -E 'topResumedActivity|mResumedActivity'"
-            ) ?: return null
-
-        // topResumedActivity=ActivityRecord{91967062 u0 com.example/.MainActivity t429}
-        return FOREGROUND.find(line)?.groupValues?.get(1)
-    }
+            )
+        )
 
     private const val FIRST_LOOK_BACK_MILLIS = 10 * 60 * 1000L
 
-    private val FOREGROUND = Regex("""\bu\d+\s+([A-Za-z0-9_.]+)/""")
+    private val FOREGROUND = Regex("""\bu(\d+)\s+([A-Za-z0-9_.]+)/""")
 }

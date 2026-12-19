@@ -29,15 +29,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -67,14 +62,14 @@ import moe.shizuku.manager.module.ModuleCatalog
 import moe.shizuku.manager.module.ModuleCatalogException
 import moe.shizuku.manager.module.ModuleRepo
 import moe.shizuku.manager.ui.component.AppAlertDialog
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.cardOutlineBorder
-import moe.shizuku.manager.ui.component.televisionTextInput
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.utils.CustomTabsHelper
 
 private enum class CatalogSort(val label: Int, val order: Comparator<ModuleRepo>) {
@@ -290,48 +285,28 @@ fun CatalogScreen(onBack: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CatalogTopBar(query: String, onQueryChange: (String) -> Unit, onBack: () -> Unit) {
     var searching by remember { mutableStateOf(false) }
-    TopAppBar(
-        title = {
-            if (searching) {
-                TextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    modifier = Modifier.fillMaxWidth().televisionTextInput(TextFieldDefaults.shape),
-                    placeholder = { Text(stringResource(R.string.catalog_search)) },
-                    singleLine = true,
-                    colors =
-                        TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                )
-            } else {
-                Text(stringResource(R.string.more_apps))
+    ScreenTopBar(
+        if (searching) {
+            BarTitle.Search(query, onQueryChange, stringResource(R.string.catalog_search))
+        } else {
+            BarTitle.Text(stringResource(R.string.more_apps))
+        },
+        navigation = BarNavigation.Back(onBack),
+    ) {
+        if (searching) {
+            IconAction(Icons.Filled.Close, contentDescription = null) {
+                searching = false
+                onQueryChange("")
             }
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            BackButton(onClick = onBack)
-        },
-        actions = {
-            if (searching) {
-                IconAction(Icons.Filled.Close, contentDescription = null) {
-                    searching = false
-                    onQueryChange("")
-                }
-            } else {
-                IconAction(Icons.Outlined.Search, contentDescription = stringResource(R.string.catalog_search)) {
-                    searching = true
-                }
+        } else {
+            IconAction(Icons.Outlined.Search, contentDescription = stringResource(R.string.catalog_search)) {
+                searching = true
             }
-        },
-    )
+        }
+    }
 }
 
 @Composable

@@ -5,6 +5,7 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.log.HidingEvent
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PackageName
+import moe.shizuku.manager.users.UserPackage
 
 /**
  * Holds the device-wide force-dark switches on while a listed app is in front. All five vendor variants are written at
@@ -16,13 +17,12 @@ import moe.shizuku.manager.log.PackageName
  *     secure aosp_force_dark_mode        AOSP-shaped builds, OxygenOS
  *     secure op_force_dark_entire_world  OxygenOS
  *
- * Apps targeting API 29+ and Material themes opt out, so on modern phones only the system dark theme fallback works.
+ * Apps targeting API 29+ and Material themes opt out, so on modern phones most apps ignore these.
  */
 object ForceDark {
 
     private const val PREF_ENABLED = "force_dark_enabled"
     private const val PREF_APPS = "force_dark_apps"
-    private const val PREF_SYSTEM_THEME = "force_dark_system_theme"
 
     private fun prefs() = ShizukuSettings.getPreferences()
 
@@ -42,17 +42,10 @@ object ForceDark {
 
     fun hasWorkToDo(): Boolean = isEnabled() && apps().isNotEmpty()
 
-    /** Separate: this darkens the whole phone. */
-    fun usesSystemTheme(): Boolean = prefs().getBoolean(PREF_SYSTEM_THEME, false)
-
-    fun setUsesSystemTheme(on: Boolean) {
-        prefs().edit { putBoolean(PREF_SYSTEM_THEME, on) }
-    }
-
     /** The switches are read at app start. */
     fun restart(packageName: String) {
         if (packageName.isBlank()) return
-        val _ = PackageTools.forceStop(packageName)
+        val _ = PackageTools.forceStop(UserPackage.own(packageName))
         Log.event(HidingEvent(FORCE_DARK_RESTARTED, app = PackageName(packageName)))
     }
 }

@@ -20,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.manage.PackageTools
+import moe.shizuku.manager.users.UserPackage
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -118,7 +119,7 @@ object AppDataArchive {
         val present = SECTIONS.filter { PrivilegedFiles.exists(pathFor(packageName, it)) }
         return when {
             present.isEmpty() -> Outcome.Failed("this app has no OBB or external data")
-            !PackageTools.forceStop(packageName) -> Outcome.Failed("could not stop the app")
+            !PackageTools.forceStop(UserPackage.own(packageName)) -> Outcome.Failed("could not stop the app")
             else -> writeArchive(context, uri, packageName, present)
         }
     }
@@ -280,7 +281,7 @@ object AppDataArchive {
     }
 
     private fun stopApp(packageName: String): Outcome? =
-        if (PackageTools.forceStop(packageName)) null else Outcome.Failed("could not stop the app")
+        if (PackageTools.forceStop(UserPackage.own(packageName))) null else Outcome.Failed("could not stop the app")
 
     private suspend fun Task.replace(
         packageName: String,

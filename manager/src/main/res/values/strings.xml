@@ -84,14 +84,11 @@
 
     <string name="app_management_dialog_adb_is_limited_title">ADB permissions are limited</string>
     <string name="app_management_dialog_adb_is_limited_message"><![CDATA[It’s very likely that your device manufacturer limits ADB permissions.<p>There may be a solution for your system in <b><a href=\"%1$s\">this document</a></b>.]]></string>
-    <string name="app_management_toggle_all">Toggle all</string>
     <string name="search_apps">Search apps</string>
     <string name="sort">Sort</string>
     <string name="apps_needs_shizuku">Start Shizuku to see apps</string>
     <string name="apps_empty">No apps to show</string>
     <string name="apps_filter_empty">No apps in this filter</string>
-    <string name="apps_filter_title">Filter apps</string>
-    <string name="all">All</string>
     <string name="apps_filter_granted">Granted</string>
     <string name="apps_filter_revoked">Revoked</string>
     <string name="apps_no_match">No apps match your search</string>
@@ -123,11 +120,6 @@
     <string name="labs_filter_blocked">Blocked</string>
     <string name="labs_blocked_count" tools:ignore="PluralsCandidate">%1$d blocked</string>
     <string name="labs_blocked_empty">Nothing is blocked.</string>
-    <string name="labs_bulk_actions">Bulk actions</string>
-    <string name="labs_bulk_allow_all">Allow all shown</string>
-    <string name="labs_bulk_block_all">Block all shown</string>
-    <string name="labs_bulk_show_all">Show all in list</string>
-    <string name="labs_bulk_hide_all">Hide all in list</string>
     <string name="labs_bulk_confirm_title">Bulk change</string>
     <string name="labs_bulk_confirm_count">Apps to update: %1$d</string>
     <string name="labs_bulk_confirm_state">New state: %1$s</string>
@@ -150,7 +142,6 @@
     <string name="rotation_gate_off" tools:ignore="PluralsCandidate">Off, %1$d configured</string>
     <string name="rotation_gate_disabled">Rotation is off</string>
     <string name="rotation_note">Auto follows the system rotation. Portrait and Landscape hold the display while the app is open and put it back when you leave.</string>
-    <string name="rotation_filter_configured">Configured</string>
     <string name="rotation_empty">No apps have a rotation mode.</string>
     <string name="rotation_needs_shizuku">Start Shizuku to change rotation.</string>
     <string name="rotation_mode_title">Rotation mode</string>
@@ -210,7 +201,6 @@
     <string name="force_dark_filter_forced">Forced</string>
     <string name="force_dark_filter_not">Not forced</string>
     <string name="force_dark_empty">Nothing is forced dark.</string>
-    <string name="force_dark_system_theme">Switch system theme instead</string>
     <string name="force_dark_toggled">Force closed the app</string>
     <string name="force_dark_notification_title">Force dark mode is on</string>
     <string name="force_dark_notification_text">An app on the force dark mode list is open.</string>
@@ -269,6 +259,9 @@
     <string name="activities_needs_shizuku">Shizuku is not running. Only Shizuku can start an activity that the app has not exported.</string>
     <string name="activities_refused">The activity could not be started.</string>
     <string name="activities_long_press">Long-press a row to see the whole name.</string>
+    <string name="activities_other_user">This app belongs to %1$s. Only its exported activities can be opened there; the others can be opened only in this user.</string>
+    <string name="activities_user_paused">%1$s is paused, so its apps can’t be opened until it is turned back on.</string>
+    <string name="activities_user_stopped">%1$s is not running, so its apps can’t be opened until it is started.</string>
     <string name="package_label">Package</string>
     <string name="activities_detail_activity">Activity</string>
     <string name="activities_detail_state">State</string>
@@ -355,7 +348,7 @@
     <string name="device_capacity_range">Learned range</string>
     <string name="device_capacity_note">The platform does not report the design capacity, and this device denies the fuel gauge even to the shell, so no percentage of a full battery can be calculated honestly. What the system has learned is above.</string>
     <string name="history">History</string>
-    <string name="device_history_level">Level</string>
+    <string name="device_history_level" tools:ignore="DuplicateStrings">Level</string>
     <string name="system">System</string>
     <string name="device_model">Model</string>
     <string name="device_kernel">Kernel</string>
@@ -379,7 +372,6 @@
     <string name="tab_log">Log</string>
     <string name="log_search_hint">Search the log</string>
     <string name="log_empty">Nothing has been logged in the last 24 hours.</string>
-    <string name="log_filter_problems">Errors</string>
     <string name="log_refresh">Get the newest records from Shizuku</string>
     <string name="clear">Clear</string>
     <string name="log_cleared">Log cleared</string>
@@ -408,7 +400,6 @@
     <string name="log_capture_stopped_size">Recording stopped: it reached the size limit.</string>
     <string name="log_capture_stopped_time">Recording stopped: it reached the time limit.</string>
     <string name="log_capture_stopped_ended">Recording stopped: the log stream ended.</string>
-    <string name="log_filter_crashes">Crashes</string>
     <string name="log_session_share">Share</string>
     <string name="delete">Delete</string>
     <string name="log_session_deleted">Deleted %1$s</string>
@@ -463,7 +454,7 @@
     <string name="selinux_enforcing">Enforcing</string>
     <string name="selinux_permissive">Permissive</string>
     <string name="seccomp_strict">Strict</string>
-    <string name="seccomp_filter">Filter</string>
+    <string name="seccomp_filter" tools:ignore="DuplicateStrings">Filter</string>
     <string name="status_value_none">-</string>
     <string name="running">Running</string>
     <string name="status_stopped_short">Stopped</string>
@@ -654,7 +645,6 @@
     <string name="intents_values">For automation apps</string>
     <string name="home_battery_warning">Shizuku may be killed in the background. Allow it to ignore battery optimizations.</string>
     <string name="batch_selected_count" tools:ignore="PluralsCandidate">%1$d selected</string>
-    <string name="select_all">Select all</string>
     <string name="grant">Grant</string>
     <string name="app_management_action_revoke">Revoke</string>
     <string name="grant_permission">Grant permission</string>
@@ -662,10 +652,6 @@
     <plurals name="app_management_batch_message">
         <item quantity="one">Apply to %1$d selected app?</item>
         <item quantity="other">Apply to %1$d selected apps?</item>
-    </plurals>
-    <plurals name="app_management_toggle_all_message">
-        <item quantity="one">Apply to the %1$d listed app?</item>
-        <item quantity="other">Apply to all %1$d listed apps?</item>
     </plurals>
     <plurals name="app_management_batch_granted">
         <item quantity="one">Access granted to %1$d app</item>
@@ -998,11 +984,32 @@
     <string name="manage_filter_empty">Nothing in this filter.</string>
     <string name="manage_empty">No apps found.</string>
     <string name="app_row_user">user %1$d</string>
+    <string name="user_chip_paused">%1$s · paused</string>
+    <string name="user_chip_stopped">%1$s · stopped</string>
+    <string name="filter_kind">Kind</string>
+    <string name="filter" tools:ignore="DuplicateStrings">Filter</string>
+    <string name="filter_remove">Remove filter</string>
+    <string name="filter_is">is</string>
+    <string name="filter_is_either_of">is either of</string>
+    <string name="filter_is_not">is not</string>
+    <string name="filter_phrase" translatable="false">%1$s %2$s</string>
+    <string name="filter_value_separator">", "</string>
+    <string name="filter_level" tools:ignore="DuplicateStrings">Level</string>
+    <string name="filter_event">Event</string>
+    <string name="filter_tag">Tag</string>
+    <string name="log_level_verbose">Verbose</string>
+    <string name="log_level_debug">Debug</string>
+    <string name="log_level_warning">Warning</string>
+    <string name="log_level_fatal">Fatal</string>
+    <string name="log_level_crash">Crash</string>
+    <string name="selection_action">%1$s (%2$d)</string>
+    <string name="block">Block</string>
+    <string name="show">Show</string>
+    <string name="also_in_users">Also in: %1$s</string>
 
     <string name="deny">Deny</string>
     <string name="manage_status_removed">Removed, data kept</string>
     <string name="manage_status_suspended">Suspended</string>
-    <string name="manage_select">Select apps</string>
     <string name="manage_select_all">Select all shown</string>
     <string name="manage_clear_selection">Clear selection</string>
     <string name="manage_selection_close">Close selection</string>

@@ -1,5 +1,7 @@
 package moe.shizuku.manager.manage
 
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,24 +16,26 @@ import org.junit.Test
  */
 class ReapplyTest {
 
+    private fun app(packageName: String): UserPackage = UserPackage(UserId(0), packageName)
+
     @Test
     fun `a recorded block the platform has lost is put back`() {
         val gone =
             AppFirewall.toReapply(
-                recorded = setOf("com.example.blocked"),
-                installed = setOf("com.example.blocked", "com.example.other"),
+                recorded = setOf(app("com.example.blocked")),
+                installed = setOf(app("com.example.blocked"), app("com.example.other")),
                 blockedNow = { false },
             )
 
-        assertEquals(setOf("com.example.blocked"), gone)
+        assertEquals(setOf(app("com.example.blocked")), gone)
     }
 
     @Test
     fun `a block that is still in place is left alone`() {
         val gone =
             AppFirewall.toReapply(
-                recorded = setOf("com.example.blocked"),
-                installed = setOf("com.example.blocked"),
+                recorded = setOf(app("com.example.blocked")),
+                installed = setOf(app("com.example.blocked")),
                 blockedNow = { true },
             )
 
@@ -42,8 +46,8 @@ class ReapplyTest {
     fun `an app that is no longer installed is not asked about`() {
         val gone =
             AppFirewall.toReapply(
-                recorded = setOf("com.example.gone"),
-                installed = setOf("com.example.other"),
+                recorded = setOf(app("com.example.gone")),
+                installed = setOf(app("com.example.other")),
                 blockedNow = { false },
             )
 
@@ -54,12 +58,12 @@ class ReapplyTest {
     fun `only the ones that are missing are put back`() {
         val gone =
             AppFirewall.toReapply(
-                recorded = setOf("com.example.gone", "com.example.kept", "com.example.lost"),
-                installed = setOf("com.example.kept", "com.example.lost", "com.example.unrelated"),
-                blockedNow = { it == "com.example.kept" },
+                recorded = setOf(app("com.example.gone"), app("com.example.kept"), app("com.example.lost")),
+                installed = setOf(app("com.example.kept"), app("com.example.lost"), app("com.example.unrelated")),
+                blockedNow = { it == app("com.example.kept") },
             )
 
-        assertEquals(setOf("com.example.lost"), gone)
+        assertEquals(setOf(app("com.example.lost")), gone)
     }
 
     @Test
@@ -67,7 +71,7 @@ class ReapplyTest {
         val gone =
             AppFirewall.toReapply(
                 recorded = emptySet(),
-                installed = setOf("com.example.app"),
+                installed = setOf(app("com.example.app")),
                 blockedNow = { false },
             )
 

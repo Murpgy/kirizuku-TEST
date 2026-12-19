@@ -3,23 +3,27 @@ package moe.shizuku.manager.manage
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import moe.shizuku.manager.ShizukuApplication
+import moe.shizuku.manager.users.UserPackage
 
 object HidingCloses {
 
-    /** Needs DUMP, without which the exit records come back empty. */
-    private fun userCloseSince(packageName: String, sinceMillis: Long): Long? {
-        if (sinceMillis == 0L) return null
+    /**
+     * Needs DUMP, without which the exit records come back empty. The records are this user's only, so another user's
+     * copy is never seen closed and its hold runs out instead.
+     */
+    private fun userCloseSince(app: UserPackage, sinceMillis: Long): Long? {
+        if (sinceMillis == 0L || !app.isOwn()) return null
 
         return runCatching {
                 val manager =
                     ShizukuApplication.application.getSystemService(ActivityManager::class.java) ?: return null
                 val exits =
                     manager
-                        .getHistoricalProcessExitReasons(packageName, 0, EXIT_RECORDS)
+                        .getHistoricalProcessExitReasons(app.packageName, 0, EXIT_RECORDS)
                         .filter { info -> info.reason == ApplicationExitInfo.REASON_USER_REQUESTED }
                         .map { it.timestamp }
                 // A restart's force-stop is recorded as the user's request.
-                managerStops.latestUserExit(packageName, exits, sinceMillis)
+                managerStops.latestUserExit(app, exits, sinceMillis)
             }
             .getOrNull()
     }
@@ -27,28 +31,28 @@ object HidingCloses {
     /** Enough to see past a memory kill and restart. */
     private const val EXIT_RECORDS = 5
 
-    @Volatile private var userClose: Pair<String, Long>? = null
+    @Volatile private var userClose: Pair<UserPackage, Long>? = null
 
-    fun takeUserClose(): Pair<String, Long>? = userClose.also { userClose = null }
+    fun takeUserClose(): Pair<UserPackage, Long>? = userClose.also { userClose = null }
 
     /** Kept until reopened; unlike [userClose] not taken, as both the hide and the restart consult it. */
-    @Volatile private var closedApp: Pair<String, Long>? = null
+    @Volatile private var closedApp: Pair<UserPackage, Long>? = null
 
-    fun mayActFor(packageName: String): Boolean =
-        openedAgainSinceClose(packageName, closedApp, HidingForeground.foregroundResumedAt)
+    fun mayActFor(app: UserPackage): Boolean =
+        openedAgainSinceClose(app, closedApp, HidingForeground.foregroundResumedAt)
 
     /**
      * A recents swipe may leave no pause, so a closed app can still be named in front; a live read ([resumedAt] null)
      * cannot.
      */
     internal fun openedAgainSinceClose(
-        packageName: String,
-        closed: Pair<String, Long>?,
+        app: UserPackage,
+        closed: Pair<UserPackage, Long>?,
         resumedAt: Long?,
-    ): Boolean = closed == null || closed.first != packageName || resumedAt == null || resumedAt > closed.second
+    ): Boolean = closed == null || closed.first != app || resumedAt == null || resumedAt > closed.second
 
     /** Kept past the hide's end: the reset baseline would otherwise let the stale report hide everything again. */
-    internal fun forgetCloseOnceReopened(foreground: String?) {
+    internal fun forgetCloseOnceReopened(foreground: UserPackage?) {
         val closed = closedApp ?: return
         if (
             foreground == closed.first &&
@@ -60,9 +64,9 @@ object HidingCloses {
 
     internal val managerStops = Hiding.ManagerStops()
 
-    internal fun recordClose(packageName: String, sinceMillis: Long): Long? {
-        val closedAt = userCloseSince(packageName, sinceMillis) ?: return null
-        val close = packageName to closedAt
+    internal fun recordClose(app: UserPackage, sinceMillis: Long): Long? {
+        val closedAt = userCloseSince(app, sinceMillis) ?: return null
+        val close = app to closedAt
         closedApp = close
         userClose = close
         return closedAt

@@ -2,6 +2,11 @@ package moe.shizuku.manager.manage
 
 import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.getUserPackages
+import moe.shizuku.manager.users.putUserPackages
+import moe.shizuku.manager.users.withoutUsers
 
 /**
  * The hiding lists as settings: which apps each signal is hidden for, and whether hiding is suspended. A signal is
@@ -31,9 +36,8 @@ object HidingLists {
 
     private fun appsPref(signal: Signal) = "$PREF_PREFIX_APPS${signal.name}"
 
-    /** The apps this signal is hidden for. */
-    fun appsFor(signal: Signal): Set<String> =
-        ShizukuSettings.getPreferences().getStringSet(appsPref(signal), emptySet()).orEmpty().toSet()
+    /** The copies this signal is hidden for; a bare package is the running user's copy. */
+    fun appsFor(signal: Signal): Set<UserPackage> = ShizukuSettings.getPreferences().getUserPackages(appsPref(signal))
 
     /** Whether any list has an app on it, which is when there is something for the watch to do at all. */
     fun hasWorkToDo(): Boolean = Signal.entries.any { appsFor(it).isNotEmpty() }
@@ -65,18 +69,31 @@ object HidingLists {
      * Membership is a rule, so it is written down whether or not the setting is hidden at this moment: whether it
      * should be hidden is a question only the foreground can answer.
      */
-    fun setOnList(signal: Signal, packageName: String, listed: Boolean): Boolean {
-        val apps = if (listed) appsFor(signal) + packageName else appsFor(signal) - packageName
-        ShizukuSettings.getPreferences().edit { putStringSet(appsPref(signal), apps) }
-        // An override outlives no list: a later listing starts from the default again.
-        if (Signal.entries.none { packageName in appsFor(it) }) HidingGraceSettings.setOverride(packageName, null)
+    fun setOnList(signal: Signal, app: UserPackage, listed: Boolean): Boolean {
+        val apps = if (listed) appsFor(signal) + app else appsFor(signal) - app
+        ShizukuSettings.getPreferences().edit { putUserPackages(appsPref(signal), apps) }
+        // An override outlives no list: a later listing starts from the default again. It is the package's, so it
+        // goes only with the last copy listed.
+        if (packagesOnLists().none { it == app.packageName }) HidingGraceSettings.setOverride(app.packageName, null)
         // Changing a list is asking for the rule to run, so it also ends a suspension.
         setPaused(false)
-        return appsFor(signal).contains(packageName) == listed
+        return appsFor(signal).contains(app) == listed
     }
 
-    /** Apps on any list, whether or not that list can apply now. */
-    fun appsOnLists(): Set<String> = Signal.entries.flatMapTo(sortedSetOf()) { appsFor(it) }
+    /** Drops the copies of [gone] users from every list; [UserRecords] decides who is gone. */
+    fun forgetUsers(gone: Set<UserId>) {
+        Signal.entries.forEach { signal ->
+            val apps = appsFor(signal)
+            val kept = apps.withoutUsers(gone)
+            if (kept != apps) ShizukuSettings.getPreferences().edit { putUserPackages(appsPref(signal), kept) }
+        }
+    }
+
+    /** Copies on any list, whether or not that list can apply now. */
+    fun appsOnLists(): Set<UserPackage> = Signal.entries.flatMapTo(mutableSetOf()) { appsFor(it) }
+
+    /** The packages a grace can be set for: one per package, whichever users' copies are listed. */
+    fun packagesOnLists(): Set<String> = appsOnLists().mapTo(sortedSetOf()) { it.packageName }
 }
 
 /** The grace settings, kept with the lists (so they travel with them in a settings export). */

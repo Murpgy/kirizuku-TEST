@@ -113,14 +113,11 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="home_permission_not_registered">应用通过其权限查找 Shizuku，而 Android 尚未注册该权限——重新安装后可能会留下这种情况，直到设备重启。Shizuku 本身不受影响；其他应用可能找不到它。</string>
     <string name="app_management_dialog_adb_is_limited_title">ADB 权限受限</string>
     <string name="app_management_dialog_adb_is_limited_message"><![CDATA[这很可能是因为你的设备制造商限制了 ADB 权限。<p>你的系统可能在<b><a href=\"%1$s\">本文档</a></b>中找到解决办法。]]></string>
-    <string name="app_management_toggle_all">切换全部</string>
     <string name="search_apps">搜索应用</string>
     <string name="sort">排序</string>
     <string name="apps_needs_shizuku">启动 Shizuku 以查看应用</string>
     <string name="apps_empty">没有可显示的应用</string>
     <string name="apps_filter_empty">此筛选下没有应用</string>
-    <string name="apps_filter_title">筛选应用</string>
-    <string name="all">全部</string>
     <string name="apps_filter_granted">已授予</string>
     <string name="apps_filter_revoked">已撤销</string>
     <string name="apps_no_match">没有应用与你的搜索匹配</string>
@@ -151,11 +148,6 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="labs_filter_blocked">已阻止</string>
     <string name="labs_blocked_count" tools:ignore="PluralsCandidate">已阻止 %1$d 个</string>
     <string name="labs_blocked_empty">没有被阻止的内容。</string>
-    <string name="labs_bulk_actions">批量操作</string>
-    <string name="labs_bulk_allow_all">允许显示的全部</string>
-    <string name="labs_bulk_block_all">阻止显示的全部</string>
-    <string name="labs_bulk_show_all">显示列表中的全部应用</string>
-    <string name="labs_bulk_hide_all">隐藏列表中的全部应用</string>
     <string name="labs_bulk_confirm_title">批量更改</string>
     <string name="labs_bulk_confirm_count">要更新的应用：%1$d</string>
     <string name="labs_bulk_confirm_state">新状态：%1$s</string>
@@ -177,7 +169,6 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="rotation_gate_off" tools:ignore="PluralsCandidate">已关闭，已配置 %1$d 个</string>
     <string name="rotation_gate_disabled">旋转已关闭</string>
     <string name="rotation_note">自动模式跟随系统旋转。竖屏和横屏会在应用打开期间保持显示方向，并在你离开时还原。</string>
-    <string name="rotation_filter_configured">已配置</string>
     <string name="rotation_empty">没有应用设置了旋转模式。</string>
     <string name="rotation_needs_shizuku">启动 Shizuku 以更改旋转。</string>
     <string name="rotation_mode_title">旋转模式</string>
@@ -228,7 +219,6 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="force_dark_filter_forced">已强制</string>
     <string name="force_dark_filter_not">未强制</string>
     <string name="force_dark_empty">没有应用被强制深色。</string>
-    <string name="force_dark_system_theme">改为切换系统主题</string>
     <string name="force_dark_toggled">已强制关闭该应用</string>
     <string name="force_dark_notification_title">强制深色模式已开启</string>
     <string name="force_dark_notification_text">强制深色模式列表中的一个应用已打开。</string>
@@ -284,6 +274,9 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="activities_needs_shizuku">Shizuku 未运行。只有 Shizuku 才能启动应用未导出的 Activity。</string>
     <string name="activities_refused">无法启动该 Activity。</string>
     <string name="activities_long_press">长按某一行可查看完整名称。</string>
+    <string name="activities_other_user">此应用属于%1$s。只能在那里打开它已导出的 Activity；其余的只能在当前用户中打开。</string>
+    <string name="activities_user_paused">%1$s已暂停，重新开启之前无法打开其中的应用。</string>
+    <string name="activities_user_stopped">%1$s未运行，启动之前无法打开其中的应用。</string>
     <string name="package_label">包名</string>
     <string name="activities_detail_activity">Activity</string>
     <string name="activities_detail_state">状态</string>
@@ -392,7 +385,6 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="tab_log">日志</string>
     <string name="log_search_hint">搜索日志</string>
     <string name="log_empty">过去 24 小时内没有记录任何日志。</string>
-    <string name="log_filter_problems">错误</string>
     <string name="log_refresh">从 Shizuku 获取最新记录</string>
     <string name="clear">清除</string>
     <string name="log_cleared">日志已清除</string>
@@ -419,7 +411,6 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="log_capture_stopped_size">记录已停止：已达到大小上限。</string>
     <string name="log_capture_stopped_time">记录已停止：已达到时间上限。</string>
     <string name="log_capture_stopped_ended">记录已停止：日志流已结束。</string>
-    <string name="log_filter_crashes">崩溃</string>
     <string name="log_session_share">分享</string>
     <string name="delete">删除</string>
     <string name="log_session_deleted">已删除 %1$s</string>
@@ -651,16 +642,12 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="intents_values">供自动化应用使用</string>
     <string name="home_battery_warning">Shizuku 可能会在后台被终止。请允许它忽略电池优化。</string>
     <string name="batch_selected_count" tools:ignore="PluralsCandidate">已选择 %1$d 项</string>
-    <string name="select_all">全选</string>
     <string name="grant">授予</string>
     <string name="app_management_action_revoke">撤销</string>
     <string name="grant_permission">授予权限</string>
     <string name="revoke_permission">撤销权限</string>
     <plurals name="app_management_batch_message">
         <item quantity="other">应用到所选的 %1$d 个应用？</item>
-    </plurals>
-    <plurals name="app_management_toggle_all_message">
-        <item quantity="other">应用到列出的全部 %1$d 个应用？</item>
     </plurals>
     <plurals name="app_management_batch_granted">
         <item quantity="other">已向 %1$d 个应用授予访问权限</item>
@@ -978,10 +965,30 @@ Shizuku 会打开无线调试界面，打开系统的“与设备配对”对话
     <string name="manage_filter_empty">此筛选下没有任何内容。</string>
     <string name="manage_empty">未找到应用。</string>
     <string name="app_row_user">用户 %1$d</string>
+    <string name="user_chip_paused">%1$s · 已暂停</string>
+    <string name="user_chip_stopped">%1$s · 已停止</string>
+    <string name="filter_kind">种类</string>
+    <string name="filter">筛选</string>
+    <string name="filter_remove">移除筛选条件</string>
+    <string name="filter_is">是</string>
+    <string name="filter_is_either_of">是以下任一</string>
+    <string name="filter_is_not">不是</string>
+    <string name="filter_value_separator">、</string>
+    <string name="filter_level">级别</string>
+    <string name="filter_event">事件</string>
+    <string name="filter_tag">标签</string>
+    <string name="log_level_verbose">详细</string>
+    <string name="log_level_debug">调试</string>
+    <string name="log_level_warning">警告</string>
+    <string name="log_level_fatal">致命</string>
+    <string name="log_level_crash">崩溃</string>
+    <string name="selection_action">%1$s（%2$d）</string>
+    <string name="block">阻止</string>
+    <string name="show">取消隐藏</string>
+    <string name="also_in_users">也在：%1$s</string>
     <string name="deny">拒绝</string>
     <string name="manage_status_removed">已移除，数据保留</string>
     <string name="manage_status_suspended">已暂停</string>
-    <string name="manage_select">选择应用</string>
     <string name="manage_select_all">全选已显示项</string>
     <string name="manage_clear_selection">清除选择</string>
     <string name="manage_selection_close">关闭选择</string>

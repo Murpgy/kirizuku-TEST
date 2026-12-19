@@ -149,6 +149,8 @@ data class ActivitiesEvent(val what: ActivitiesWhat, val component: String? = nu
 enum class ActivitiesWhat(override val text: String, override val failed: Boolean = false) : Happening {
     STARTED("an activity was started"),
     INTENT_STARTED("an intent was started"),
+    STARTED_IN_USER("another user's activity was started through the shell"),
+    REFUSED_IN_USER("starting another user's activity was refused", failed = true),
     BROADCAST_AS_SHELL("a broadcast was sent as the shell"),
     BROADCAST_FROM_APP("a broadcast was sent from the app"),
     ASSISTANT_NOT_SAVED("the assistant could not be written down, so it is not swapped", failed = true),

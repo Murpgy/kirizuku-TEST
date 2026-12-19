@@ -4,7 +4,7 @@ import android.system.Os
 
 object UserHandleCompat {
 
-    private const val PER_USER_RANGE = 100_000
+    const val PER_USER_RANGE = 100_000
 
     private val MY_USER_ID = getUserId(Os.getuid())
 

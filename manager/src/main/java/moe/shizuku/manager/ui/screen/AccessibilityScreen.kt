@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -37,29 +35,27 @@ import moe.shizuku.manager.accessibility.AccessibilityKeepAlive
 import moe.shizuku.manager.accessibility.AccessibilityKeepAliveService
 import moe.shizuku.manager.accessibility.AccessibilityServiceEntry
 import moe.shizuku.manager.accessibility.AccessibilitySettings
-import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
-import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.BarNavigation
+import moe.shizuku.manager.ui.component.BarSearchToggle
+import moe.shizuku.manager.ui.component.BarSwitch
+import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
-import moe.shizuku.manager.ui.component.FilterRow
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
+import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
-import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
-import moe.shizuku.manager.ui.component.TitleWithSubtitle
-import moe.shizuku.manager.ui.component.watchTopAppBarInsets
+import moe.shizuku.manager.ui.filter.FilterButton
+import moe.shizuku.manager.ui.filter.FilterPills
+import moe.shizuku.manager.ui.filter.FilterSheet
+import moe.shizuku.manager.ui.filter.ListFilterState
+import moe.shizuku.manager.ui.filter.rememberListFilter
+import moe.shizuku.manager.ui.filter.stateField
 import moe.shizuku.manager.ui.theme.LocalWatch
-
-private enum class ServiceFilter {
-    ALL,
-    OFF,
-    ON;
-
-    fun toggledFrom(current: ServiceFilter): ServiceFilter = if (current == this) ALL else this
-}
+import moe.shizuku.manager.users.ui.PackageChangesEffect
 
 @Stable
 private class AccessibilityState(private val context: Context, private val scope: CoroutineScope) {
@@ -70,7 +66,6 @@ private class AccessibilityState(private val context: Context, private val scope
     var keepAlive by mutableStateOf(false)
     var autoBoot by mutableStateOf(false)
     var query by mutableStateOf("")
-    var filter by mutableStateOf(ServiceFilter.ALL)
     var searchOpen by mutableStateOf(false)
 
     val onCount: Int
@@ -129,13 +124,8 @@ private class AccessibilityState(private val context: Context, private val scope
         AccessibilityKeepAlive.setAutoBoot(context, checked)
     }
 
-    fun shown(): List<AccessibilityServiceEntry> {
-        val byState =
-            when (filter) {
-                ALL -> services
-                ON -> services.filter { it.id in enabled }
-                OFF -> services.filter { it.id !in enabled }
-            }
+    fun shown(filter: ListFilterState<AccessibilityServiceEntry>): List<AccessibilityServiceEntry> {
+        val byState = services.filter(filter::matches)
         val trimmed = query.trim()
         val searched =
             if (trimmed.isBlank()) {
@@ -164,11 +154,32 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
     // The system screen can switch services too.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.refresh++ }
     LaunchedEffect(state.refresh) { state.load() }
+    PackageChangesEffect { state.refresh++ }
 
-    val shown = remember(state.services, state.enabled, state.query, state.filter) { state.shown() }
+    val filter =
+        rememberListFilter(
+            "ACCESSIBILITY",
+            listOf(
+                stateField(R.string.off, R.string.on) { entry: AccessibilityServiceEntry -> entry.id in state.enabled }
+            ),
+        )
+    val shown = remember(state.services, state.enabled, state.query, filter.value) { state.shown(filter) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        AccessibilityTopBar(state, onBack)
+        ScreenTopBar(
+            BarTitle.Text(
+                stringResource(R.string.tab_accessibility),
+                if (state.keepAlive) {
+                    stringResource(R.string.accessibility_count, state.onCount)
+                } else {
+                    stringResource(R.string.accessibility_gate_off)
+                },
+            ),
+            navigation = BarNavigation.Back(onBack),
+            watchSearch = BarSearchToggle(state.searchOpen, state::openSearch, stringResource(R.string.search_apps)),
+            switch = BarSwitch(state.keepAlive, state::applyKeepAlive),
+            filter = { FilterButton(filter) },
+        )
 
         SegmentedCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
             ListItem(
@@ -188,7 +199,7 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
             )
         }
 
-        ServiceFilters(state)
+        FilterPills(filter)
         ServiceSearch(state)
 
         ScrollingList(
@@ -200,8 +211,11 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 } else if (shown.isEmpty()) {
                     EmptyMessage(
                         stringResource(
-                            if (state.query.isNotBlank()) R.string.accessibility_no_match
-                            else R.string.accessibility_empty
+                            if (state.query.isNotBlank() || filter.value.clauses.isNotEmpty()) {
+                                R.string.accessibility_no_match
+                            } else {
+                                R.string.accessibility_empty
+                            }
                         )
                     )
                 }
@@ -212,62 +226,8 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
             }
         }
     }
-}
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AccessibilityTopBar(state: AccessibilityState, onBack: () -> Unit) {
-    TopAppBar(
-        title = {
-            TitleWithSubtitle(
-                stringResource(R.string.tab_accessibility),
-                if (!state.keepAlive) {
-                    stringResource(R.string.accessibility_gate_off)
-                } else {
-                    stringResource(R.string.accessibility_count, state.onCount)
-                },
-            )
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            BackButton(onClick = onBack)
-        },
-        actions = {
-            ExpressiveSwitch(
-                checked = state.keepAlive,
-                onCheckedChange = state::applyKeepAlive,
-                modifier = Modifier.padding(end = 16.dp),
-            )
-        },
-    )
-}
-
-@Composable
-private fun ServiceFilters(state: AccessibilityState) {
-    val onCount = state.onCount
-    FilterRow {
-        AppFilterChip(
-            modifier = Modifier.weight(1f),
-            label = stringResource(R.string.off),
-            count = state.services.size - onCount,
-            selected = state.filter == OFF,
-            onClick = { state.filter = ServiceFilter.OFF.toggledFrom(state.filter) },
-        )
-        AppFilterChip(
-            modifier = Modifier.weight(1f),
-            label = stringResource(R.string.on),
-            count = onCount,
-            selected = state.filter == ON,
-            onClick = { state.filter = ServiceFilter.ON.toggledFrom(state.filter) },
-        )
-        if (LocalWatch.current) {
-            SearchToggleButton(
-                open = state.searchOpen,
-                onOpenChange = state::openSearch,
-                contentDescription = stringResource(R.string.search_apps),
-            )
-        }
-    }
+    FilterSheet(filter, state.services)
 }
 
 @Composable

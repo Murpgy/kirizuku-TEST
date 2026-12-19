@@ -47,25 +47,12 @@ object ForceDarkHold {
     }
 
     private fun apply(on: Boolean) {
-        val theme = if (ForceDark.usesSystemTheme()) systemTheme(on) else ""
         Log.event(HidingEvent(if (on) FORCE_DARK_ON else FORCE_DARK_OFF))
-        runShellCommand(switches(on) + theme)
+        runShellCommand(switches(on) + if (on) "" else releaseTheme())
         prefs().edit { putBoolean(PREF_APPLIED, on) }
     }
 
-    private fun systemTheme(on: Boolean): String = if (on) holdTheme() else releaseTheme()
-
-    private fun holdTheme(): String {
-        // Only the first time, or "dark" would be saved as the value to go back to.
-        if (!hasSavedTheme()) {
-            val current = runShellCommand("settings get secure ui_night_mode")?.trim()
-            if (!current.isNullOrBlank() && current != "null") {
-                prefs().edit { putString(PREF_SAVED_NIGHT_MODE, current) }
-            }
-        }
-        return "; cmd uimode night yes"
-    }
-
+    /** A system dark theme held by an earlier version, which also darkened the system theme, is let go once. */
     private fun releaseTheme(): String {
         val saved = savedNightMode() ?: return ""
         prefs().edit { remove(PREF_SAVED_NIGHT_MODE) }

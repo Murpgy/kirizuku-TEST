@@ -1,6 +1,7 @@
 package moe.shizuku.manager.manage
 
 import moe.shizuku.manager.manage.HidingWatchCore.WatchDelay
+import moe.shizuku.manager.users.UserPackage
 
 /** A time on the elapsed-realtime clock: monotonic, and still counting while the phone sleeps. */
 @JvmInline
@@ -89,21 +90,21 @@ enum class HoldEnd {
 }
 
 sealed interface HoldChange {
-    val app: String
+    val app: UserPackage
 
     /** The app left the front and its countdown began. */
-    data class Started(override val app: String, val grace: GraceMinutes) : HoldChange
+    data class Started(override val app: UserPackage, val grace: GraceMinutes) : HoldChange
 
-    data class Ended(override val app: String, val why: HoldEnd) : HoldChange
+    data class Ended(override val app: UserPackage, val why: HoldEnd) : HoldChange
 
-    data class Extended(override val app: String, val until: Deadline) : HoldChange
+    data class Extended(override val app: UserPackage, val until: Deadline) : HoldChange
 }
 
 /**
- * Every hold, by package, and the app that was in front at the last pass. Written only by [HidingGrace.pass], and kept
- * in memory only: a restarted process has none and restores.
+ * Every hold, by copy, and the copy that was in front at the last pass. Written only by [HidingGrace.pass], and kept in
+ * memory only: a restarted process has none and restores.
  */
-data class GraceState(val holds: Map<String, Deadline>, val front: String?) {
+data class GraceState(val holds: Map<UserPackage, Deadline>, val front: UserPackage?) {
     companion object {
         val EMPTY = GraceState(emptyMap(), null)
     }
@@ -112,28 +113,28 @@ data class GraceState(val holds: Map<String, Deadline>, val front: String?) {
 /** What one pass of the watch saw. */
 data class GraceObservation(
     val now: ElapsedMs,
-    /** The app in front (an opening app, or the last one across an overlay), or null; not one the user closed. */
-    val front: String?,
-    /** Every app on an enabled list, with its grace: the override if it has one, else the default. */
-    val listed: Map<String, Grace>,
-    /** Apps the user closed since their hiding began. */
-    val closed: Set<String>,
+    /** The copy in front (an opening app, or the last one across an overlay), or null; not one the user closed. */
+    val front: UserPackage?,
+    /** Every copy on an enabled list, with its grace: the override if it has one, else the default. */
+    val listed: Map<UserPackage, Grace>,
+    /** Copies the user closed since their hiding began. */
+    val closed: Set<UserPackage>,
     val requests: Set<GraceRequest>,
 )
 
 data class GracePass(
     val state: GraceState,
-    /** The held apps and the listed app in front: a signal is hidden while any of them lists it. */
-    val hideFor: Set<String>,
+    /** The held copies and the listed copy in front: a signal is hidden while any of them lists it. */
+    val hideFor: Set<UserPackage>,
     val next: WatchDelay,
     val changes: List<HoldChange>,
 ) {
-    val holds: Map<String, Deadline>
+    val holds: Map<UserPackage, Deadline>
         get() = state.holds
 }
 
 /** What the one countdown notification shows: held apps not in front, by deadline, and when the last one ends. */
-data class HoldNotice(val apps: List<String>, val endsAt: Deadline)
+data class HoldNotice(val apps: List<UserPackage>, val endsAt: Deadline)
 
 /** The pure core of hiding's grace: no Android, no clock but the one it is handed. */
 object HidingGrace {
@@ -141,7 +142,9 @@ object HidingGrace {
     /** "+1 min" stops adding once a hold is this far away. */
     private val CAP_MS = GraceMinutes.MAX * GraceMinutes.MS_PER_MINUTE
 
-    fun graceFor(app: String, default: Grace, overrides: Map<String, Grace>): Grace = overrides[app] ?: default
+    /** Overrides are per package: every user's copy of an app has the one grace set for it. */
+    fun graceFor(app: UserPackage, default: Grace, overrides: Map<String, Grace>): Grace =
+        overrides[app.packageName] ?: default
 
     fun pass(state: GraceState, seen: GraceObservation): GracePass {
         val front = seen.front
@@ -168,12 +171,12 @@ object HidingGrace {
 
     /** "Restore now" wins over "+1 min" asked in the same breath; the front app's hold is re-armed anyway. */
     private fun answer(
-        holds: Map<String, Deadline>,
+        holds: Map<UserPackage, Deadline>,
         seen: GraceObservation,
-    ): Pair<Map<String, Deadline>, List<HoldChange>> =
+    ): Pair<Map<UserPackage, Deadline>, List<HoldChange>> =
         when {
             RESTORE_NOW in seen.requests ->
-                emptyMap<String, Deadline>() to holds.keys.map { HoldChange.Ended(it, RESTORED_NOW) }
+                emptyMap<UserPackage, Deadline>() to holds.keys.map { HoldChange.Ended(it, RESTORED_NOW) }
             ADD_MINUTE in seen.requests -> {
                 val cap = seen.now + CAP_MS
                 val extended = holds.mapValues { (_, deadline) -> deadline.extended(GraceMinutes.MS_PER_MINUTE, cap) }
@@ -184,7 +187,11 @@ object HidingGrace {
         }
 
     /** A listed app in front winds its hold back to a full grace; one with no grace holds nothing. */
-    private fun arm(holds: Map<String, Deadline>, front: String, seen: GraceObservation): Map<String, Deadline> =
+    private fun arm(
+        holds: Map<UserPackage, Deadline>,
+        front: UserPackage,
+        seen: GraceObservation,
+    ): Map<UserPackage, Deadline> =
         when (val grace = seen.listed[front]) {
             null -> holds
             Off -> holds - front
@@ -192,14 +199,14 @@ object HidingGrace {
         }
 
     /** The grace of an app that just left the front, if it holds one. */
-    private fun leaving(app: String, seen: GraceObservation): GraceMinutes? =
+    private fun leaving(app: UserPackage, seen: GraceObservation): GraceMinutes? =
         when (val grace = seen.listed[app]) {
             null,
             Off -> null
             is For -> grace.minutes
         }
 
-    private fun endOf(app: String, deadline: Deadline, seen: GraceObservation): HoldEnd? =
+    private fun endOf(app: UserPackage, deadline: Deadline, seen: GraceObservation): HoldEnd? =
         when {
             app in seen.closed -> CLOSED_BY_USER
             app !in seen.listed -> UNLISTED
@@ -211,7 +218,8 @@ object HidingGrace {
     fun wakeAt(state: GraceState): Deadline? = state.counting().values.minOrNull()
 
     fun notice(state: GraceState): HoldNotice? {
-        val counting = state.counting().entries.sortedWith(compareBy({ it.value }, { it.key }))
+        val counting =
+            state.counting().entries.sortedWith(compareBy({ it.value }, { it.key.packageName }, { it.key.user.value }))
         return counting.lastOrNull()?.let { last -> HoldNotice(counting.map { it.key }, last.value) }
     }
 
@@ -221,5 +229,5 @@ object HidingGrace {
         return after.endsAt.takeIf { after.apps == before.apps && it > before.endsAt }
     }
 
-    private fun GraceState.counting(): Map<String, Deadline> = holds.filterKeys { it != front }
+    private fun GraceState.counting(): Map<UserPackage, Deadline> = holds.filterKeys { it != front }
 }
