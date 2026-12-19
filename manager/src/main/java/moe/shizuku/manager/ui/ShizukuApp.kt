@@ -118,6 +118,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.toolbox.monet.MonetScreen
 import moe.shizuku.manager.ui.component.TelevisionFocusOutline
 import moe.shizuku.manager.ui.component.televisionFocusShape
 import moe.shizuku.manager.ui.screen.AccessibilityScreen
@@ -183,7 +184,8 @@ enum class Detail(
     INTENTS,
     HEALTH_CHECK,
     ACCESSIBILITY,
-    QUICK_TILES;
+    QUICK_TILES,
+    MONET;
 
     companion object {
         fun of(feature: AppToggleFeature): Detail? = entries.firstOrNull { it.feature == feature }
@@ -352,6 +354,7 @@ private fun DetailScreen(detail: Detail, closeDetail: () -> Unit) {
         INTENTS -> IntentsScreen(onBack = closeDetail)
         HEALTH_CHECK -> HealthCheckScreen(onBack = closeDetail)
         ACCESSIBILITY -> AccessibilityScreen(bottomPadding = 0.dp, onBack = closeDetail)
+        MONET -> MonetScreen(onBack = closeDetail)
     }
 }
 

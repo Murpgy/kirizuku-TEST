@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.ScreenRotation
@@ -123,6 +124,7 @@ fun ToolboxScreen(bottomPadding: Dp, active: Boolean = true, onOpenDetail: (Deta
             ToolboxEntry(R.string.tab_wifi_passwords, Icons.Outlined.Wifi, WIFI_PASSWORDS),
             ToolboxEntry(R.string.tab_files, Icons.Outlined.FolderOpen, FILES),
             ToolboxEntry(R.string.tab_install, Icons.Outlined.Android, INSTALL),
+            ToolboxEntry(R.string.monet_title, Icons.Outlined.Palette, MONET),
         )
 
     // By translated name, so a new row lands where its name goes.
