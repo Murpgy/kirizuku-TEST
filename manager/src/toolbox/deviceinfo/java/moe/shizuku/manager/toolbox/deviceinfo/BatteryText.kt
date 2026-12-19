@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.deviceinfo
 
 import android.os.BatteryManager
 import java.util.Locale

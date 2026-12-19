@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.deviceinfo
 
 import android.app.ActivityManager
 import android.content.Intent
@@ -11,6 +11,9 @@ import android.os.SystemClock
 import kotlin.math.roundToInt
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.manage.HidingForeground
+import moe.shizuku.manager.manage.HidingLists
+import moe.shizuku.manager.manage.Signal
 import moe.shizuku.manager.start.StartConfigPolicy
 import moe.shizuku.manager.start.liveAdbTransports
 import moe.shizuku.manager.users.UserId

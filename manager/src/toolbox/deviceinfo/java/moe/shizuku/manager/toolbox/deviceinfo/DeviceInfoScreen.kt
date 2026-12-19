@@ -1,4 +1,4 @@
-package moe.shizuku.manager.ui.screen
+package moe.shizuku.manager.toolbox.deviceinfo
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -40,9 +40,6 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
-import moe.shizuku.manager.manage.BatteryText
-import moe.shizuku.manager.manage.DeviceInfo
-import moe.shizuku.manager.manage.DeviceInfoText
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.IconAction

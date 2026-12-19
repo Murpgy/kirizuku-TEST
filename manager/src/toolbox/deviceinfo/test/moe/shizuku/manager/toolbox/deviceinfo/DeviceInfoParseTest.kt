@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.deviceinfo
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
