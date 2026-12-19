@@ -18,7 +18,6 @@ import moe.shizuku.manager.manage.LabSwitch
 import moe.shizuku.manager.manage.SwitchIcon
 import moe.shizuku.manager.toolbox.autostart.AutoStartSwitch
 import moe.shizuku.manager.toolbox.firewall.FirewallSwitch
-import moe.shizuku.manager.toolbox.forcedark.ForceDarkSwitch
 import moe.shizuku.manager.utils.pendingBroadcast
 
 /** A [LabSwitch] as a widget. State is read at each draw, never kept; work runs off the main thread via [goAsync]. */
@@ -179,7 +178,5 @@ class DeveloperOptionsWidgetProvider : LabWidgetProvider(CoreSwitch.DEVELOPER_OP
 class UsbDebuggingWidgetProvider : LabWidgetProvider(CoreSwitch.USB_DEBUGGING)
 
 class WirelessDebuggingWidgetProvider : LabWidgetProvider(CoreSwitch.WIRELESS_DEBUGGING)
-
-class ForceDarkWidgetProvider : LabWidgetProvider(ForceDarkSwitch)
 
 class WatchdogWidgetProvider : LabWidgetProvider(CoreSwitch.WATCHDOG)

@@ -7,13 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.R
 import moe.shizuku.manager.log.HidingWhat
-import moe.shizuku.manager.manage.ForceDark
-import moe.shizuku.manager.manage.ForceDarkHold
 import moe.shizuku.manager.toolbox.ForegroundHold
 import moe.shizuku.manager.toolbox.SliceBackup
 import moe.shizuku.manager.toolbox.ToolboxSlice
 import moe.shizuku.manager.toolbox.WatchNotice
-import moe.shizuku.manager.ui.screen.ForceDarkScreen
 
 object ForceDarkSlice : ToolboxSlice {
     override val route = "forcedark"

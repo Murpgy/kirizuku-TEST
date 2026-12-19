@@ -23,7 +23,6 @@ import moe.shizuku.manager.manage.LabSwitch
 import moe.shizuku.manager.manage.SwitchIcon
 import moe.shizuku.manager.toolbox.autostart.AutoStartSwitch
 import moe.shizuku.manager.toolbox.firewall.FirewallSwitch
-import moe.shizuku.manager.toolbox.forcedark.ForceDarkSwitch
 import moe.shizuku.manager.utils.pendingActivity
 
 /**
@@ -158,7 +157,5 @@ class DeveloperOptionsTileService : LabTileService(CoreSwitch.DEVELOPER_OPTIONS)
 class UsbDebuggingTileService : LabTileService(CoreSwitch.USB_DEBUGGING)
 
 class WirelessDebuggingTileService : LabTileService(CoreSwitch.WIRELESS_DEBUGGING)
-
-class ForceDarkTileService : LabTileService(ForceDarkSwitch)
 
 class WatchdogTileService : LabTileService(CoreSwitch.WATCHDOG)

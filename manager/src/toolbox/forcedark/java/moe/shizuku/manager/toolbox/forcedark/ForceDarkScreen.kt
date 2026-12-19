@@ -1,4 +1,4 @@
-package moe.shizuku.manager.ui.screen
+package moe.shizuku.manager.toolbox.forcedark
 
 import android.content.Context
 import android.content.pm.PackageInfo
@@ -30,8 +30,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
-import moe.shizuku.manager.manage.ForceDark
-import moe.shizuku.manager.manage.ForceDarkHold
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
@@ -56,6 +54,12 @@ import moe.shizuku.manager.ui.filter.Switched
 import moe.shizuku.manager.ui.filter.rememberListFilter
 import moe.shizuku.manager.ui.filter.showsOnly
 import moe.shizuku.manager.ui.filter.stateField
+import moe.shizuku.manager.ui.screen.AppDisplayButton
+import moe.shizuku.manager.ui.screen.AppSortState
+import moe.shizuku.manager.ui.screen.GATE_OFF_ALPHA
+import moe.shizuku.manager.ui.screen.KeepInPlaceSwitch
+import moe.shizuku.manager.ui.screen.rememberAppSort
+import moe.shizuku.manager.ui.screen.sortedForDisplay
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.SharedApp
 import moe.shizuku.manager.users.UserApps

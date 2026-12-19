@@ -1,10 +1,11 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.forcedark
 
 import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.log.HidingEvent
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PackageName
+import moe.shizuku.manager.manage.PackageTools
 import moe.shizuku.manager.users.UserPackage
 
 /**

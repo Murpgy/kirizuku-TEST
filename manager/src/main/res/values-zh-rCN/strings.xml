@@ -196,16 +196,6 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="hiding_signal_vpn">VPN</string>
     <string name="hiding_vpn_client">要隐藏的 VPN 客户端</string>
     <string name="vibrate">振动</string>
-    <string name="tab_force_dark">强制深色模式</string>
-    <string name="force_dark_gate_disabled">强制深色模式已关闭</string>
-    <string name="force_dark_count" tools:ignore="PluralsCandidate">已强制 %1$d 个</string>
-    <string name="force_dark_filter_forced">已强制</string>
-    <string name="force_dark_filter_not">未强制</string>
-    <string name="force_dark_empty">没有应用被强制深色。</string>
-    <string name="force_dark_toggled">已强制关闭该应用</string>
-    <string name="force_dark_notification_title">强制深色模式已开启</string>
-    <string name="force_dark_notification_text">强制深色模式列表中的一个应用已打开。</string>
-    <string name="force_dark_notification_watching">正在等待列表中的应用打开。</string>
     <string name="are_you_sure">你确定吗？</string>
     <string name="continue_label">继续</string>
     <string name="tab_display">显示</string>

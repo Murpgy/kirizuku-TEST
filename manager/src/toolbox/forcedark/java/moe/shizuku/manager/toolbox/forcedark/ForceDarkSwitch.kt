@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DarkMode
 import moe.shizuku.manager.R
-import moe.shizuku.manager.manage.ForceDark
 import moe.shizuku.manager.manage.LabSwitch
 import moe.shizuku.manager.service.HidingWatchService
 
