@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Lock
@@ -125,6 +126,7 @@ fun ToolboxScreen(bottomPadding: Dp, active: Boolean = true, onOpenDetail: (Deta
             ToolboxEntry(R.string.tab_files, Icons.Outlined.FolderOpen, FILES),
             ToolboxEntry(R.string.tab_install, Icons.Outlined.Android, INSTALL),
             ToolboxEntry(R.string.monet_title, Icons.Outlined.Palette, MONET),
+            ToolboxEntry(R.string.power_thermal_title, Icons.Outlined.Bolt, POWER_THERMAL),
         )
 
     // By translated name, so a new row lands where its name goes.
