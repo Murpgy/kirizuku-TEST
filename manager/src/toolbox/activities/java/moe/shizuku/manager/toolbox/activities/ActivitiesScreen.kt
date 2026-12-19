@@ -1,4 +1,4 @@
-package moe.shizuku.manager.ui.screen
+package moe.shizuku.manager.toolbox.activities
 
 import android.content.Context
 import android.content.pm.PackageInfo
@@ -56,8 +56,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
-import moe.shizuku.manager.manage.Activities
-import moe.shizuku.manager.manage.ActivityFavorites
 import moe.shizuku.manager.ui.component.ActivityStatusLabels
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
@@ -66,8 +64,6 @@ import moe.shizuku.manager.ui.component.BarSearchToggle
 import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.IconAction
-import moe.shizuku.manager.ui.component.IntentDraft
-import moe.shizuku.manager.ui.component.IntentForm
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.Note
@@ -84,6 +80,7 @@ import moe.shizuku.manager.ui.filter.FilterPills
 import moe.shizuku.manager.ui.filter.FilterSheet
 import moe.shizuku.manager.ui.filter.ListFilterState
 import moe.shizuku.manager.ui.filter.rememberListFilter
+import moe.shizuku.manager.ui.screen.GATE_OFF_ALPHA
 import moe.shizuku.manager.users.AppUser
 import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserId

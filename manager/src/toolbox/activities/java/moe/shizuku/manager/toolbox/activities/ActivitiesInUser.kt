@@ -1,8 +1,8 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.activities
 
-import moe.shizuku.manager.manage.Activities.Activity
-import moe.shizuku.manager.manage.Activities.Outcome
 import moe.shizuku.manager.module.shellQuote
+import moe.shizuku.manager.toolbox.activities.Activities.Activity
+import moe.shizuku.manager.toolbox.activities.Activities.Outcome
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.utils.Shell
 import moe.shizuku.manager.utils.ShizukuShell

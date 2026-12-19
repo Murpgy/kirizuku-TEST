@@ -8,9 +8,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.concurrent.thread
 import moe.shizuku.manager.R
 import moe.shizuku.manager.log.WatchCause
-import moe.shizuku.manager.manage.Activities
 import moe.shizuku.manager.toolbox.ToolboxSlice
-import moe.shizuku.manager.ui.screen.ActivitiesScreen
 
 object ActivitiesSlice : ToolboxSlice {
     override val route = "activities"

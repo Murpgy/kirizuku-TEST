@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.activities
 
 import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuSettings

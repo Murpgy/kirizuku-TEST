@@ -1,4 +1,4 @@
-package moe.shizuku.manager.ui.component
+package moe.shizuku.manager.toolbox.activities
 
 import android.content.ComponentName
 import android.content.Intent
@@ -40,7 +40,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import moe.shizuku.manager.R
-import moe.shizuku.manager.manage.Activities
+import moe.shizuku.manager.ui.component.IconAction
+import moe.shizuku.manager.ui.component.Note
+import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.SectionTitle
+import moe.shizuku.manager.ui.component.SegmentedCard
+import moe.shizuku.manager.ui.component.televisionTextInput
 
 /**
  * An intent described by hand, or loaded from an `intent:` URI (`Intent.URI_INTENT_SCHEME`, what automation tools emit)

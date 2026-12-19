@@ -1,4 +1,4 @@
-package moe.shizuku.manager.ui.component
+package moe.shizuku.manager.toolbox.activities
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

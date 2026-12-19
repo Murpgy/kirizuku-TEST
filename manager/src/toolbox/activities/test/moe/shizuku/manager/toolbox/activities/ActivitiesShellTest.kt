@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.activities
 
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.utils.RecordingShell
