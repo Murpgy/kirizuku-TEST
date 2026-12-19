@@ -107,13 +107,15 @@ fun SegmentedListItem(
 
     // The row toggles and the switch is decoration, hidden from accessibility so the row is read once with its state.
     // [switchEnabled] gates the row's click too, so a greyed switch cannot be flipped by tapping beside it.
+    // A row with its own [onClick] keeps it, and the switch becomes a separate control.
     val toggle =
         if (switchState != null && onSwitchChange != null && switchEnabled) {
             { onSwitchChange(!switchState) }
         } else null
+    val switchSeparate = onClick != null && toggle != null
     val rowClick = onClick ?: toggle
     val stateText =
-        if (switchState != null) {
+        if (switchState != null && !switchSeparate) {
             stringResource(if (switchState) R.string.on else R.string.off)
         } else null
 
@@ -129,15 +131,7 @@ fun SegmentedListItem(
 
     val resolvedTrailing: (@Composable () -> Unit)? =
         if (switchState != null) {
-            {
-                Box(modifier = Modifier.clearAndSetSemantics {}) {
-                    ExpressiveSwitch(
-                        checked = switchState,
-                        enabled = switchEnabled,
-                        onCheckedChange = null,
-                    )
-                }
-            }
+            { RowSwitch(switchState, switchEnabled, onSwitchChange.takeIf { switchSeparate }) }
         } else trailingContent
 
     if (centerSlots) {
@@ -151,6 +145,18 @@ fun SegmentedListItem(
             trailingContent = resolvedTrailing,
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
+    }
+}
+
+/** Without [onCheckedChange] the switch is decoration for a row that toggles, so it is hidden from accessibility. */
+@Composable
+private fun RowSwitch(checked: Boolean, enabled: Boolean, onCheckedChange: ((Boolean) -> Unit)?) {
+    if (onCheckedChange != null) {
+        ExpressiveSwitch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
+    } else {
+        Box(modifier = Modifier.clearAndSetSemantics {}) {
+            ExpressiveSwitch(checked = checked, enabled = enabled, onCheckedChange = null)
+        }
     }
 }
 
