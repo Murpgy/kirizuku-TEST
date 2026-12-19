@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,6 +88,7 @@ import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.SharedApp
 import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.ui.AlsoInNote
+import moe.shizuku.manager.users.ui.PackageChangesEffect
 import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
@@ -118,6 +120,7 @@ private class RotationState(private val context: Context, private val scope: Cor
     private var shared by mutableStateOf<List<SharedApp>>(emptyList())
     val apps by derivedStateOf { shared.map { it.info } }
     val alsoIn by derivedStateOf { shared.associate { it.info.packageName to it.alsoIn } }
+    var version by mutableIntStateOf(0)
     var modes by mutableStateOf<Map<String, RotationMode>>(emptyMap())
     var loading by mutableStateOf(true)
     var query by mutableStateOf("")
@@ -180,7 +183,8 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
     val state = remember { RotationState(context, scope) }
     val sort = rememberAppSort("ROTATION")
 
-    LaunchedEffect(Unit) { state.load() }
+    LaunchedEffect(state.version) { state.load() }
+    PackageChangesEffect { state.version++ }
 
     val filter = rememberListFilter("ROTATION", listOf(modeField(state.modes)))
 

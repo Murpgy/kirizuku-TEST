@@ -91,6 +91,7 @@ import moe.shizuku.manager.users.AppCopy
 import moe.shizuku.manager.users.InstalledPackages
 import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.ui.PackageChangesEffect
 import moe.shizuku.manager.users.ui.UserPackageSaver
 import moe.shizuku.manager.users.ui.line
 import moe.shizuku.manager.users.ui.ownUserDefault
@@ -225,6 +226,7 @@ fun ManageScreen(
 
     LaunchedEffect(state.version) { state.load() }
     LaunchedEffect(state.apps, state.version) { state.loadLauncherless() }
+    PackageChangesEffect { state.version++ }
 
     val rowUsers = remember(state.apps) { state.apps.mapTo(HashSet()) { it.app.user } }
     val filter =

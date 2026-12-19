@@ -109,6 +109,7 @@ import moe.shizuku.manager.ui.selection.SelectionCard
 import moe.shizuku.manager.ui.selection.SelectionState
 import moe.shizuku.manager.ui.selection.SelectionTopBar
 import moe.shizuku.manager.ui.selection.selectionClicks
+import moe.shizuku.manager.users.ui.PackageChangesEffect
 import moe.shizuku.manager.users.ui.ownUserDefault
 import moe.shizuku.manager.users.ui.packageLine
 import moe.shizuku.manager.users.ui.rememberUserField
@@ -390,6 +391,8 @@ fun AppsScreen(
         if (active || warmUp) state.load()
     }
     LaunchedEffect(state.all, state.version, active, warmUp) { state.deriveGranted(enabled = active || warmUp) }
+    // Read on the next showing when off screen, as any other change of version is.
+    PackageChangesEffect { state.version++ }
     TemporaryGrantExpiry(state, active)
 
     val oneTimeUids =

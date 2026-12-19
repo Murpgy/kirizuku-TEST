@@ -60,6 +60,7 @@ import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.SharedApp
 import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.ui.AlsoInNote
+import moe.shizuku.manager.users.ui.PackageChangesEffect
 import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
@@ -157,6 +158,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
     val sort = rememberAppSort("FORCE_DARK")
 
     LaunchedEffect(state.version) { state.load() }
+    PackageChangesEffect { state.version++ }
 
     val filter =
         rememberListFilter(

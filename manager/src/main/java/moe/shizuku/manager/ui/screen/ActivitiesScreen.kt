@@ -91,6 +91,7 @@ import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.UserState
 import moe.shizuku.manager.users.Users
 import moe.shizuku.manager.users.stateOf
+import moe.shizuku.manager.users.ui.PackageChangesEffect
 import moe.shizuku.manager.users.ui.notRunningText
 import moe.shizuku.manager.users.ui.ownUserDefault
 import moe.shizuku.manager.users.ui.packageLine
@@ -308,6 +309,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     val state = remember { ActivitiesState(context, scope, tabState) }
 
     LaunchedEffect(state.version) { state.loadApps() }
+    PackageChangesEffect { state.version++ }
     LaunchedEffect(state.chosen) { state.chosen?.let { state.loadActivities(it) } }
 
     // Re-read on returning to the apps list, where a star toggled inside an app shows.

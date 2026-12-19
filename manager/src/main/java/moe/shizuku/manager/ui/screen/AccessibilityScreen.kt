@@ -55,6 +55,7 @@ import moe.shizuku.manager.ui.filter.ListFilterState
 import moe.shizuku.manager.ui.filter.rememberListFilter
 import moe.shizuku.manager.ui.filter.stateField
 import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.users.ui.PackageChangesEffect
 
 @Stable
 private class AccessibilityState(private val context: Context, private val scope: CoroutineScope) {
@@ -153,6 +154,7 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
     // The system screen can switch services too.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.refresh++ }
     LaunchedEffect(state.refresh) { state.load() }
+    PackageChangesEffect { state.refresh++ }
 
     val filter =
         rememberListFilter(

@@ -107,6 +107,7 @@ import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.InstalledPackages
 import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserPackage
+import moe.shizuku.manager.users.ui.PackageChangesEffect
 import moe.shizuku.manager.users.ui.ownUserDefault
 import moe.shizuku.manager.users.ui.packageLine
 import moe.shizuku.manager.users.ui.rememberUserField
@@ -368,6 +369,7 @@ fun LabsToggleScreen(
 
     LaunchedEffect(state.version) { state.load() }
     LaunchedEffect(state.apps) { state.loadLauncherless() }
+    PackageChangesEffect { state.version++ }
 
     val rowUsers = remember(state.apps) { state.apps.mapTo(HashSet()) { state.slotKey(it).user } }
     val filter =

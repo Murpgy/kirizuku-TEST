@@ -142,6 +142,7 @@ import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.sharedApps
+import moe.shizuku.manager.users.ui.PackageChangesEffect
 import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import rikka.shizuku.Shizuku
@@ -396,7 +397,9 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
 
     val suggestions = remember(state.installed) { ShellSuggestions.from(context.packageManager, state.installed) }
 
-    LaunchedEffect(Unit) {
+    var packagesVersion by remember { mutableIntStateOf(0) }
+    PackageChangesEffect { packagesVersion++ }
+    LaunchedEffect(packagesVersion) {
         // The shell's view of packages, not this app's: suggestions cover apps this app cannot see, in every user,
         // one per package.
         state.installed =
@@ -404,6 +407,9 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 @Suppress("DEPRECATION")
                 sharedApps(UserApps.installed(context, PackageManager.GET_PERMISSIONS), UserId.self()).map { it.info }
             }
+    }
+
+    LaunchedEffect(Unit) {
         state.uid =
             withContext(Dispatchers.IO) {
                 runCatching { if (Shizuku.pingBinder()) Shizuku.requireServer().uid else null }.getOrNull()
