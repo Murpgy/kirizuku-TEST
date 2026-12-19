@@ -13,8 +13,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.R
+import moe.shizuku.manager.manage.CoreSwitch
 import moe.shizuku.manager.manage.LabSwitch
 import moe.shizuku.manager.manage.SwitchIcon
+import moe.shizuku.manager.toolbox.autostart.AutoStartSwitch
+import moe.shizuku.manager.toolbox.firewall.FirewallSwitch
+import moe.shizuku.manager.toolbox.forcedark.ForceDarkSwitch
 import moe.shizuku.manager.utils.pendingBroadcast
 
 /** A [LabSwitch] as a widget. State is read at each draw, never kept; work runs off the main thread via [goAsync]. */
@@ -162,20 +166,20 @@ abstract class LabWidgetProvider(private val switch: LabSwitch) : AppWidgetProvi
 
 // One class per widget: each is its own manifest component.
 
-class ServiceWidgetProvider : LabWidgetProvider(SERVICE)
+class ServiceWidgetProvider : LabWidgetProvider(CoreSwitch.SERVICE)
 
-class FirewallWidgetProvider : LabWidgetProvider(FIREWALL)
+class FirewallWidgetProvider : LabWidgetProvider(FirewallSwitch)
 
-class AutoStartWidgetProvider : LabWidgetProvider(AUTOSTART)
+class AutoStartWidgetProvider : LabWidgetProvider(AutoStartSwitch)
 
-class HidingWidgetProvider : LabWidgetProvider(HIDING)
+class HidingWidgetProvider : LabWidgetProvider(CoreSwitch.HIDING)
 
-class DeveloperOptionsWidgetProvider : LabWidgetProvider(DEVELOPER_OPTIONS)
+class DeveloperOptionsWidgetProvider : LabWidgetProvider(CoreSwitch.DEVELOPER_OPTIONS)
 
-class UsbDebuggingWidgetProvider : LabWidgetProvider(USB_DEBUGGING)
+class UsbDebuggingWidgetProvider : LabWidgetProvider(CoreSwitch.USB_DEBUGGING)
 
-class WirelessDebuggingWidgetProvider : LabWidgetProvider(WIRELESS_DEBUGGING)
+class WirelessDebuggingWidgetProvider : LabWidgetProvider(CoreSwitch.WIRELESS_DEBUGGING)
 
-class ForceDarkWidgetProvider : LabWidgetProvider(FORCE_DARK)
+class ForceDarkWidgetProvider : LabWidgetProvider(ForceDarkSwitch)
 
-class WatchdogWidgetProvider : LabWidgetProvider(WATCHDOG)
+class WatchdogWidgetProvider : LabWidgetProvider(CoreSwitch.WATCHDOG)

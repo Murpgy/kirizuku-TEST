@@ -3,18 +3,16 @@ package moe.shizuku.manager
 import android.app.Application
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
-import kotlin.concurrent.thread
 import moe.shizuku.manager.ktx.isUserUnlockedCompat
 import moe.shizuku.manager.log.AppEvent
 import moe.shizuku.manager.log.Crash
 import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
-import moe.shizuku.manager.manage.Activities
 import moe.shizuku.manager.receiver.UserUnlockedStarter
 import moe.shizuku.manager.receiver.WatchdogAlarmReceiver
 import moe.shizuku.manager.service.HidingWatchService
-import moe.shizuku.manager.service.RingerLockService
 import moe.shizuku.manager.service.WatchdogService
+import moe.shizuku.manager.toolbox.ToolboxSlices
 import moe.shizuku.manager.utils.HiddenApiExemption
 import moe.shizuku.manager.worker.UpdateCheckWorker
 
@@ -79,15 +77,8 @@ class ShizukuApplication : Application() {
         // started from the background - which is what the start it does is for. A process woken
         // before the first unlock cannot start it yet; UserUnlockedStarter does it at the unlock.
         HidingWatchService.startIfArmed(context, PROCESS_START)
-        // The sound lock has no keyguard change to listen to either, so the same process start,
-        // unlock and boot paths that bring the hiding watch back bring it back too.
-        RingerLockService.startIfEnabled(context, PROCESS_START)
-
-        // An activity launched through the assistant is swapped out and swapped back within a
-        // couple of seconds, and the only way that goes wrong for good is the process dying in
-        // between. The backup is on disk for exactly that, and this is the only thing that reads
-        // it: leaving somebody without an assistant is far worse than not launching the activity.
-        thread(name = "activities-assistant-restore") { Activities.restorePending() }
+        // The same process start, unlock and boot paths that bring the hiding watch back bring the slices' back too.
+        ToolboxSlices.ALL.forEach { it.start(context, PROCESS_START) }
     }
 
     /**

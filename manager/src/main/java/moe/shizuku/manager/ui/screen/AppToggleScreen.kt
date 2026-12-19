@@ -50,9 +50,6 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.log.LabsEvent
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PackageName
-import moe.shizuku.manager.manage.AppFirewall
-import moe.shizuku.manager.manage.AppOps
-import moe.shizuku.manager.manage.FirewallList
 import moe.shizuku.manager.manage.Hiding
 import moe.shizuku.manager.manage.HidingGrants
 import moe.shizuku.manager.manage.HidingLists
@@ -60,9 +57,7 @@ import moe.shizuku.manager.manage.HidingOpening
 import moe.shizuku.manager.manage.HidingVpn
 import moe.shizuku.manager.manage.PinnedApps
 import moe.shizuku.manager.manage.Signal
-import moe.shizuku.manager.manage.gate.AutoStartGate
 import moe.shizuku.manager.manage.gate.BlockedGates
-import moe.shizuku.manager.manage.gate.FirewallGate
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
@@ -162,23 +157,22 @@ private class ToggleListState(
 
     // Hiding this setting takes down the shell that hid it, so the list cannot be applied.
     val carriesSession: Boolean
-        get() = feature.signal?.let { Hiding.carriesSession(it) } == true
+        get() = feature is HidingList && Hiding.carriesSession(feature.signal)
 
     val canReachPlatform: Boolean
         get() = !feature.needsShell || running
 
     private fun readGate(): Boolean =
         // A hiding list has no switch: it hides from what it names, and an empty one hides nothing.
-        feature.signal != null || BlockedGates.isEnabled(feature.name)
+        feature is HidingList || BlockedGates.isEnabled(feature.name)
 
     /** Every list acts per copy; an app without application info is read as this user's. */
     fun slotKey(pi: PackageInfo): UserPackage = pi.userPackageOrOwn()
 
     private suspend fun writeBlocked(app: UserPackage, shouldBlock: Boolean): Boolean =
-        when {
-            feature.signal != null -> HidingLists.setOnList(feature.signal, app, shouldBlock)
-            feature == AUTOSTART -> AppOps.setOpBlocked(app, feature.op, shouldBlock)
-            else -> AppFirewall.setNetworkBlocked(context, app, shouldBlock)
+        when (feature) {
+            is HidingList -> HidingLists.setOnList(feature.signal, app, shouldBlock)
+            is BlockList -> feature.setBlocked(context, app, shouldBlock)
         }
 
     private suspend fun readBlockedOffMain() = withContext(Dispatchers.IO) { readBlocked(feature) }
@@ -191,7 +185,7 @@ private class ToggleListState(
         loadedBlocked = blocked
         mobileOnly =
             withContext(Dispatchers.IO) {
-                if (feature == FIREWALL) FirewallList.readFirewallMobileOnly() else emptySet()
+                (feature as? BlockList)?.mobileOnly?.read().orEmpty()
             }
         running = ShizukuStateMachine.isRunning()
         warmAppLabels(context.packageManager, apps)
@@ -200,7 +194,7 @@ private class ToggleListState(
         loading = false
         // After the list shows: neither changes it. The watch may have stood down while Shizuku was away, and the
         // hiding grants are first needed here.
-        if (feature.signal != null) {
+        if (feature is HidingList) {
             withContext(Dispatchers.IO) {
                 HidingGrants.ensureQuietly()
                 if (HidingLists.isActive()) HidingWatchService.refresh(context)
@@ -225,7 +219,7 @@ private class ToggleListState(
             val applied =
                 withContext(Dispatchers.IO) {
                     // With the gate off, a non-hiding list edits what is kept, not the platform.
-                    if (feature.signal == null && !BlockedGates.isEnabled(feature.name)) {
+                    if (feature is BlockList && !BlockedGates.isEnabled(feature.name)) {
                         keep(listOf(slot), shouldBlock)
                         true
                     } else {
@@ -236,7 +230,7 @@ private class ToggleListState(
                 Log.event(LabsEvent(TOGGLE_FAILED, feature.name))
                 Toast.makeText(context, R.string.app_action_failed, Toast.LENGTH_SHORT).show()
             }
-            if (feature.signal != null) {
+            if (feature is HidingList) {
                 withContext(Dispatchers.IO) { HidingWatchService.refresh(context) }
             }
             blocked = readBlockedOffMain()
@@ -249,14 +243,13 @@ private class ToggleListState(
     }
 
     fun setGate(checked: Boolean) {
-        require(feature.signal == null) { "A hiding list has no switch" }
+        val list = requireNotNull(feature as? BlockList) { "A hiding list has no switch" }
         gateOn = checked
         scope.launch {
             val (reached, now) =
                 withContext(Dispatchers.IO) {
-                    val reached =
-                        if (feature == AUTOSTART) AutoStartGate.setOn(checked) else FirewallGate.setOn(context, checked)
-                    reached to readBlocked(feature)
+                    val reached = list.setGate(context, checked)
+                    reached to readBlocked(list)
                 }
             blocked = now
             // As saved, not as asked: a write that failed can leave the gate either way.
@@ -287,7 +280,7 @@ private class ToggleListState(
         bulkToggle = BulkToggleState.Running(request, 0, 0)
         scope.launch {
             var failed = 0
-            if (feature.signal == null && !BlockedGates.isEnabled(feature.name)) {
+            if (feature is BlockList && !BlockedGates.isEnabled(feature.name)) {
                 keep(request.packages, request.block)
                 bulkToggle = BulkToggleState.Running(request, request.packages.size, 0)
             } else {
@@ -302,7 +295,7 @@ private class ToggleListState(
                     }
                     bulkToggle = BulkToggleState.Running(request, index + 1, failed)
                 }
-                if (feature.signal != null) {
+                if (feature is HidingList) {
                     withContext(Dispatchers.IO) { HidingWatchService.refresh(context) }
                 }
             }
@@ -312,14 +305,13 @@ private class ToggleListState(
         }
     }
 
-    fun toggleMobileOnly(slot: UserPackage, isMobileOnly: Boolean) {
+    fun toggleMobileOnly(lane: MobileOnly, slot: UserPackage, isMobileOnly: Boolean) {
         scope.launch {
-            val changed =
-                withContext(Dispatchers.IO) { AppFirewall.setFirewallMobileOnly(context, slot, !isMobileOnly) }
+            val changed = withContext(Dispatchers.IO) { lane.set(context, slot, !isMobileOnly) }
             if (!changed) {
                 Toast.makeText(context, R.string.firewall_mobile_only_failed, Toast.LENGTH_SHORT).show()
             }
-            mobileOnly = withContext(Dispatchers.IO) { FirewallList.readFirewallMobileOnly() }
+            mobileOnly = withContext(Dispatchers.IO) { lane.read() }
             blocked = readBlockedOffMain()
         }
     }
@@ -412,7 +404,7 @@ fun AppToggleScreen(
         }
 
         // A tunnel does not say whose it is, so the VPN list is told which client to stop.
-        if (feature.signal == VPN) VpnClientCard(state)
+        if (feature == HidingList.HIDE_VPN) VpnClientCard(state)
 
         FilterPills(filter, Modifier.alpha(contentAlpha), enabled = state.gateOn)
 
@@ -497,7 +489,7 @@ private fun ToggleTopBar(
                 contentDescription = stringResource(R.string.search_apps),
             ),
         // A hiding list has no gate: it hides from what it names.
-        switch = if (state.feature.signal == null) BarSwitch(state.gateOn, state::setGate) else null,
+        switch = if (state.feature is BlockList) BarSwitch(state.gateOn, state::setGate) else null,
         filter = { FilterButton(filter, enabled = state.gateOn) },
         display = {
             AppDisplayButton(sort) {
@@ -516,7 +508,7 @@ private fun ToggleTopBar(
 /** Hiding lists hide and show; the others block and allow. Pins are skipped and say so in the confirmation. */
 @Composable
 private fun ToggleSelectionBar(state: ToggleListState, shown: List<UserPackage>) {
-    val hiding = state.feature.signal != null
+    val hiding = state.feature is HidingList
     val count = state.selection.targets(shown, state.pinned).size
     val canBulk = state.gateOn && !state.carriesSession && state.canReachPlatform && count > 0
     SelectionTopBar(state.selection, shown) {
@@ -592,7 +584,7 @@ private fun LazyListScope.listNotes(state: ToggleListState) {
             Text(
                 text =
                     stringResource(
-                        if (state.feature == HIDE_WIRELESS_DEBUGGING) {
+                        if (state.feature == HidingList.HIDE_WIRELESS_DEBUGGING) {
                             R.string.hiding_carries_session_wireless
                         } else {
                             R.string.hiding_carries_session_usb
@@ -654,7 +646,7 @@ private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: UserPackage
     // A check made during startup is only beaten by hiding first, then launching. This app can launch only the
     // copy in its own user.
     val openWithHiding =
-        state.feature.signal?.takeIf {
+        (state.feature as? HidingList)?.signal?.takeIf {
             isBlocked && state.gateOn && !state.carriesSession && state.canReachPlatform && slot.isOwn()
         }
     if (openWithHiding != null) {
@@ -667,8 +659,9 @@ private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: UserPackage
         pi,
         hidden = slot.isOwn() && pi.packageName in state.launcherless,
     )
-    if (state.feature == FIREWALL && AppFirewall.supportsMobileOnly()) {
-        MobileOnlyButton(state, slot)
+    val mobileOnly = (state.feature as? BlockList)?.mobileOnly
+    if (mobileOnly != null && mobileOnly.isSupported()) {
+        MobileOnlyButton(state, mobileOnly, slot)
     }
     val isPinned = slot in state.pinned
     IconButton(onClick = { state.togglePin(slot) }) {
@@ -681,11 +674,11 @@ private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: UserPackage
 }
 
 @Composable
-private fun MobileOnlyButton(state: ToggleListState, slot: UserPackage) {
+private fun MobileOnlyButton(state: ToggleListState, lane: MobileOnly, slot: UserPackage) {
     val isMobileOnly = slot in state.mobileOnly
     IconButton(
         enabled = state.gateOn && state.canReachPlatform,
-        onClick = { state.toggleMobileOnly(slot, isMobileOnly) },
+        onClick = { state.toggleMobileOnly(lane, slot, isMobileOnly) },
     ) {
         Icon(
             Icons.Outlined.SignalCellularAlt,
@@ -793,14 +786,11 @@ private fun BulkResultDialog(
 }
 
 internal suspend fun readBlocked(feature: AppToggleFeature): Set<UserPackage> =
-    when {
-        feature.signal != null -> HidingLists.appsFor(feature.signal)
+    when (feature) {
+        is HidingList -> HidingLists.appsFor(feature.signal)
 
-        !BlockedGates.isEnabled(feature.name) -> BlockedGates.kept(feature.name)
-
-        feature == AUTOSTART -> AppOps.readOpDeniedInstalled(feature.op)
-
-        else -> FirewallList.readFirewallBlockedInstalled()
+        is BlockList ->
+            if (BlockedGates.isEnabled(feature.name)) feature.readBlocked() else BlockedGates.kept(feature.name)
     }
 
 @Composable

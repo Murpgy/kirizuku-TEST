@@ -1,8 +1,6 @@
 package moe.shizuku.manager.ui.screen
 
 import android.content.Context
-import android.os.Build
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,23 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.AccessibilityNew
-import androidx.compose.material.icons.outlined.AdminPanelSettings
-import androidx.compose.material.icons.outlined.Android
-import androidx.compose.material.icons.outlined.AspectRatio
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PhoneAndroid
-import androidx.compose.material.icons.outlined.PowerSettingsNew
-import androidx.compose.material.icons.outlined.ScreenRotation
-import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -54,14 +34,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
-import moe.shizuku.manager.accessibility.AccessibilityKeepAlive
-import moe.shizuku.manager.manage.AppOps
-import moe.shizuku.manager.manage.FirewallChain
-import moe.shizuku.manager.manage.FirewallList
-import moe.shizuku.manager.manage.ForceDark
-import moe.shizuku.manager.manage.RingerLock
-import moe.shizuku.manager.manage.RotationOverride
-import moe.shizuku.manager.ui.Detail
+import moe.shizuku.manager.toolbox.ToolboxSlice
+import moe.shizuku.manager.toolbox.ToolboxSlices
+import moe.shizuku.manager.ui.Destination
 import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.FeaturePlateIcon
 import moe.shizuku.manager.ui.component.ScreenTopBar
@@ -75,63 +50,27 @@ private val ActiveDotSize = 10.dp
 /** Not a theme role: the palette follows the wallpaper, and this dot must mean the same on every device. */
 private val ActiveGreen = Color(0xFF34C759)
 
-/** The screens that are gone to rather than lived in, as one list instead of a tab each. */
+/** The screens that are gone to rather than lived in, as one list instead of a tab each: the built Toolbox slices. */
 @Composable
-fun ToolboxScreen(bottomPadding: Dp, active: Boolean = true, onOpenDetail: (Detail) -> Unit) {
+fun ToolboxScreen(bottomPadding: Dp, active: Boolean = true, onOpenTool: (ToolboxSlice) -> Unit) {
     val context = LocalContext.current
 
     // Re-read on every return to the tab, which is when a change made in a list is about to be looked at.
     var refresh by remember { mutableIntStateOf(0) }
-    var activeDetails by remember { mutableStateOf<Set<Detail>>(emptySet()) }
-    // Android 13 has chain 3; on 11 and 12 some ROMs expose it and some do not, so the device is asked.
-    var firewallAvailable by remember {
-        mutableStateOf(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-    }
+    var activeSlices by remember { mutableStateOf<Set<ToolboxSlice>>(emptySet()) }
+    var supported by remember { mutableStateOf(ToolboxSlices.ALL.filter { it.isSupported() }) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (active) refresh++
     }
     LaunchedEffect(active, refresh) {
         if (!active) return@LaunchedEffect
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            firewallAvailable = withContext(Dispatchers.IO) { FirewallChain.isAvailable() }
-        }
-        activeDetails = withContext(Dispatchers.IO) { activeFeatures(context) }
+        supported = withContext(Dispatchers.IO) { ToolboxSlices.ALL.filter { it.askSupported() } }
+        activeSlices = withContext(Dispatchers.IO) { activeSlices(context) }
     }
-    val entries =
-        listOfNotNull(
-            ToolboxEntry(R.string.app_ops, Icons.Outlined.AdminPanelSettings, APP_OPS),
-            ToolboxEntry(R.string.shell, Icons.Outlined.Terminal, SHELL),
-            ToolboxEntry(AppToggleFeature.FIREWALL.titleRes, AppToggleFeature.FIREWALL.icon, FIREWALL).takeIf {
-                firewallAvailable
-            },
-            ToolboxEntry(
-                AppToggleFeature.AUTOSTART.titleRes,
-                AppToggleFeature.AUTOSTART.icon,
-                AUTOSTART,
-            ),
-            ToolboxEntry(R.string.tab_log, Icons.AutoMirrored.Outlined.ReceiptLong, LOG),
-            ToolboxEntry(R.string.tab_device_info, Icons.Outlined.PhoneAndroid, DEVICE_INFO),
-            ToolboxEntry(R.string.tab_force_dark, Icons.Outlined.DarkMode, FORCE_DARK),
-            // `cmd audio set-ringer-mode` arrived with Android 15.
-            ToolboxEntry(R.string.sound_lock, Icons.Outlined.Lock, RINGER_LOCK).takeIf { RingerLock.isSupported() },
-            ToolboxEntry(R.string.tab_accessibility, Icons.Outlined.AccessibilityNew, ACCESSIBILITY),
-            ToolboxEntry(R.string.tab_activities, Icons.Outlined.Widgets, ACTIVITIES),
-            ToolboxEntry(R.string.labs_quick_tiles, Icons.Outlined.Tune, QUICK_TILES),
-            ToolboxEntry(R.string.tab_power, Icons.Outlined.PowerSettingsNew, POWER),
-            ToolboxEntry(R.string.tab_display, Icons.Outlined.AspectRatio, DISPLAY),
-            ToolboxEntry(R.string.rotation, Icons.Outlined.ScreenRotation, ROTATION).takeIf {
-                RotationOverride.isSupported()
-            },
-            ToolboxEntry(R.string.tab_wifi_passwords, Icons.Outlined.Wifi, WIFI_PASSWORDS),
-            ToolboxEntry(R.string.tab_files, Icons.Outlined.FolderOpen, FILES),
-            ToolboxEntry(R.string.tab_install, Icons.Outlined.Android, INSTALL),
-            ToolboxEntry(R.string.monet_title, Icons.Outlined.Palette, MONET),
-            ToolboxEntry(R.string.power_thermal_title, Icons.Outlined.Bolt, POWER_THERMAL),
-        )
 
     // By translated name, so a new row lands where its name goes.
     val rows =
-        entries.map { entry -> entry to stringResource(entry.labelRes) }.sortedBy { (_, label) -> label.lowercase() }
+        supported.map { slice -> slice to stringResource(slice.title) }.sortedBy { (_, label) -> label.lowercase() }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenTopBar(BarTitle.Text(stringResource(R.string.tab_toolbox)))
@@ -148,16 +87,16 @@ fun ToolboxScreen(bottomPadding: Dp, active: Boolean = true, onOpenDetail: (Deta
                 ),
             spacing = 13.dp,
         ) {
-            items(rows, key = { (entry, _) -> entry.detail.name }) { (entry, label) ->
+            items(rows, key = { (slice, _) -> slice.route }) { (slice, label) ->
                 SegmentedCard {
                     SegmentedListItem(
-                        modifier = Modifier.televisionReturnFocus(entry.detail),
+                        modifier = Modifier.televisionReturnFocus(Destination.Tool(slice)),
                         centerSlots = true,
                         leadingContent = {
                             Box {
-                                FeaturePlateIcon(entry.icon)
+                                FeaturePlateIcon(slice.icon)
 
-                                if (entry.detail in activeDetails) {
+                                if (slice in activeSlices) {
                                     Box(
                                         modifier =
                                             Modifier.align(Alignment.BottomEnd)
@@ -175,7 +114,7 @@ fun ToolboxScreen(bottomPadding: Dp, active: Boolean = true, onOpenDetail: (Deta
                                 contentDescription = null,
                             )
                         },
-                        onClick = { onOpenDetail(entry.detail) },
+                        onClick = { onOpenTool(slice) },
                     )
                 }
             }
@@ -184,39 +123,8 @@ fun ToolboxScreen(bottomPadding: Dp, active: Boolean = true, onOpenDetail: (Deta
 }
 
 /**
- * The features doing something now: switched on *and* with apps to act on, since either alone is a setting, not a
- * state. Autostart asks the platform, so this runs off the main thread. Browsers like app ops have no state to report.
+ * The slices doing something now: switched on *and* with apps to act on, since either alone is a setting, not a state.
+ * Some ask the platform, so this runs off the main thread. Browsers like app ops have no state to report.
  */
-private fun activeFeatures(context: Context): Set<Detail> = buildSet {
-    // Hiding lives in Settings, so only the two app-op lists light a row here.
-    AppToggleFeature.entries
-        .filter { it.signal == null }
-        .forEach { feature ->
-            val detail = Detail.of(feature) ?: return@forEach
-            val count =
-                if (feature == AUTOSTART) {
-                    AppOps.readOpDeniedInstalled(feature.op).size
-                } else {
-                    FirewallList.readFirewallBlockedInstalled().size
-                }
-            if (count > 0) add(detail)
-        }
-
-    if (ForceDark.hasWorkToDo()) add(FORCE_DARK)
-
-    if (RingerLock.hasWorkToDo()) add(RINGER_LOCK)
-
-    if (RotationOverride.isSupported() && RotationOverride.hasWorkToDo()) {
-        add(ROTATION)
-    }
-
-    if (AccessibilityKeepAlive.isEnabled(context) && AccessibilityKeepAlive.pinned(context).isNotEmpty()) {
-        add(ACCESSIBILITY)
-    }
-}
-
-private data class ToolboxEntry(
-    @param:StringRes val labelRes: Int,
-    val icon: ImageVector,
-    val detail: Detail,
-)
+private fun activeSlices(context: Context): Set<ToolboxSlice> =
+    ToolboxSlices.ALL.filterTo(mutableSetOf()) { it.isActive(context) }

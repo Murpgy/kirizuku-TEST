@@ -9,14 +9,12 @@ import java.util.Date
 import java.util.Locale
 import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.accessibility.AccessibilityKeepAlive
-import moe.shizuku.manager.accessibility.AccessibilityKeepAliveService
 import moe.shizuku.manager.manage.AppFirewall
-import moe.shizuku.manager.manage.AppOps
-import moe.shizuku.manager.manage.gate.AutoStartGate
 import moe.shizuku.manager.service.HidingWatchService
-import moe.shizuku.manager.service.RingerLockService
-import moe.shizuku.manager.shell.ShellBookmarks
+import moe.shizuku.manager.toolbox.BackupApps
+import moe.shizuku.manager.toolbox.BackupFile
+import moe.shizuku.manager.toolbox.ToolboxSlices
+import moe.shizuku.manager.toolbox.WhenAbsent
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.worker.UpdateCheckWorker
@@ -28,9 +26,9 @@ import rikka.shizuku.Shizuku
  * A file the user can keep of everything they configured, and put back after a reinstall.
  *
  * The preference files are written by name rather than through the app's own getters, because this has to include the
- * Toolbox lists, the accessibility locks and the shell's bookmarks, and not the shell's history. Runtime bookkeeping -
- * the auth token, the ADB key, the last port, the last boot, the hiding originals - is left out on purpose: those are
- * facts about this install, not settings.
+ * Toolbox slices' own (SliceBackup: the accessibility locks, the shell's bookmarks, not its history). Runtime
+ * bookkeeping - the auth token, the ADB key, the last port, the last boot, the hiding originals - is left out on
+ * purpose: those are facts about this install, not settings.
  */
 object SettingsBackup {
 
@@ -43,9 +41,6 @@ object SettingsBackup {
     private const val KEY_EXPORTED_AT = "exportedAt"
     private const val KEY_APP_VERSION = "appVersion"
     private const val KEY_SETTINGS = "settings"
-    private const val KEY_ACCESSIBILITY = "accessibility"
-    private const val KEY_BOOKMARKS = "bookmarks"
-    private const val KEY_AUTOSTART = "autostart"
     private const val KEY_TYPE = "type"
     private const val KEY_VALUE = "value"
 
@@ -66,8 +61,6 @@ object SettingsBackup {
             "adbkey_software_key",
             "auth_token",
             "boot_count",
-            "force_dark_applied",
-            "force_dark_saved_night_mode",
             "hiding_paused",
             "hiding_since",
             "hiding_vpn_client",
@@ -82,27 +75,29 @@ object SettingsBackup {
             "persist_adb_port_auto",
             "persist_adb_port_refused_build",
             "running_start_method",
-            "ringer_lock_mode",
             "server_ran_since_boot",
             "setup_done",
-        )
+        ) + ToolboxSlices.ALL.flatMap { it.backup?.excludedKeys.orEmpty() }
 
     /** The values remembered to put a hidden setting back, which are not settings themselves. */
     private val EXCLUDED_PREFIXES = listOf("hiding_originals_")
 
+    private val backups = ToolboxSlices.ALL.mapNotNull { it.backup }
+    private val sliceFiles = backups.flatMap { it.files }
+    private val sliceApps = backups.mapNotNull { it.apps }
+
     data class Backup(
         val settings: Map<String, Value>,
-        val accessibility: Map<String, Value>,
+        /** Null for a [WhenAbsent.KEEP] file the backup lacks, so it is left alone. */
+        val files: Map<BackupFile, Map<String, Value>?>,
         /**
          * Null means it was not read because Shizuku was not running, so do not touch it. Stored as the lists store
          * copies: a bare package is the running user's copy.
          */
-        val autostart: Set<UserPackage>?,
-        /** Null means the backup predates bookmark support, so leave the current list alone. */
-        val bookmarks: Map<String, Value>?,
+        val apps: Map<BackupApps, Set<UserPackage>?>,
     ) {
         val count: Int
-            get() = settings.size + accessibility.size + (bookmarks?.size ?: 0) + if (autostart != null) 1 else 0
+            get() = settings.size + files.values.sumOf { it?.size ?: 0 } + apps.values.count { it != null }
     }
 
     sealed interface Value {
@@ -155,14 +150,8 @@ object SettingsBackup {
     fun export(context: Context, uri: Uri): Int? {
         return runCatching {
                 val settings = encode(ShizukuSettings.getPreferences())
-                val accessibility = encode(accessibilityPreferences(context))
-                val bookmarks = encode(bookmarkPreferences(context))
-                val autostart =
-                    if (shellAvailable()) {
-                        AppOps.readOpDeniedInstalled(AutoStartGate.OP)
-                    } else {
-                        null
-                    }
+                val files = sliceFiles.associateWith { encode(preferences(context, it)) }
+                val apps = if (shellAvailable()) sliceApps.associateWith { it.read() } else emptyMap()
                 val root =
                     JSONObject()
                         .put(KEY_FORMAT, FORMAT)
@@ -170,18 +159,17 @@ object SettingsBackup {
                         .put(KEY_EXPORTED_AT, SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).format(Date()))
                         .put(KEY_APP_VERSION, BuildConfig.VERSION_NAME)
                         .put(KEY_SETTINGS, settings)
-                        .put(KEY_ACCESSIBILITY, accessibility)
-                        .put(KEY_BOOKMARKS, bookmarks)
-                autostart?.let { apps ->
-                    val self = UserId.self()
-                    root.put(KEY_AUTOSTART, JSONArray(apps.map { it.stored(self) }.sorted()))
+                files.forEach { (file, values) -> root.put(file.key, values) }
+                val self = UserId.self()
+                apps.forEach { (section, set) ->
+                    root.put(section.key, JSONArray(set.map { it.stored(self) }.sorted()))
                 }
 
                 context.contentResolver.openOutputStream(uri)?.use { output ->
                     output.write(root.toString(2).toByteArray(Charsets.UTF_8))
                 } ?: return@runCatching null
 
-                settings.length() + accessibility.length() + bookmarks.length() + if (autostart != null) 1 else 0
+                settings.length() + files.values.sumOf { it.length() } + apps.size
             }
             .getOrNull()
     }
@@ -198,18 +186,21 @@ object SettingsBackup {
                 if (root.optInt(KEY_VERSION, -1) != VERSION) return@runCatching null
 
                 val settings = decode(root.getJSONObject(KEY_SETTINGS)) ?: return@runCatching null
-                val accessibility = root.optJSONObject(KEY_ACCESSIBILITY)?.let(::decode) ?: emptyMap()
-                val bookmarks =
-                    if (root.has(KEY_BOOKMARKS)) {
-                        decode(root.getJSONObject(KEY_BOOKMARKS)) ?: return@runCatching null
-                    } else {
-                        null
+                val files = sliceFiles.associateWith { file ->
+                    when (file.whenAbsent) {
+                        CLEAR -> root.optJSONObject(file.key)?.let(::decode) ?: emptyMap()
+                        KEEP ->
+                            root
+                                .takeIf { it.has(file.key) }
+                                ?.let { decode(it.getJSONObject(file.key)) ?: return@runCatching null }
                     }
-                val autostart =
-                    root.optJSONArray(KEY_AUTOSTART)?.let { array ->
+                }
+                val apps = sliceApps.associateWith { section ->
+                    root.optJSONArray(section.key)?.let { array ->
                         decodePackages(array) ?: return@runCatching null
                     }
-                Backup(settings, accessibility, autostart, bookmarks)
+                }
+                Backup(settings, files, apps)
             }
             .getOrNull()
     }
@@ -221,11 +212,9 @@ object SettingsBackup {
      * token and the ADB key, which are deliberately not in the backup.
      */
     fun apply(context: Context, backup: Backup): Int? {
-        val oldAutostart =
-            if (backup.autostart != null && shellAvailable()) {
-                AppOps.readOpDeniedInstalled(AutoStartGate.OP)
-            } else {
-                null
+        val oldApps =
+            backup.apps.mapValues { (section, restored) ->
+                if (restored != null && shellAvailable()) section.read() else null
             }
 
         val applied = writePreferences(context, backup) ?: return null
@@ -233,15 +222,17 @@ object SettingsBackup {
         // Put the services that are driven by these preferences back in step with them.
         ShizukuSettings.updateBootReceiver(context)
         ShizukuSettings.setWatchdog(context, ShizukuSettings.getWatchdog())
-        AccessibilityKeepAliveService.refresh(context)
         HidingWatchService.refresh(context)
-        RingerLockService.refresh(context)
         UpdateCheckWorker.schedule(context)
+        backups.forEach { it.afterRestore(context) }
 
-        if (backup.autostart != null && oldAutostart != null) {
-            // A copy of a user this device lacks fails to write and changes nothing: the platform is the record.
-            (oldAutostart - backup.autostart).forEach { app -> AppOps.setOpBlocked(app, AutoStartGate.OP, false) }
-            (backup.autostart - oldAutostart).forEach { app -> AppOps.setOpBlocked(app, AutoStartGate.OP, true) }
+        backup.apps.forEach { (section, restored) ->
+            val old = oldApps[section]
+            if (restored != null && old != null) {
+                // A copy of a user this device lacks fails to write and changes nothing: the platform is the record.
+                (old - restored).forEach { app -> section.write(app, false) }
+                (restored - old).forEach { app -> section.write(app, true) }
+            }
         }
 
         // The firewall list is this app's own record; the platform has to be asked to apply it.
@@ -262,9 +253,8 @@ object SettingsBackup {
 
         val written =
             editor.commit() &&
-                replaceAll(accessibilityPreferences(context), backup.accessibility) &&
-                backup.bookmarks?.let { replaceAll(bookmarkPreferences(context), it) } != false
-        return if (written) settings.size + backup.accessibility.size + (backup.bookmarks?.size ?: 0) else null
+                backup.files.all { (file, values) -> values == null || replaceAll(preferences(context, file), values) }
+        return if (written) settings.size + backup.files.values.sumOf { it?.size ?: 0 } else null
     }
 
     // The commit's answer decides whether the restore goes on, and `edit {}` throws it away.
@@ -275,17 +265,8 @@ object SettingsBackup {
         return editor.commit()
     }
 
-    private fun accessibilityPreferences(context: Context): SharedPreferences =
-        context.applicationContext.getSharedPreferences(
-            AccessibilityKeepAlive.FILE,
-            Context.MODE_PRIVATE,
-        )
-
-    private fun bookmarkPreferences(context: Context): SharedPreferences =
-        context.applicationContext.getSharedPreferences(
-            ShellBookmarks.PREFS,
-            Context.MODE_PRIVATE,
-        )
+    private fun preferences(context: Context, file: BackupFile): SharedPreferences =
+        context.applicationContext.getSharedPreferences(file.file, Context.MODE_PRIVATE)
 
     private fun isEligible(key: String): Boolean =
         key !in EXCLUDED_KEYS && EXCLUDED_PREFIXES.none { key.startsWith(it) }

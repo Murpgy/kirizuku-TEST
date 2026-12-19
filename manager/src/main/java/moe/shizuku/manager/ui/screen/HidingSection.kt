@@ -276,7 +276,7 @@ internal fun HidingSection(onOpenDetail: (Detail) -> Unit) {
 private fun SignalRows(rows: List<ModeRow>, onOpenDetail: (Detail) -> Unit) {
     SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
         rows.forEach { row ->
-            val feature = AppToggleFeature.entries.firstOrNull { it.signal == row.signal }
+            val feature = HidingList.entries.firstOrNull { it.signal == row.signal }
             val detail = feature?.let { Detail.of(it) }
             item {
                 SegmentedListItem(

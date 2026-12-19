@@ -1,31 +1,75 @@
 package moe.shizuku.manager.ui.screen
 
+import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.DeveloperMode
 import androidx.compose.material.icons.outlined.Dns
-import androidx.compose.material.icons.outlined.RestartAlt
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.ui.graphics.vector.ImageVector
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.Signal
+import moe.shizuku.manager.users.UserPackage
 
-/**
- * One switch per app over one state. Autostart is an app op the platform lists in one command; the firewall bit is per
- * package, so that list keeps its own record.
- */
-enum class AppToggleFeature(
-    @param:StringRes val titleRes: Int,
-    val icon: ImageVector,
-    /** Null for the two app-op lists. */
-    val signal: Signal? = null,
-) {
-    FIREWALL(R.string.firewall, Icons.Outlined.Shield),
-    AUTOSTART(R.string.tab_autostart, Icons.Outlined.RestartAlt),
+/** One switch per app over one state: a hiding list, or a list of apps the platform blocks. */
+sealed interface AppToggleFeature {
+    /** Keys the list's sort, filter, gate and log records, so it does not change. */
+    val name: String
+
+    @get:StringRes val titleRes: Int
+
+    val icon: ImageVector
+
+    /** The hiding lists count apps, not blocked ones. */
+    @get:StringRes
+    val countRes: Int
+        get() =
+            when (this) {
+                is HidingList -> R.string.hiding_hidden_count
+                is BlockList -> R.string.labs_blocked_count
+            }
+
+    @get:StringRes
+    val emptyRes: Int
+        get() =
+            when (this) {
+                is HidingList -> R.string.hiding_filter_empty
+                is BlockList -> R.string.labs_blocked_empty
+            }
+
+    @get:StringRes
+    val onLabelRes: Int
+        get() =
+            when (this) {
+                is HidingList -> R.string.hidden
+                is BlockList -> R.string.labs_filter_blocked
+            }
+
+    @get:StringRes
+    val offLabelRes: Int
+        get() =
+            when (this) {
+                is HidingList -> R.string.hiding_filter_shown
+                is BlockList -> R.string.allowed
+            }
+
+    val needsShell: Boolean
+        get() =
+            when (this) {
+                is HidingList -> true
+                is BlockList -> needsShellToBlock
+            }
+}
+
+/** The six hiding lists, each reached from the Hiding page in Settings. */
+enum class HidingList(
+    @param:StringRes override val titleRes: Int,
+    override val icon: ImageVector,
+    val signal: Signal,
+) : AppToggleFeature {
     HIDE_DEVELOPER_OPTIONS(
         R.string.hide_developer_options,
         Icons.Outlined.DeveloperMode,
@@ -55,29 +99,34 @@ enum class AppToggleFeature(
         R.string.tab_hide_vpn,
         Icons.Outlined.VpnKey,
         VPN,
-    );
+    ),
+}
 
-    /** The firewall's bit is not an app op, so nothing reads this for it. */
-    val op: String
-        get() = "RUN_ANY_IN_BACKGROUND"
+/**
+ * Apps the platform blocks, behind a gate (BlockedGates, under [name]) that keeps the list while it is off. A Toolbox
+ * slice brings each one. Every call is off the main thread.
+ */
+interface BlockList : AppToggleFeature {
+    val needsShellToBlock: Boolean
 
-    /** The hiding lists count apps, not blocked ones. */
-    @get:StringRes
-    val countRes: Int
-        get() = if (signal != null) R.string.hiding_hidden_count else R.string.labs_blocked_count
+    /** What the platform blocks now. */
+    fun readBlocked(): Set<UserPackage>
 
-    @get:StringRes
-    val emptyRes: Int
-        get() = if (signal != null) R.string.hiding_filter_empty else R.string.labs_blocked_empty
+    fun setBlocked(context: Context, app: UserPackage, block: Boolean): Boolean
 
-    @get:StringRes
-    val onLabelRes: Int
-        get() = if (signal != null) R.string.hidden else R.string.labs_filter_blocked
+    /** Arms or disarms the gate, answering whether it ended up as asked. */
+    fun setGate(context: Context, on: Boolean): Boolean
 
-    @get:StringRes
-    val offLabelRes: Int
-        get() = if (signal != null) R.string.hiding_filter_shown else R.string.allowed
+    /** Blocks that can be narrowed to mobile data, for a list that has them. */
+    val mobileOnly: MobileOnly?
+        get() = null
+}
 
-    val needsShell: Boolean
-        get() = signal != null || this == AUTOSTART
+interface MobileOnly {
+    fun isSupported(): Boolean
+
+    fun read(): Set<UserPackage>
+
+    /** Whether it changed. */
+    fun set(context: Context, app: UserPackage, on: Boolean): Boolean
 }

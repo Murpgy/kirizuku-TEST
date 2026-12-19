@@ -45,8 +45,6 @@ import moe.shizuku.manager.log.PackageName
 import moe.shizuku.manager.log.WatchCause
 import moe.shizuku.manager.manage.Deadline
 import moe.shizuku.manager.manage.ElapsedMs
-import moe.shizuku.manager.manage.ForceDark
-import moe.shizuku.manager.manage.ForceDarkHold
 import moe.shizuku.manager.manage.GraceState
 import moe.shizuku.manager.manage.Hiding
 import moe.shizuku.manager.manage.HidingActivityWatcher
@@ -63,6 +61,7 @@ import moe.shizuku.manager.manage.RotationLock
 import moe.shizuku.manager.manage.RotationOverride
 import moe.shizuku.manager.receiver.HidingRestoreReceiver
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.toolbox.ToolboxSlices
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.Users
@@ -75,10 +74,10 @@ import moe.shizuku.manager.utils.pendingBroadcast
 import moe.shizuku.manager.utils.tryStartForegroundSpecialUse
 
 /**
- * Holds the hiding lists while their app is in front and through its grace, and force dark and forced rotation for
- * exactly as long as their app is in front. A foreground service, because a process killed between polls would leave
- * the device hidden. With the activity hook attached, a listed app starting or leaving the front wakes it; without it,
- * it polls, and one filtered dumpsys is ~20 ms.
+ * Holds the hiding lists while their app is in front and through its grace, and forced rotation and the Toolbox slices'
+ * holds (force dark) for exactly as long as their app is in front. A foreground service, because a process killed
+ * between polls would leave the device hidden. With the activity hook attached, a listed app starting or leaving the
+ * front wakes it; without it, it polls, and one filtered dumpsys is ~20 ms.
  */
 class HidingWatchService : Service() {
 
@@ -103,7 +102,7 @@ class HidingWatchService : Service() {
             val intent = Intent(context, HidingWatchService::class.java)
             if (!isArmed()) {
                 Hiding.restoreAll(LISTS_CHANGED)
-                ForceDarkHold.restore()
+                holds.forEach { it.restore() }
                 RotationLock.restore()
                 val _ = runCatching { context.stopService(intent) }
                 return
@@ -116,7 +115,12 @@ class HidingWatchService : Service() {
             wake()
         }
 
-        fun isArmed(): Boolean = HidingLists.hasWorkToDo() || ForceDark.hasWorkToDo() || RotationOverride.hasForceWork()
+        /** The Toolbox slices' rules about the app in front, held beside the hiding lists and rotation. */
+        private val holds = ToolboxSlices.ALL.mapNotNull { it.foregroundHold }
+
+        fun isArmed(): Boolean = HidingLists.hasWorkToDo() || hasAuxWork()
+
+        internal fun hasAuxWork(): Boolean = holds.any { it.hasWork() } || RotationOverride.hasForceWork()
 
         /** Not direct-boot aware, so before the first unlock the platform does not find it; the unlock calls again. */
         fun startIfArmed(context: Context, cause: WatchCause) {
@@ -188,7 +192,7 @@ class HidingWatchService : Service() {
 
         scope.launch { HidingGrants.ensureQuietly() }
 
-        val first = if (HidingLists.isPaused()) WatchNotice.Paused else WatchNotice.Watching(ForceDarkHold.isApplied())
+        val first = if (HidingLists.isPaused()) WatchNotice.Paused else WatchNotice.Watching
         if (
             !tryStartForegroundSpecialUse(NOTIFICATION_ID, notification(first)) {
                 Log.event(HidingEvent(WATCH_START_FAILED, error = ErrorClass.of(it)))
@@ -266,9 +270,9 @@ class HidingWatchService : Service() {
         HidingActivityWatcher.detach()
         Hiding.restoreAll(DISARMED)
         showHolds(GraceState.EMPTY)
-        ForceDarkHold.restore()
+        holds.forEach { it.restore() }
         RotationLock.restore()
-        notify(notification(WatchNotice.Watching(forcingDark = false)))
+        notify(notification(WatchNotice.Watching))
         stopSelf()
         return Stop
     }
@@ -289,8 +293,10 @@ class HidingWatchService : Service() {
             }
             .onFailure { note(ROTATION_PASS_FAILED, it) }
 
-        runCatching { if (ForceDark.hasWorkToDo()) ForceDarkHold.applyFor(foreground) else ForceDarkHold.restore() }
-            .onFailure { note(FORCE_DARK_PASS_FAILED, it) }
+        holds.forEach { hold ->
+            runCatching { if (hold.hasWork()) hold.applyFor(foreground) else hold.restore() }
+                .onFailure { note(hold.passFailed, it) }
+        }
     }
 
     private fun note(what: HidingWhat, error: Throwable) = Log.event(HidingEvent(what, error = ErrorClass.of(error)))
@@ -330,11 +336,7 @@ class HidingWatchService : Service() {
             if (restartedFor == closed.first) restartedFor = null
         }
 
-        notify(
-            notification(
-                if (hiding.isNotEmpty()) WatchNotice.Hidden else WatchNotice.Watching(ForceDarkHold.isApplied())
-            )
-        )
+        notify(notification(if (hiding.isNotEmpty()) WatchNotice.Hidden else WatchNotice.Watching))
         askForTheServerBack(hiding.isNotEmpty())
 
         val watch =
@@ -342,7 +344,7 @@ class HidingWatchService : Service() {
                 // Only the app in front is watched for leaving; a hold waits for its deadline, not a poll.
                 holding = reconciled?.front in hiding || HidingOpening.pendingOpening() != null,
                 hook = HidingActivityWatcher.hook(),
-                hasAuxWork = ForceDark.hasWorkToDo() || RotationOverride.hasForceWork(),
+                hasAuxWork = hasAuxWork(),
                 trigger = restoreTrigger,
             )
         return Next.Wait(HidingWatchCore.earliest(watch, reconciled?.grace?.next ?: WaitForEvent))
@@ -507,7 +509,7 @@ class HidingWatchService : Service() {
 
         data object Hidden : WatchNotice
 
-        data class Watching(val forcingDark: Boolean) : WatchNotice
+        data object Watching : WatchNotice
     }
 
     private fun notification(notice: WatchNotice): Notification {
@@ -517,7 +519,7 @@ class HidingWatchService : Service() {
                 Stopped,
                 Paused -> CHANNEL_ID
                 Hidden,
-                is Watching -> STATUS_CHANNEL_ID
+                Watching -> STATUS_CHANNEL_ID
             }
         val builder =
             NotificationCompat.Builder(this, channel)
@@ -542,29 +544,31 @@ class HidingWatchService : Service() {
                     .setContentTitle(getString(R.string.hiding_notification_title))
                     .setContentText(getString(R.string.hiding_notification_text))
                     .addAction(0, getString(R.string.restore), broadcast(Hiding.ACTION_RESTORE_HIDING, 0))
-            is Watching -> idleContent(builder, notice.forcingDark)
+            Watching -> idleContent(builder)
         }
         return builder.build()
     }
 
-    private fun idleContent(builder: NotificationCompat.Builder, forcingDark: Boolean) {
+    private fun idleContent(builder: NotificationCompat.Builder) {
         val hiding = HidingLists.isActive()
         val rotating = RotationLock.applied()
         val rotationWaiting = RotationOverride.hasForceWork()
+        val held = (holds.firstOrNull { it.hasWork() } ?: holds.firstOrNull())?.notice()
         val title =
             when {
                 hiding -> R.string.hiding_notification_idle_title
                 rotating != null -> R.string.rotation_notification_title
                 rotationWaiting -> R.string.rotation_notification_watching_title
-                else -> R.string.force_dark_notification_title
+                held != null -> held.title
+                else -> R.string.hiding_notification_idle_title
             }
         val text =
             when {
                 hiding -> getString(R.string.hiding_notification_watching)
                 rotating != null -> getString(R.string.rotation_notification_text, rotating.packageName)
                 rotationWaiting -> getString(R.string.rotation_notification_watching)
-                forcingDark -> getString(R.string.force_dark_notification_text)
-                else -> getString(R.string.force_dark_notification_watching)
+                held != null -> getString(held.text)
+                else -> getString(R.string.hiding_notification_watching)
             }
         builder.setContentTitle(getString(title)).setContentText(text)
     }

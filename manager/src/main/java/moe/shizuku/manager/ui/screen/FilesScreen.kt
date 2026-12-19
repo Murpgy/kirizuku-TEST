@@ -87,6 +87,7 @@ import moe.shizuku.manager.files.mimeOf
 import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.FilesEvent
 import moe.shizuku.manager.log.Log
+import moe.shizuku.manager.toolbox.ToolboxSlices
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarTitle
@@ -159,7 +160,8 @@ private class FilesState(private val context: Context, private val scope: Corout
     var progress by mutableStateOf<FileOperations.Progress?>(null)
     val cancelling = AtomicBoolean(false)
 
-    // A package opens in this app's installer rather than through "open with".
+    // A package opens in this app's installer, when the build has one, rather than through "open with".
+    val installer = ToolboxSlices.ALL.firstNotNullOfOrNull { it.apkInstaller }
     var installing by mutableStateOf<String?>(null)
 
     /** Progress is written from the worker thread on purpose: each write is one assignment of an immutable value. */
@@ -196,7 +198,7 @@ private class FilesState(private val context: Context, private val scope: Corout
         when {
             selection.active -> selection.toggle(full)
             entry.directory -> path = full
-            kindOf(entry.name, false) == PACKAGE -> installing = full
+            installer != null && kindOf(entry.name, false) == PACKAGE -> installing = full
             !openFileWith(context, full, entry.name) -> preview = Preview.Loading(full)
         }
     }
@@ -324,10 +326,11 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             visibleEntries(state.entries, state.sort, state.descending, state.showHidden)
         }
 
-    state.installing?.let { file ->
-        InstallerScreen(
-            path = file,
-            bottomPadding = bottomPadding,
+    val installer = state.installer
+    val installing = state.installing
+    if (installer != null && installing != null) {
+        installer.Install(
+            path = installing,
             onBack = {
                 state.installing = null
                 state.version++

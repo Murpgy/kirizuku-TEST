@@ -97,8 +97,8 @@ import moe.shizuku.manager.authorization.AuthorizationManager
 import moe.shizuku.manager.home.showAccessibilityDialog
 import moe.shizuku.manager.log.AppEvent
 import moe.shizuku.manager.log.Log
+import moe.shizuku.manager.manage.CoreSwitch
 import moe.shizuku.manager.manage.HidingLists
-import moe.shizuku.manager.manage.LabSwitch
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.start.AdbEnvironment
@@ -151,28 +151,28 @@ import rikka.core.util.ClipboardUtils
 import rikka.shizuku.Shizuku
 
 private enum class DebugSwitch(
-    val lab: LabSwitch,
+    val lab: CoreSwitch,
     val off: AdbEnvironment.Event,
     val restorable: StartConfigPolicy.Restorable?,
     val icon: ImageVector,
     @param:StringRes val label: Int,
 ) {
     DEVELOPER_OPTIONS(
-        LabSwitch.DEVELOPER_OPTIONS,
+        CoreSwitch.DEVELOPER_OPTIONS,
         AdbEnvironment.Event.DeveloperOptions(on = false),
         null,
         Icons.Rounded.Code,
         R.string.developer_options,
     ),
     USB_DEBUGGING(
-        LabSwitch.USB_DEBUGGING,
+        CoreSwitch.USB_DEBUGGING,
         AdbEnvironment.Event.UsbDebugging(on = false),
         StartConfigPolicy.Restorable.USB_DEBUGGING,
         Icons.Rounded.Usb,
         R.string.usb_debugging,
     ),
     WIRELESS_DEBUGGING(
-        LabSwitch.WIRELESS_DEBUGGING,
+        CoreSwitch.WIRELESS_DEBUGGING,
         AdbEnvironment.Event.WirelessDebugging(on = false),
         StartConfigPolicy.Restorable.WIRELESS_DEBUGGING,
         Icons.Rounded.Wifi,
@@ -409,7 +409,7 @@ private fun HomeStateEffects(state: HomeState) {
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            LabSwitch.platformSettingChanges(context).collect { state.readDebugSwitches() }
+            CoreSwitch.platformSettingChanges(context).collect { state.readDebugSwitches() }
         }
     }
 

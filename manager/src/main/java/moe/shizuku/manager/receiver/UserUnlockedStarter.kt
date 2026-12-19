@@ -16,11 +16,10 @@ import moe.shizuku.manager.ktx.isUserUnlockedCompat
 import moe.shizuku.manager.ktx.registerNotExportedReceiver
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.UnlockEvent
-import moe.shizuku.manager.manage.RingerLock
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.service.LockedBootStartService
-import moe.shizuku.manager.service.RingerLockService
 import moe.shizuku.manager.service.WatchdogService
+import moe.shizuku.manager.toolbox.ToolboxSlices
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
 /**
@@ -67,7 +66,7 @@ object UserUnlockedStarter {
         ShizukuSettings.startsOnBoot() ||
             ShizukuSettings.getWatchdog() ||
             HidingWatchService.isArmed() ||
-            RingerLock.hasWorkToDo()
+            ToolboxSlices.ALL.any { it.wantsTheUnlock() }
 
     @Synchronized
     internal fun finish(context: Context) {
@@ -108,9 +107,8 @@ object UserUnlockedStarter {
         // [HidingWatchService.startIfArmed]), and this process will not run its start-up again.
         HidingWatchService.startIfArmed(context, USER_UNLOCKED)
 
-        // The sound lock cannot start before the unlock either, and it has to be running before
-        // the first lock to know the mode that lock should keep.
-        RingerLockService.startIfEnabled(context, USER_UNLOCKED)
+        // Nor can the slices' (the sound lock's has to be running before the first lock).
+        ToolboxSlices.ALL.forEach { it.start(context, USER_UNLOCKED) }
     }
 
     private val watchScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

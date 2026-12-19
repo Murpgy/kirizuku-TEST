@@ -55,6 +55,26 @@ step "Rust (clippy for every ABI and the host tests, host tests, cargo deny, car
 step "Kotlin and Android (detekt, lint, unit tests)"
 gradle check
 
+step "Toolbox slices (manager/build.gradle)"
+listed=$(gradle -q :manager:toolboxSlices)
+mapfile -t slices <<<"$listed"
+for slice in "${slices[@]}"; do
+  if [[ ! $slice =~ ^[a-z][a-z0-9]*$ ]]; then
+    printf 'Not a Toolbox slice: %s\n' "$slice"
+    exit 1
+  fi
+done
+
+# A reference into a slice from outside it fails the Kotlin compile (the app's or its tests'), the resource and
+# manifest link, or lint (MissingClass, UnusedResources). One slice off is the compile and the link, in the variant the
+# unit tests build; every one off is a release build and lint as well.
+for slice in "${slices[@]}"; do
+  step "Toolbox slice $slice off (Kotlin compile, resource and manifest link)"
+  gradle :manager:compileDebugUnitTestKotlin :manager:processDebugResources "-Pkiri.$slice=false"
+done
+step "Toolbox off (release build and lint)"
+gradle :manager:packageRelease :manager:lintRelease -Pkiri.toolbox=false
+
 step "Native dependencies (one ABI's native build; nothing beyond Android's libc, libm, libdl and liblog)"
 gradle :manager:externalNativeBuildDebug
 host=$(uname -s)

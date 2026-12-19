@@ -104,7 +104,7 @@ import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.AdbStarter
-import moe.shizuku.manager.manage.LabSwitch
+import moe.shizuku.manager.manage.CoreSwitch
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.settings.BugReportDialogActivity
 import moe.shizuku.manager.settings.SettingsBackup
@@ -468,7 +468,7 @@ fun SettingsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            LabSwitch.platformSettingChanges(context).collect { state.readLive() }
+            CoreSwitch.platformSettingChanges(context).collect { state.readLive() }
         }
     }
     // A start and the setup screen write these behind this screen, which stays alive across tabs.

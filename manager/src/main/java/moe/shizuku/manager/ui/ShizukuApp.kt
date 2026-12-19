@@ -82,6 +82,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -118,81 +119,79 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.toolbox.monet.MonetScreen
-import moe.shizuku.manager.toolbox.power.PowerThermalScreen
+import moe.shizuku.manager.toolbox.ToolboxSlice
+import moe.shizuku.manager.toolbox.ToolboxSlices
 import moe.shizuku.manager.ui.component.TelevisionFocusOutline
 import moe.shizuku.manager.ui.component.televisionFocusShape
-import moe.shizuku.manager.ui.screen.AccessibilityScreen
-import moe.shizuku.manager.ui.screen.ActivitiesScreen
-import moe.shizuku.manager.ui.screen.AppToggleFeature
 import moe.shizuku.manager.ui.screen.AppToggleScreen
 import moe.shizuku.manager.ui.screen.AppsScreen
-import moe.shizuku.manager.ui.screen.DeviceInfoScreen
-import moe.shizuku.manager.ui.screen.DisplayScreen
-import moe.shizuku.manager.ui.screen.FilesScreen
-import moe.shizuku.manager.ui.screen.ForceDarkScreen
 import moe.shizuku.manager.ui.screen.HealthCheckScreen
+import moe.shizuku.manager.ui.screen.HidingList
 import moe.shizuku.manager.ui.screen.HomeScreen
-import moe.shizuku.manager.ui.screen.InstallerScreen
 import moe.shizuku.manager.ui.screen.IntentsScreen
-import moe.shizuku.manager.ui.screen.LogScreen
-import moe.shizuku.manager.ui.screen.ManageScreen
 import moe.shizuku.manager.ui.screen.ModulesScreen
-import moe.shizuku.manager.ui.screen.PowerScreen
-import moe.shizuku.manager.ui.screen.QuickTilesScreen
-import moe.shizuku.manager.ui.screen.RingerLockScreen
-import moe.shizuku.manager.ui.screen.RotationScreen
 import moe.shizuku.manager.ui.screen.SettingsScreen
-import moe.shizuku.manager.ui.screen.ShellScreen
 import moe.shizuku.manager.ui.screen.StealthScreen
 import moe.shizuku.manager.ui.screen.TerminalScreen
 import moe.shizuku.manager.ui.screen.ToolboxScreen
-import moe.shizuku.manager.ui.screen.WifiPasswordsScreen
 import moe.shizuku.manager.ui.theme.LocalAmoledTheme
 import moe.shizuku.manager.ui.theme.LocalTelevision
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.ui.theme.ShizukuTheme
 
+/** The app's own pages over the tabs; a Toolbox slice's page is its own (ToolboxSlice.Screen). */
 enum class Detail(
-    /** The list this screen opens, for the ones that are one list with one switch per app. */
-    val feature: AppToggleFeature? = null
+    /** The hiding list this screen opens. */
+    val list: HidingList? = null
 ) {
-    APP_OPS,
-    SHELL,
-    FIREWALL(AppToggleFeature.FIREWALL),
-    AUTOSTART(AppToggleFeature.AUTOSTART),
-
     /** The six hiding lists, each reached from the Hiding page in Settings. */
-    HIDE_DEVELOPER_OPTIONS(AppToggleFeature.HIDE_DEVELOPER_OPTIONS),
-    HIDE_USB_DEBUGGING(AppToggleFeature.HIDE_USB_DEBUGGING),
-    HIDE_WIRELESS_DEBUGGING(AppToggleFeature.HIDE_WIRELESS_DEBUGGING),
-    HIDE_ACCESSIBILITY(AppToggleFeature.HIDE_ACCESSIBILITY),
-    HIDE_PRIVATE_DNS(AppToggleFeature.HIDE_PRIVATE_DNS),
-    HIDE_VPN(AppToggleFeature.HIDE_VPN),
-    LOG,
-    DEVICE_INFO,
-    FORCE_DARK,
-    RINGER_LOCK,
-    ACTIVITIES,
-    POWER,
-    DISPLAY,
-    ROTATION,
-    WIFI_PASSWORDS,
-    FILES,
-    INSTALL,
+    HIDE_DEVELOPER_OPTIONS(HidingList.HIDE_DEVELOPER_OPTIONS),
+    HIDE_USB_DEBUGGING(HidingList.HIDE_USB_DEBUGGING),
+    HIDE_WIRELESS_DEBUGGING(HidingList.HIDE_WIRELESS_DEBUGGING),
+    HIDE_ACCESSIBILITY(HidingList.HIDE_ACCESSIBILITY),
+    HIDE_PRIVATE_DNS(HidingList.HIDE_PRIVATE_DNS),
+    HIDE_VPN(HidingList.HIDE_VPN),
     STEALTH,
     TERMINAL,
     INTENTS,
-    HEALTH_CHECK,
-    ACCESSIBILITY,
-    QUICK_TILES,
-    MONET,
-    POWER_THERMAL;
+    HEALTH_CHECK;
 
     companion object {
-        fun of(feature: AppToggleFeature): Detail? = entries.firstOrNull { it.feature == feature }
+        fun of(list: HidingList): Detail? = entries.firstOrNull { it.list == list }
     }
 }
+
+/** A page opened over the tabs. */
+sealed interface Destination {
+    data class Core(val detail: Detail) : Destination
+
+    data class Tool(val slice: ToolboxSlice) : Destination
+}
+
+private const val TOOL_KEY_PREFIX = "toolbox:"
+
+/** By name and route; a page of a slice this build lacks is dropped. */
+private val DestinationsSaver =
+    listSaver<List<Destination>, String>(
+        save = { destinations ->
+            destinations.map {
+                when (it) {
+                    is Destination.Core -> it.detail.name
+                    is Destination.Tool -> TOOL_KEY_PREFIX + it.slice.route
+                }
+            }
+        },
+        restore = { keys ->
+            keys.mapNotNull { key ->
+                if (key.startsWith(TOOL_KEY_PREFIX)) {
+                    val route = key.removePrefix(TOOL_KEY_PREFIX)
+                    ToolboxSlices.ALL.firstOrNull { it.route == route }?.let(Destination::Tool)
+                } else {
+                    Destination.Core(Detail.valueOf(key))
+                }
+            }
+        },
+    )
 
 /** Content is capped and centred on wide windows. */
 private val MaxContentWidth = 600.dp
@@ -222,6 +221,12 @@ private enum class Page(
     TOOLBOX(R.string.tab_toolbox, Icons.Filled.HomeRepairService, Icons.Outlined.HomeRepairService),
     SETTINGS(R.string.settings, Icons.Filled.Settings, Icons.Outlined.Settings),
 }
+
+/** The tabs this build has: no Toolbox without a slice to list. */
+private val Tabs = Page.entries.filter { it != TOOLBOX || ToolboxSlices.ALL.isNotEmpty() }
+
+private val Page.index: Int
+    get() = Tabs.indexOf(this)
 
 private const val WARM_UP_DELAY_MS = 1_500L
 
@@ -257,10 +262,11 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                 ) {
                     // Held above the detail/tabs switch and saveable, so closing a detail or rotating keeps both.
                     // Newest last: one opened from another goes back to it.
-                    var details by rememberSaveable { mutableStateOf(listOf<Detail>()) }
-                    val openDetail: (Detail) -> Unit = { details = details + it }
+                    var details by
+                        rememberSaveable(stateSaver = DestinationsSaver) { mutableStateOf(listOf<Destination>()) }
+                    val openDetail: (Destination) -> Unit = { details = details + it }
                     val closeDetail: () -> Unit = { details = details.dropLast(1) }
-                    val pagerState = rememberPagerState(pageCount = { Page.entries.size })
+                    val pagerState = rememberPagerState(pageCount = { Tabs.size })
                     val pill = remember { TabPill() }
                     // Holds the pages' scroll positions while a detail has them out of the composition.
                     val pages = rememberSaveableStateHolder()
@@ -326,38 +332,23 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
 }
 
 @Composable
-private fun DetailScreen(detail: Detail, closeDetail: () -> Unit) {
-    when (detail) {
-        APP_OPS -> ManageScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        SHELL -> ShellScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        FIREWALL,
-        AUTOSTART,
-        HIDE_DEVELOPER_OPTIONS,
-        HIDE_USB_DEBUGGING,
-        HIDE_WIRELESS_DEBUGGING,
-        HIDE_ACCESSIBILITY,
-        HIDE_PRIVATE_DNS,
-        HIDE_VPN ->
-            AppToggleScreen(feature = requireNotNull(detail.feature), bottomPadding = 0.dp, onBack = closeDetail)
-        DEVICE_INFO -> DeviceInfoScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        FORCE_DARK -> ForceDarkScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        RINGER_LOCK -> RingerLockScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        ACTIVITIES -> ActivitiesScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        QUICK_TILES -> QuickTilesScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        WIFI_PASSWORDS -> WifiPasswordsScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        FILES -> FilesScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        INSTALL -> InstallerScreen(path = null, bottomPadding = 0.dp, onBack = closeDetail)
-        DISPLAY -> DisplayScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        ROTATION -> RotationScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        POWER -> PowerScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        LOG -> LogScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        STEALTH -> StealthScreen(onBack = closeDetail)
-        TERMINAL -> TerminalScreen(onBack = closeDetail)
-        INTENTS -> IntentsScreen(onBack = closeDetail)
-        HEALTH_CHECK -> HealthCheckScreen(onBack = closeDetail)
-        ACCESSIBILITY -> AccessibilityScreen(bottomPadding = 0.dp, onBack = closeDetail)
-        MONET -> MonetScreen(onBack = closeDetail)
-        POWER_THERMAL -> PowerThermalScreen(onBack = closeDetail)
+private fun DetailScreen(destination: Destination, closeDetail: () -> Unit) {
+    when (destination) {
+        is Destination.Tool -> destination.slice.Screen(onBack = closeDetail)
+        is Destination.Core ->
+            when (val detail = destination.detail) {
+                HIDE_DEVELOPER_OPTIONS,
+                HIDE_USB_DEBUGGING,
+                HIDE_WIRELESS_DEBUGGING,
+                HIDE_ACCESSIBILITY,
+                HIDE_PRIVATE_DNS,
+                HIDE_VPN ->
+                    AppToggleScreen(feature = requireNotNull(detail.list), bottomPadding = 0.dp, onBack = closeDetail)
+                STEALTH -> StealthScreen(onBack = closeDetail)
+                TERMINAL -> TerminalScreen(onBack = closeDetail)
+                INTENTS -> IntentsScreen(onBack = closeDetail)
+                HEALTH_CHECK -> HealthCheckScreen(onBack = closeDetail)
+            }
     }
 }
 
@@ -409,7 +400,7 @@ private fun MainTabs(
     pill: TabPill,
     alwaysShowNavigationBar: Boolean,
     onAlwaysShowNavigationBarChange: (Boolean) -> Unit,
-    onOpenDetail: (Detail) -> Unit,
+    onOpenDetail: (Destination) -> Unit,
     onRunSetup: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -458,13 +449,13 @@ private fun MainTabs(
         ) {
             HorizontalPager(
                 state = pagerState,
-                userScrollEnabled = !(pagerState.currentPage == Page.MODULES.ordinal && modulesFullscreen),
+                userScrollEnabled = !(pagerState.currentPage == Page.MODULES.index && modulesFullscreen),
                 modifier = Modifier.fillMaxSize(),
                 // Every page stays composed, so the warm-up reaches them and a tab keeps its contents.
-                beyondViewportPageCount = Page.entries.size,
+                beyondViewportPageCount = Tabs.size,
             ) { page ->
                 PhonePage(
-                    page = Page.entries[page],
+                    page = Tabs[page],
                     active = page == pagerState.settledPage,
                     warmUp = warmUp,
                     bottomPadding = bottomPadding,
@@ -527,7 +518,7 @@ private fun MainBackHandler(pagerState: PagerState) {
         when (backAction(pagerState.currentPage, lastBackAt, now)) {
             GO_HOME -> {
                 lastBackAt = 0L
-                scope.launch { pagerState.animateScrollToPage(Page.HOME.ordinal) }
+                scope.launch { pagerState.animateScrollToPage(Page.HOME.index) }
             }
             EXIT -> activity?.finish()
             SHOW_HINT -> {
@@ -547,7 +538,7 @@ private fun PhonePage(
     bottomPadding: Dp,
     onGrantedCount: (Int) -> Unit,
     onModulesFullscreenChange: (Boolean) -> Unit,
-    onOpenDetail: (Detail) -> Unit,
+    onOpenDetail: (Destination) -> Unit,
     onRunSetup: () -> Unit,
     alwaysShowNavigationBar: Boolean,
     onAlwaysShowNavigationBarChange: (Boolean) -> Unit,
@@ -567,11 +558,16 @@ private fun PhonePage(
                 active = active,
                 onFullscreenChange = onModulesFullscreenChange,
             )
-        TOOLBOX -> ToolboxScreen(bottomPadding = bottomPadding, active = active, onOpenDetail = onOpenDetail)
+        TOOLBOX ->
+            ToolboxScreen(
+                bottomPadding = bottomPadding,
+                active = active,
+                onOpenTool = { onOpenDetail(Destination.Tool(it)) },
+            )
         SETTINGS ->
             SettingsScreen(
                 bottomPadding = bottomPadding,
-                onOpenDetail = onOpenDetail,
+                onOpenDetail = { onOpenDetail(Destination.Core(it)) },
                 onRunSetup = onRunSetup,
                 showNavigationBarSetting = true,
                 alwaysShowNavigationBar = alwaysShowNavigationBar,
@@ -670,8 +666,8 @@ private fun PhoneTabBar(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Page.entries.forEach { tab ->
-                        val index = tab.ordinal
+                    Tabs.forEach { tab ->
+                        val index = tab.index
                         val selected = pagerState.currentPage == index
                         // Animated, not flipped with the checked state: the pill is still travelling then.
                         val iconColor by
@@ -754,8 +750,8 @@ private fun WatchTabBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Page.entries.forEach { tab ->
-                val index = tab.ordinal
+            Tabs.forEach { tab ->
+                val index = tab.index
                 val selected = pagerState.currentPage == index
                 Box(
                     modifier =
@@ -854,18 +850,18 @@ private fun TelevisionTabs(
     pages: SaveableStateHolder,
     focusPageFirst: Boolean,
     returnFocus: TelevisionReturn,
-    onOpenDetail: (Detail) -> Unit,
+    onOpenDetail: (Destination) -> Unit,
     onRunSetup: () -> Unit,
 ) {
     var grantedCount by remember { mutableIntStateOf(0) }
-    val railItems = remember { List(Page.entries.size) { FocusRequester() } }
+    val railItems = remember { List(Tabs.size) { FocusRequester() } }
     val page = remember { FocusRequester() }
 
     // The tab follows the focus, so Apps starts its uncancellable package read only once focus settles on it.
     var appsActive by remember { mutableStateOf(false) }
     LaunchedEffect(selected) {
         appsActive = false
-        if (selected == Page.APPS.ordinal) {
+        if (selected == Page.APPS.index) {
             delay(APPS_SETTLE_MS)
             appsActive = true
         }
@@ -910,8 +906,8 @@ private fun TelevisionTabs(
             containerColor = Color.Transparent,
         ) {
             Spacer(modifier = Modifier.weight(1f))
-            Page.entries.forEach { tab ->
-                val index = tab.ordinal
+            Tabs.forEach { tab ->
+                val index = tab.index
                 val isSelected = selected == index
                 NavigationRailItem(
                     selected = isSelected,
@@ -949,7 +945,7 @@ private fun TelevisionTabs(
             pages.SaveableStateProvider("$TAB_PAGES-$selected") {
                 CompositionLocalProvider(LocalTelevisionReturn provides returnFocus) {
                     TelevisionPage(
-                        page = Page.entries[selected],
+                        page = Tabs[selected],
                         appsActive = appsActive,
                         onGrantedCount = { grantedCount = it },
                         onOpenDetail = onOpenDetail,
@@ -966,7 +962,7 @@ private fun TelevisionPage(
     page: Page,
     appsActive: Boolean,
     onGrantedCount: (Int) -> Unit,
-    onOpenDetail: (Detail) -> Unit,
+    onOpenDetail: (Destination) -> Unit,
     onRunSetup: () -> Unit,
 ) {
     when (page) {
@@ -980,21 +976,29 @@ private fun TelevisionPage(
             )
         // The rail stays over a module's full screen: it covers nothing of it.
         MODULES -> ModulesScreen(bottomPadding = 0.dp, active = true, onFullscreenChange = {})
-        TOOLBOX -> ToolboxScreen(bottomPadding = 0.dp, onOpenDetail = onOpenDetail)
-        SETTINGS -> SettingsScreen(bottomPadding = 0.dp, onOpenDetail = onOpenDetail, onRunSetup = onRunSetup)
+        TOOLBOX -> ToolboxScreen(bottomPadding = 0.dp, onOpenTool = { onOpenDetail(Destination.Tool(it)) })
+        SETTINGS ->
+            SettingsScreen(
+                bottomPadding = 0.dp,
+                onOpenDetail = { onOpenDetail(Destination.Core(it)) },
+                onRunSetup = onRunSetup,
+            )
     }
 }
 
 /** The detail the TV tabs last opened, until the item that opened it has had its chance to take focus back. */
 private class TelevisionReturn {
-    var detail: Detail? = null
+    var detail: Destination? = null
 }
 
 private val LocalTelevisionReturn = staticCompositionLocalOf<TelevisionReturn?> { null }
 
+@Composable
+fun Modifier.televisionReturnFocus(detail: Detail): Modifier = televisionReturnFocus(Destination.Core(detail))
+
 /** On a TV, focus comes back to this item when the [detail] it opened closes. Put it before the clickable. */
 @Composable
-fun Modifier.televisionReturnFocus(detail: Detail): Modifier {
+fun Modifier.televisionReturnFocus(detail: Destination): Modifier {
     val target = LocalTelevisionReturn.current ?: return this
     val requester = remember { FocusRequester() }
     LaunchedEffect(Unit) {

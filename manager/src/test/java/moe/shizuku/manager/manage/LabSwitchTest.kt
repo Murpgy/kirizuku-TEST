@@ -1,6 +1,7 @@
 package moe.shizuku.manager.manage
 
 import moe.shizuku.manager.R
+import moe.shizuku.manager.toolbox.ToolboxSlices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,8 +39,9 @@ class LabSwitchTest {
 
     @Test
     fun `every switch has a name and an icon of its own`() {
-        val labels = LabSwitch.entries.map { it.label }
-        val icons = LabSwitch.entries.map { it.image.name }
+        val switches = CoreSwitch.entries + ToolboxSlices.ALL.mapNotNull { it.switch }
+        val labels = switches.map { it.label }
+        val icons = switches.map { it.image.name }
 
         assertTrue("a switch without a label", labels.none { it == 0 })
         assertEquals("two switches share a label", labels.size, labels.toSet().size)

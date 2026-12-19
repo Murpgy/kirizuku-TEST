@@ -18,8 +18,12 @@ import kotlinx.coroutines.withContext
 import moe.shizuku.manager.MainActivity
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.manage.CoreSwitch
 import moe.shizuku.manager.manage.LabSwitch
 import moe.shizuku.manager.manage.SwitchIcon
+import moe.shizuku.manager.toolbox.autostart.AutoStartSwitch
+import moe.shizuku.manager.toolbox.firewall.FirewallSwitch
+import moe.shizuku.manager.toolbox.forcedark.ForceDarkSwitch
 import moe.shizuku.manager.utils.pendingActivity
 
 /**
@@ -141,20 +145,20 @@ abstract class LabTileService(private val switch: LabSwitch) : TileService() {
 // One class per tile because a Quick Settings tile *is* a component: the system binds the one the
 // user put in the shade, and there is no way to hand it a parameter instead.
 
-class ServiceTileService : LabTileService(SERVICE)
+class ServiceTileService : LabTileService(CoreSwitch.SERVICE)
 
-class FirewallTileService : LabTileService(FIREWALL)
+class FirewallTileService : LabTileService(FirewallSwitch)
 
-class AutoStartTileService : LabTileService(AUTOSTART)
+class AutoStartTileService : LabTileService(AutoStartSwitch)
 
-class HidingTileService : LabTileService(HIDING)
+class HidingTileService : LabTileService(CoreSwitch.HIDING)
 
-class DeveloperOptionsTileService : LabTileService(DEVELOPER_OPTIONS)
+class DeveloperOptionsTileService : LabTileService(CoreSwitch.DEVELOPER_OPTIONS)
 
-class UsbDebuggingTileService : LabTileService(USB_DEBUGGING)
+class UsbDebuggingTileService : LabTileService(CoreSwitch.USB_DEBUGGING)
 
-class WirelessDebuggingTileService : LabTileService(WIRELESS_DEBUGGING)
+class WirelessDebuggingTileService : LabTileService(CoreSwitch.WIRELESS_DEBUGGING)
 
-class ForceDarkTileService : LabTileService(FORCE_DARK)
+class ForceDarkTileService : LabTileService(ForceDarkSwitch)
 
-class WatchdogTileService : LabTileService(WATCHDOG)
+class WatchdogTileService : LabTileService(CoreSwitch.WATCHDOG)
