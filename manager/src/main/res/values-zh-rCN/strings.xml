@@ -141,8 +141,6 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="apps">应用</string>
     <string name="shell" tools:ignore="DuplicateStrings">Shell</string>
     <string name="tab_toolbox">工具箱</string>
-    <string name="firewall">防火墙</string>
-    <string name="tab_autostart">禁止自启动</string>
     <string name="allowed">已允许</string>
     <string name="labs_filter_blocked">已阻止</string>
     <string name="labs_blocked_count" tools:ignore="PluralsCandidate">已阻止 %1$d 个</string>

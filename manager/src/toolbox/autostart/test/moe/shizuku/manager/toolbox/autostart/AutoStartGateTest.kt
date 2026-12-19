@@ -1,7 +1,8 @@
-package moe.shizuku.manager.manage.gate
+package moe.shizuku.manager.toolbox.autostart
 
 import moe.shizuku.manager.FakePreferences
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.manage.gate.BlockedGates
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.utils.RecordingShell

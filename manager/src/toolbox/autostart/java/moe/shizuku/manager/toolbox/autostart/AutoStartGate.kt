@@ -1,6 +1,7 @@
-package moe.shizuku.manager.manage.gate
+package moe.shizuku.manager.toolbox.autostart
 
 import moe.shizuku.manager.manage.AppOps
+import moe.shizuku.manager.manage.gate.BlockedGates
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.Users
 import moe.shizuku.manager.utils.Shell

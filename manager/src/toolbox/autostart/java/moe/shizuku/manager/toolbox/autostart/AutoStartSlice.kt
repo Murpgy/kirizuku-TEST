@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.AppOps
-import moe.shizuku.manager.manage.gate.AutoStartGate
 import moe.shizuku.manager.toolbox.BackupApps
 import moe.shizuku.manager.toolbox.SliceBackup
 import moe.shizuku.manager.toolbox.ToolboxSlice

@@ -21,8 +21,6 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.manage.CoreSwitch
 import moe.shizuku.manager.manage.LabSwitch
 import moe.shizuku.manager.manage.SwitchIcon
-import moe.shizuku.manager.toolbox.autostart.AutoStartSwitch
-import moe.shizuku.manager.toolbox.firewall.FirewallSwitch
 import moe.shizuku.manager.utils.pendingActivity
 
 /**
@@ -145,10 +143,6 @@ abstract class LabTileService(private val switch: LabSwitch) : TileService() {
 // user put in the shade, and there is no way to hand it a parameter instead.
 
 class ServiceTileService : LabTileService(CoreSwitch.SERVICE)
-
-class FirewallTileService : LabTileService(FirewallSwitch)
-
-class AutoStartTileService : LabTileService(AutoStartSwitch)
 
 class HidingTileService : LabTileService(CoreSwitch.HIDING)
 

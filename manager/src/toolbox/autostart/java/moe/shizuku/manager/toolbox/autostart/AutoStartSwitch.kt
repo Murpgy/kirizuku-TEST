@@ -5,7 +5,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.RestartAlt
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.LabSwitch
-import moe.shizuku.manager.manage.gate.AutoStartGate
 
 object AutoStartSwitch : LabSwitch {
     override val name = "AUTOSTART"

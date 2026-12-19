@@ -1,8 +1,9 @@
-package moe.shizuku.manager.manage.gate
+package moe.shizuku.manager.toolbox.firewall
 
 import android.content.Context
 import moe.shizuku.manager.manage.AppFirewall
 import moe.shizuku.manager.manage.FirewallList
+import moe.shizuku.manager.manage.gate.BlockedGates
 
 /**
  * The whole firewall list as one switch. The firewall has no rule of its own, so off records the list and unblocks it,

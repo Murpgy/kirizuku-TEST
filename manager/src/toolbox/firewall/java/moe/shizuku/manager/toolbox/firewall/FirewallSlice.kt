@@ -10,7 +10,6 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.AppFirewall
 import moe.shizuku.manager.manage.FirewallChain
 import moe.shizuku.manager.manage.FirewallList
-import moe.shizuku.manager.manage.gate.FirewallGate
 import moe.shizuku.manager.toolbox.ToolboxSlice
 import moe.shizuku.manager.ui.screen.AppToggleScreen
 import moe.shizuku.manager.ui.screen.BlockList

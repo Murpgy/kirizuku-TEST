@@ -113,8 +113,6 @@
     <string name="apps">Apps</string>
     <string name="shell" tools:ignore="DuplicateStrings">Shell</string>
     <string name="tab_toolbox">Toolbox</string>
-    <string name="firewall">Firewall</string>
-    <string name="tab_autostart">Block autostart</string>
     <string name="allowed">Allowed</string>
     <string name="labs_filter_blocked">Blocked</string>
     <string name="labs_blocked_count" tools:ignore="PluralsCandidate">%1$d blocked</string>
