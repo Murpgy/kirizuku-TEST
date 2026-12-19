@@ -23,7 +23,6 @@ def toolbox = feature("toolbox")
 
 // The one list of Toolbox slices, by property name (`-Pkiri.<name>=false` compiles one out) and ToolboxSlice object.
 // Each lives in src/toolbox/<name>/: java, res and test, and an AndroidManifest.xml for the components it owns.
-// scripts/check.sh reads it (toolboxSlices task).
 def toolboxSlices = [
     appops: "AppOpsSlice",
     shell: "ShellSlice",
@@ -329,14 +328,6 @@ object ToolboxSlices {
 def toolboxSlicesList = tasks.register("toolboxSlicesList", ToolboxSlicesList) {
     slices = builtSlices.collect { it.slice }
     outputDir = layout.buildDirectory.dir("generated/toolboxSlices")
-}
-
-// Each slice's name, one per line, for scripts/check.sh.
-tasks.register("toolboxSlices") {
-    group = "help"
-    description = "Lists the Toolbox slices, each one's Gradle property kiri.<name>"
-    def names = toolboxSlices.collect { it.name }
-    doLast { names.each { println it } }
 }
 
 base {
