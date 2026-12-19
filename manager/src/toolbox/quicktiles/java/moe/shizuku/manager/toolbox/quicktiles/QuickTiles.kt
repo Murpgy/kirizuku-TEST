@@ -1,4 +1,4 @@
-package moe.shizuku.manager.service
+package moe.shizuku.manager.toolbox.quicktiles
 
 import android.Manifest
 import android.content.ComponentName

@@ -137,12 +137,7 @@
     <string name="labs_clear_pins">Clear pinned apps</string>
 
     <string name="rotation">Rotation</string>
-    <string name="rotation_count" tools:ignore="PluralsCandidate">%1$d configured</string>
-    <string name="rotation_gate_off" tools:ignore="PluralsCandidate">Off, %1$d configured</string>
     <string name="rotation_gate_disabled">Rotation is off</string>
-    <string name="rotation_note">Auto follows the system rotation. Portrait and Landscape hold the display while the app is open and put it back when you leave.</string>
-    <string name="rotation_empty">No apps have a rotation mode.</string>
-    <string name="rotation_needs_shizuku">Start Shizuku to change rotation.</string>
     <string name="rotation_mode_title">Rotation mode</string>
     <string name="off">Off</string>
     <string name="rotation_mode_off_note">Use the app’s own orientation.</string>
@@ -855,8 +850,6 @@
 
     <string name="app_ops">App ops</string>
     <string name="user">User</string>
-    <string name="manage_filter_empty">Nothing in this filter.</string>
-    <string name="manage_empty">No apps found.</string>
     <string name="app_row_user">user %1$d</string>
     <string name="user_chip_paused">%1$s · paused</string>
     <string name="user_chip_stopped">%1$s · stopped</string>
@@ -879,22 +872,6 @@
     <string name="manage_select_all">Select all shown</string>
     <string name="manage_clear_selection">Clear selection</string>
     <string name="manage_selection_close">Close selection</string>
-    <string name="set_app_op">Set app op</string>
-    <string name="manage_bulk_note">Choose one app op and mode. You will review the apps before applying.</string>
-    <string name="manage_bulk_pinned_note">Pinned apps stay at the top and are skipped by Select all shown.</string>
-    <string name="manage_bulk_mode">Mode</string>
-    <string name="manage_bulk_review">Review</string>
-    <string name="manage_bulk_confirm_title">Review batch change</string>
-    <string name="manage_bulk_confirm_op">App op: %1$s</string>
-    <string name="manage_bulk_confirm_mode">Mode: %1$s</string>
-    <string name="manage_bulk_confirm_targets">Apps: %1$d</string>
-    <string name="manage_bulk_confirm_warning">These changes are applied immediately. Some apps may reject the op.</string>
-    <string name="manage_bulk_progress_title">Applying app op</string>
-    <string name="manage_bulk_result_title">Batch result</string>
-    <string name="manage_bulk_result_changed">Changed</string>
-    <string name="manage_bulk_result_failed">Failed</string>
-    <string name="manage_bulk_result_failed_hint">Failed ops may not be supported by the app or may be blocked by Android.</string>
-    <string name="manage_bulk_failures_only">Failures only</string>
 
     <string name="app_detail_missing">This app is no longer installed.</string>
     <string name="app_section_permissions">System permissions</string>
@@ -1025,9 +1002,6 @@
     <string name="lab_switch_is_off">%1$s is off</string>
     <string name="lab_switch_could_not_change">%1$s could not be changed</string>
     <string name="lab_switch_locked">Unlock the phone to change this tile.</string>
-
-    <string name="labs_quick_tiles">Quick tiles</string>
-    <string name="quick_tiles_summary">Choose which Shizuku tiles appear in the quick settings panel. Switching one off also removes it from the shade if it is already there.</string>
 
     <string name="version">Version</string>
     <string name="target_sdk">Target SDK</string>

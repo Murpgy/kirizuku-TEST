@@ -164,12 +164,7 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="unpin_app">取消固定应用</string>
     <string name="labs_clear_pins">清除置顶应用</string>
     <string name="rotation">旋转</string>
-    <string name="rotation_count" tools:ignore="PluralsCandidate">已配置 %1$d 个</string>
-    <string name="rotation_gate_off" tools:ignore="PluralsCandidate">已关闭，已配置 %1$d 个</string>
     <string name="rotation_gate_disabled">旋转已关闭</string>
-    <string name="rotation_note">自动模式跟随系统旋转。竖屏和横屏会在应用打开期间保持显示方向，并在你离开时还原。</string>
-    <string name="rotation_empty">没有应用设置了旋转模式。</string>
-    <string name="rotation_needs_shizuku">启动 Shizuku 以更改旋转。</string>
     <string name="rotation_mode_title">旋转模式</string>
     <string name="off">关闭</string>
     <string name="rotation_mode_off_note">使用应用自身的方向。</string>
@@ -838,8 +833,6 @@ Shizuku 会打开无线调试界面，打开系统的“与设备配对”对话
     <string name="dialog_requesting_legacy_button_open_shizuku">打开 kirizuku</string>
     <string name="app_ops">应用操作</string>
     <string name="user">用户</string>
-    <string name="manage_filter_empty">此筛选下没有任何内容。</string>
-    <string name="manage_empty">未找到应用。</string>
     <string name="app_row_user">用户 %1$d</string>
     <string name="user_chip_paused">%1$s · 已暂停</string>
     <string name="user_chip_stopped">%1$s · 已停止</string>
@@ -860,22 +853,6 @@ Shizuku 会打开无线调试界面，打开系统的“与设备配对”对话
     <string name="manage_select_all">全选已显示项</string>
     <string name="manage_clear_selection">清除选择</string>
     <string name="manage_selection_close">关闭选择</string>
-    <string name="set_app_op">设置应用操作</string>
-    <string name="manage_bulk_note">选择一个应用操作和模式。应用前你将确认所选应用。</string>
-    <string name="manage_bulk_pinned_note">置顶应用会保持在顶部，并被“全选已显示项”跳过。</string>
-    <string name="manage_bulk_mode">模式</string>
-    <string name="manage_bulk_review">确认</string>
-    <string name="manage_bulk_confirm_title">确认批量更改</string>
-    <string name="manage_bulk_confirm_op">应用操作：%1$s</string>
-    <string name="manage_bulk_confirm_mode">模式：%1$s</string>
-    <string name="manage_bulk_confirm_targets">应用：%1$d</string>
-    <string name="manage_bulk_confirm_warning">这些更改会立即应用。部分应用可能会拒绝该操作。</string>
-    <string name="manage_bulk_progress_title">正在应用该操作</string>
-    <string name="manage_bulk_result_title">批量操作结果</string>
-    <string name="manage_bulk_result_changed">已更改</string>
-    <string name="manage_bulk_result_failed">失败</string>
-    <string name="manage_bulk_result_failed_hint">失败的操作可能不被该应用支持，或被 Android 阻止。</string>
-    <string name="manage_bulk_failures_only">仅显示失败项</string>
     <string name="app_detail_missing">此应用已不再安装。</string>
     <string name="app_section_permissions">系统权限</string>
     <string name="app_section_runtime">运行时权限</string>
@@ -996,8 +973,6 @@ Shizuku 会打开无线调试界面，打开系统的“与设备配对”对话
     <string name="lab_switch_is_off">%1$s 已关闭</string>
     <string name="lab_switch_could_not_change">无法更改 %1$s</string>
     <string name="lab_switch_locked">解锁手机以更改此磁贴。</string>
-    <string name="labs_quick_tiles">快捷磁贴</string>
-    <string name="quick_tiles_summary">选择哪些 Shizuku 磁贴显示在快捷设置面板中。关闭某个磁贴也会将其从通知栏中移除（如果它已在那里）。</string>
     <string name="version">版本</string>
     <string name="target_sdk">目标 SDK</string>
     <string name="app_info_min_sdk">最低 SDK</string>

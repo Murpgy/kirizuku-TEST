@@ -1,4 +1,4 @@
-package moe.shizuku.manager.ui.screen
+package moe.shizuku.manager.toolbox.appops
 
 import android.content.Context
 import android.content.pm.PackageManager
@@ -81,6 +81,13 @@ import moe.shizuku.manager.ui.filter.FilterSheet
 import moe.shizuku.manager.ui.filter.ListFilter
 import moe.shizuku.manager.ui.filter.ListFilterState
 import moe.shizuku.manager.ui.filter.rememberListFilter
+import moe.shizuku.manager.ui.screen.AppDetailScreen
+import moe.shizuku.manager.ui.screen.AppDisplayButton
+import moe.shizuku.manager.ui.screen.AppSortState
+import moe.shizuku.manager.ui.screen.KIND_DEFAULT
+import moe.shizuku.manager.ui.screen.kindField
+import moe.shizuku.manager.ui.screen.rememberAppSort
+import moe.shizuku.manager.ui.screen.sortedForDisplay
 import moe.shizuku.manager.ui.selection.SelectionAction
 import moe.shizuku.manager.ui.selection.SelectionActions
 import moe.shizuku.manager.ui.selection.SelectionCard

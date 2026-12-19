@@ -8,7 +8,6 @@ import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.RotationOverride
 import moe.shizuku.manager.toolbox.ToolboxSlice
-import moe.shizuku.manager.ui.screen.RotationScreen
 
 object RotationSlice : ToolboxSlice {
     override val route = "rotation"

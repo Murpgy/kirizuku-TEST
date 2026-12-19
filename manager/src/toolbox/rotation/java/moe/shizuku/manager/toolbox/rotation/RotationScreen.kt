@@ -1,6 +1,6 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 
-package moe.shizuku.manager.ui.screen
+package moe.shizuku.manager.toolbox.rotation
 
 import android.content.Context
 import android.content.pm.PackageInfo
@@ -84,6 +84,12 @@ import moe.shizuku.manager.ui.filter.ListFilter
 import moe.shizuku.manager.ui.filter.ListFilterState
 import moe.shizuku.manager.ui.filter.StoredForm
 import moe.shizuku.manager.ui.filter.rememberListFilter
+import moe.shizuku.manager.ui.screen.AppDisplayButton
+import moe.shizuku.manager.ui.screen.AppSortState
+import moe.shizuku.manager.ui.screen.GATE_OFF_ALPHA
+import moe.shizuku.manager.ui.screen.KeepInPlaceSwitch
+import moe.shizuku.manager.ui.screen.rememberAppSort
+import moe.shizuku.manager.ui.screen.sortedForDisplay
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.users.SharedApp
 import moe.shizuku.manager.users.UserApps
