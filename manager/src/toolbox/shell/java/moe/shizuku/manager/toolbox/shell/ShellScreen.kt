@@ -1,6 +1,6 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 
-package moe.shizuku.manager.ui.screen
+package moe.shizuku.manager.toolbox.shell
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -114,18 +114,8 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.log.AppEvent
 import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
-import moe.shizuku.manager.shell.LibraryCommand
-import moe.shizuku.manager.shell.ShellBookmarks
-import moe.shizuku.manager.shell.ShellCommands
-import moe.shizuku.manager.shell.ShellContinuity
-import moe.shizuku.manager.shell.ShellHistory
-import moe.shizuku.manager.shell.ShellHostCommands
 import moe.shizuku.manager.shell.ShellLine
-import moe.shizuku.manager.shell.ShellOutput
 import moe.shizuku.manager.shell.ShellSession
-import moe.shizuku.manager.shell.ShellSuggestion
-import moe.shizuku.manager.shell.ShellSuggestions
-import moe.shizuku.manager.shell.SuggestionSource
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarTitle

@@ -5,12 +5,10 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.R
-import moe.shizuku.manager.shell.ShellBookmarks
 import moe.shizuku.manager.toolbox.BackupFile
 import moe.shizuku.manager.toolbox.SliceBackup
 import moe.shizuku.manager.toolbox.ToolboxSlice
 import moe.shizuku.manager.toolbox.WhenAbsent
-import moe.shizuku.manager.ui.screen.ShellScreen
 
 object ShellSlice : ToolboxSlice {
     override val route = "shell"

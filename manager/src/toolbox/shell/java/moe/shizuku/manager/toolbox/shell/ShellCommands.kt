@@ -1,4 +1,4 @@
-package moe.shizuku.manager.shell
+package moe.shizuku.manager.toolbox.shell
 
 /** One command the shell offers, with what it does and what it is about. */
 data class LibraryCommand(

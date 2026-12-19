@@ -1,7 +1,9 @@
-package moe.shizuku.manager.shell
+package moe.shizuku.manager.toolbox.shell
 
 import androidx.compose.runtime.mutableStateListOf
 import kotlinx.coroutines.channels.Channel
+import moe.shizuku.manager.shell.ShellLine
+import moe.shizuku.manager.shell.ShellSession
 
 /**
  * The shell's session and its transcript, for as long as the app is running.

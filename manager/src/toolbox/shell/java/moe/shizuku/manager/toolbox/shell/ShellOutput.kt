@@ -1,4 +1,4 @@
-package moe.shizuku.manager.shell
+package moe.shizuku.manager.toolbox.shell
 
 /**
  * Finding things in what the shell has printed.

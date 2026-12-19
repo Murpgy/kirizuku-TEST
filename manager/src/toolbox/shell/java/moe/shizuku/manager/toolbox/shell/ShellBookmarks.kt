@@ -1,4 +1,4 @@
-package moe.shizuku.manager.shell
+package moe.shizuku.manager.toolbox.shell
 
 import android.content.Context
 import androidx.core.content.edit
