@@ -1,4 +1,4 @@
-package moe.shizuku.manager.toolbox.power
+package moe.shizuku.manager.toolbox.powerthermal
 
 import java.util.Locale
 import kotlin.math.roundToInt

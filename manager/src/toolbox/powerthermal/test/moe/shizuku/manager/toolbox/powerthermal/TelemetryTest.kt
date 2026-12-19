@@ -1,4 +1,4 @@
-package moe.shizuku.manager.toolbox.power
+package moe.shizuku.manager.toolbox.powerthermal
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

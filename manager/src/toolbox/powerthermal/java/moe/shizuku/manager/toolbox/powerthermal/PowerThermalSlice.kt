@@ -5,7 +5,6 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.runtime.Composable
 import moe.shizuku.manager.R
 import moe.shizuku.manager.toolbox.ToolboxSlice
-import moe.shizuku.manager.toolbox.power.PowerThermalScreen
 
 object PowerThermalSlice : ToolboxSlice {
     override val route = "powerthermal"
