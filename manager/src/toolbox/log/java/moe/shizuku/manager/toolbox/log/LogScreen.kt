@@ -1,4 +1,4 @@
-package moe.shizuku.manager.ui.screen
+package moe.shizuku.manager.toolbox.log
 
 import android.content.Context
 import android.content.pm.PackageInfo
@@ -81,8 +81,6 @@ import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.log.Entry
 import moe.shizuku.manager.log.Log
-import moe.shizuku.manager.manage.Logcat
-import moe.shizuku.manager.manage.clockTime
 import moe.shizuku.manager.ui.component.BackButton
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarTitle

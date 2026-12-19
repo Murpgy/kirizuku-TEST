@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.log
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.log
 
 import android.content.Context
 import java.io.File
