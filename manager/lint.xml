@@ -13,5 +13,6 @@
          lint still reports all 32 as unregistered, with or without checkDependencies. -->
     <issue id="Registered">
         <ignore path="src/main/java/moe/shizuku/manager/**" />
+        <ignore path="src/toolbox/*/java/moe/shizuku/manager/**" />
     </issue>
 </lint>

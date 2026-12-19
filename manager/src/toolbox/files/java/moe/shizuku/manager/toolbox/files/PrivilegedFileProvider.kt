@@ -1,4 +1,4 @@
-package moe.shizuku.manager.files
+package moe.shizuku.manager.toolbox.files
 
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import java.io.FileNotFoundException
 import java.io.IOException
+import moe.shizuku.manager.files.PrivilegedFiles
 
 /**
  * Hands a privileged file to another app.

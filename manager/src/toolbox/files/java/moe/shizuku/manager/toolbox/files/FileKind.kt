@@ -1,4 +1,4 @@
-package moe.shizuku.manager.files
+package moe.shizuku.manager.toolbox.files
 
 import android.webkit.MimeTypeMap
 import androidx.compose.material.icons.Icons

@@ -1,4 +1,4 @@
-package moe.shizuku.manager.ui.screen
+package moe.shizuku.manager.toolbox.files
 
 import android.content.Context
 import android.content.Intent
@@ -81,9 +81,6 @@ import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.files.FileOperations
 import moe.shizuku.manager.files.PrivilegedFiles
-import moe.shizuku.manager.files.icon
-import moe.shizuku.manager.files.kindOf
-import moe.shizuku.manager.files.mimeOf
 import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.FilesEvent
 import moe.shizuku.manager.log.Log
