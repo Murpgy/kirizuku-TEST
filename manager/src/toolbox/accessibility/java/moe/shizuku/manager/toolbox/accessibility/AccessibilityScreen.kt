@@ -1,4 +1,4 @@
-package moe.shizuku.manager.ui.screen
+package moe.shizuku.manager.toolbox.accessibility
 
 import android.content.Context
 import android.widget.Toast
@@ -31,10 +31,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
-import moe.shizuku.manager.accessibility.AccessibilityKeepAlive
-import moe.shizuku.manager.accessibility.AccessibilityKeepAliveService
-import moe.shizuku.manager.accessibility.AccessibilityServiceEntry
-import moe.shizuku.manager.accessibility.AccessibilitySettings
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.BarNavigation

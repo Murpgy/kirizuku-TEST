@@ -1,4 +1,4 @@
-package moe.shizuku.manager.accessibility
+package moe.shizuku.manager.toolbox.accessibility
 
 import android.app.NotificationManager
 import android.app.Service

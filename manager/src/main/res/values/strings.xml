@@ -916,16 +916,6 @@
     <string name="app_info_yes">Yes</string>
     <string name="app_info_no">No</string>
 
-    <string name="tab_accessibility">Accessibility</string>
-    <string name="accessibility_boot_summary">Starts the keep-alive again after a restart.</string>
-    <string name="accessibility_empty">No accessibility services found.</string>
-    <string name="accessibility_gate_off">Keep-alive off</string>
-    <string name="accessibility_count">%1$d on</string>
-    <string name="accessibility_no_match">No service matches your search.</string>
-    <string name="accessibility_write_failed">Could not change the service. Check that Shizuku is running.</string>
-    <string name="accessibility_notification_title">Accessibility services kept on</string>
-    <string name="accessibility_notification_text">kirizuku turns locked services back on when Android switches them off.</string>
-
     <string name="settings_health_check">Permissions &amp; health</string>
     <string name="settings_health_check_summary">Permissions, battery, alarms, and background limits in one place</string>
     <string name="health_check_intro">This checks what kirizuku can read on this device. Items marked “Can’t confirm” need a manual look in system settings; kirizuku does not guess their state.</string>

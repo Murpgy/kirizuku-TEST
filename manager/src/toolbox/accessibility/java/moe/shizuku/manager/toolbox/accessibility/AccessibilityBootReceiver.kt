@@ -1,4 +1,4 @@
-package moe.shizuku.manager.accessibility
+package moe.shizuku.manager.toolbox.accessibility
 
 import android.content.BroadcastReceiver
 import android.content.Context
