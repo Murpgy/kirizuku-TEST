@@ -25,14 +25,17 @@ object UserApps {
 
     /** Every copy that carries application info: [installedCopies] minus copies uninstalled with their data kept. */
     fun installed(context: Context, flags: Int): List<PackageInfo> =
-        installedCopies(context, flags).values.filter { it.applicationInfo != null }
+        copiesByUser(context, flags).values.filter { it.applicationInfo != null }
+
+    /** Every user's copies, each with the user it was listed for: see [AppCopy]. */
+    fun installedCopies(context: Context, flags: Int): List<AppCopy> =
+        copiesByUser(context, flags).map { (app, info) -> AppCopy(app, info) }
 
     /**
-     * Every user's copies by the user each was listed for, so a copy uninstalled with its data kept, which carries no
-     * application info and so no uid, still has its key. The running user's list alone without a shell, or when no
+     * Every user's copies by the user each was listed for. The running user's list alone without a shell, or when no
      * user's listing came back.
      */
-    fun installedCopies(context: Context, flags: Int): Map<UserPackage, PackageInfo> {
+    private fun copiesByUser(context: Context, flags: Int): Map<UserPackage, PackageInfo> {
         val listings =
             if (ShizukuStateMachine.isRunning()) {
                 Users.all().associate {

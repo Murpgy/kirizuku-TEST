@@ -34,12 +34,19 @@ enum class SortOrder(@param:StringRes val label: Int) {
 fun List<PackageInfo>.sortedForDisplay(
     order: SortOrder,
     label: (PackageInfo) -> String,
-): List<PackageInfo> =
+): List<PackageInfo> = sortedForDisplay(order, { it }, label)
+
+/** As [sortedForDisplay] over package records, for rows that carry one, read off each by [info]. */
+fun <T> List<T>.sortedForDisplay(
+    order: SortOrder,
+    info: (T) -> PackageInfo,
+    label: (T) -> String,
+): List<T> =
     when (order) {
-        RECENTLY_INSTALLED -> sortedByDescending { it.firstInstallTime }
-        RECENTLY_UPDATED -> sortedByDescending { it.lastUpdateTime }
+        RECENTLY_INSTALLED -> sortedByDescending { info(it).firstInstallTime }
+        RECENTLY_UPDATED -> sortedByDescending { info(it).lastUpdateTime }
         ALPHABETICAL -> map { it to label(it).lowercase() }.sortedBy { it.second }.map { it.first }
-    }.withCopiesTogether { it.packageName }
+    }.withCopiesTogether { info(it).packageName }
 
 /** Every item of a package moved up to the first one's place, the order otherwise kept. */
 internal fun <T> List<T>.withCopiesTogether(packageOf: (T) -> String): List<T> = groupBy(packageOf).values.flatten()

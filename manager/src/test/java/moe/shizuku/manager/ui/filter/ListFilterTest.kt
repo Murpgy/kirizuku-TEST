@@ -202,6 +202,22 @@ class ListFilterTest {
         assertEquals(ListFilter.None, stored.within(fields()))
     }
 
+    private data class Wrapped(val label: String, val row: Row)
+
+    @Test
+    fun `a field read off a row that carries another row filters and counts as the field itself`() {
+        val wrapped = listOf(userApp, systemApp, hiddenSystemApp).map { Wrapped(it.kinds.toString(), it) }
+        val onWrapped = kindField().on(Wrapped::row)
+        val filter = filterOf(kindId to Clause(Operator.IS_NOT, setOf("system")))
+
+        assertEquals(listOf(wrapped[0]), wrapped.filter { filter.matches(it, FilterFields(listOf(onWrapped))) })
+        assertEquals(
+            kindField().options(wrapped.map(Wrapped::row)),
+            onWrapped.options(wrapped),
+        )
+        assertEquals(kindId, onWrapped.id)
+    }
+
     @Test
     fun `defaults combine, and a default for a field the list lacks drops away`() {
         val kind = filterOf(kindId to Clause(Operator.IS_NOT, setOf("system")))

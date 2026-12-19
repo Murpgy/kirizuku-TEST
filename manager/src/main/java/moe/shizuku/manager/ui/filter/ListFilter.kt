@@ -58,6 +58,10 @@ class FilterField<R, V : Any>(
 ) {
     fun keysOf(row: R): Set<String> = facet(row).mapTo(HashSet(), stored.write)
 
+    /** The same field over rows that carry an [R], read off each by [part]: one field, many row types. */
+    fun <S> on(part: (S) -> R): FilterField<S, V> =
+        FilterField(id, label, { facet(part(it)) }, stored, valueLabel, known)
+
     fun valueOf(key: String): V? = stored.read(key)
 
     @Composable fun labelOf(key: String): String = stored.read(key)?.let { valueLabel(it) } ?: key
