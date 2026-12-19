@@ -1,4 +1,4 @@
-package moe.shizuku.manager.ui.screen
+package moe.shizuku.manager.toolbox.wifipasswords
 
 import android.content.ClipData
 import android.content.ClipDescription
@@ -57,10 +57,6 @@ import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.WifiEvent
-import moe.shizuku.manager.manage.WifiBackup
-import moe.shizuku.manager.manage.WifiCli
-import moe.shizuku.manager.manage.WifiControl
-import moe.shizuku.manager.manage.WifiPasswords
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.ConfirmDialog

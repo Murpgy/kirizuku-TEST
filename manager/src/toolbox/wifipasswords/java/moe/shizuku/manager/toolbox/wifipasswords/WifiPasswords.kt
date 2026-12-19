@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.wifipasswords
 
 import android.annotation.SuppressLint
 import android.content.AttributionSource

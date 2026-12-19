@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.wifipasswords
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -117,12 +117,6 @@ object WifiControl {
         val gone = saved()?.none { it.id == id } == true
         Log.event(WifiEvent(FORGOTTEN, exitCode = result.first, count = if (gone) 1 else 0))
         return gone
-    }
-
-    /** Null when there was no shell. */
-    suspend fun enable(): Boolean? {
-        val result = runCommand("cmd wifi set-wifi-enabled enabled") ?: return null
-        return result.first == 0
     }
 
     suspend fun forgetAll(): Int {

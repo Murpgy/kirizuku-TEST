@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.wifipasswords
 
 import java.io.ByteArrayOutputStream
 import java.util.zip.GZIPInputStream

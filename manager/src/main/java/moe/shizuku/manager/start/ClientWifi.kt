@@ -14,8 +14,11 @@ import kotlinx.coroutines.launch
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.log.ClientWifiEvent
 import moe.shizuku.manager.log.ClientWifiWhat
+import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
-import moe.shizuku.manager.manage.WifiControl
+import moe.shizuku.manager.log.WifiEvent
+import moe.shizuku.manager.shell.ShellSession
+import moe.shizuku.manager.utils.ShizukuStateMachine
 
 /**
  * Single-radio devices (FYT 7870, Android 13) drop the Wi-Fi client for a hotspot, and adbd's wireless server needs
@@ -114,13 +117,24 @@ object ClientWifi {
                 return@launch
             }
             val what =
-                when (WifiControl.enable()) {
+                when (enableThroughShell()) {
                     true -> ClientWifiWhat.ON_THROUGH_SHELL
                     false -> ClientWifiWhat.SHELL_FAILED
                     null -> ClientWifiWhat.NO_SHELL
                 }
             Log.event(ClientWifiEvent(what))
         }
+    }
+
+    /** Null when there was no shell to ask. */
+    private fun enableThroughShell(): Boolean? {
+        if (!ShizukuStateMachine.isRunning()) return null
+        val code =
+            runCatching { ShellSession().run("cmd wifi set-wifi-enabled enabled") {} }
+                .onFailure { Log.event(WifiEvent(COMMAND_DID_NOT_RUN, error = ErrorClass.of(it))) }
+                .getOrNull() ?: return null
+        if (code != 0) Log.event(WifiEvent(COMMAND_FAILED, exitCode = code))
+        return code == 0
     }
 }
 

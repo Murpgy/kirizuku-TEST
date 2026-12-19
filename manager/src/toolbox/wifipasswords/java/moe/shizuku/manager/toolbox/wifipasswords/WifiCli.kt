@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.wifipasswords
 
 /**
  * The `cmd wifi` command line, as text: what to type for a network, how to read what the platform prints back, and what

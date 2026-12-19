@@ -1,4 +1,4 @@
-package moe.shizuku.manager.manage
+package moe.shizuku.manager.toolbox.wifipasswords
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
