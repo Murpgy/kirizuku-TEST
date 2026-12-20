@@ -135,9 +135,8 @@ class InstallerSession(
 }
 
 /** The installer's options in the app's settings file. */
-class PreferencesInstallerOptionsStore(
-    private val preferences: SharedPreferences = ShizukuSettings.getPreferences(),
-) : InstallerOptionsStore {
+class PreferencesInstallerOptionsStore(private val preferences: SharedPreferences = ShizukuSettings.getPreferences()) :
+    InstallerOptionsStore {
 
     override fun load(): AppInstall.Options =
         AppInstall.Options(

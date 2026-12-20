@@ -47,8 +47,10 @@ internal fun receivePackages(context: Context, intent: Intent): IncomingPackages
 
 internal fun packageUris(intent: Intent): List<Uri> =
     when (intent.action) {
-        Intent.ACTION_VIEW, ACTION_INSTALL_PACKAGE -> listOfNotNull(intent.data)
-        Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+        Intent.ACTION_VIEW,
+        ACTION_INSTALL_PACKAGE -> listOfNotNull(intent.data)
+        Intent.ACTION_SEND ->
+            listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
         Intent.ACTION_SEND_MULTIPLE ->
             IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
         else -> emptyList()

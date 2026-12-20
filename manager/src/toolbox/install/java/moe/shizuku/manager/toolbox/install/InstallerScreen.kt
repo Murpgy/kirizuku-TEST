@@ -42,7 +42,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import java.io.File
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +50,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -60,20 +58,18 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.files.PrivilegedFiles
 import moe.shizuku.manager.log.StartTrigger
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
-import moe.shizuku.manager.users.AppUser
-import moe.shizuku.manager.users.UserId
-import moe.shizuku.manager.users.Users
-import moe.shizuku.manager.users.ui.userLabel
-import moe.shizuku.manager.users.ui.userName
-import moe.shizuku.manager.utils.ShizukuStateMachine
+import moe.shizuku.manager.toolbox.install.AppInstall.Outcome.Done
+import moe.shizuku.manager.toolbox.install.AppInstall.Outcome.Failed
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.IconAction
@@ -84,9 +80,13 @@ import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedListItem
-import moe.shizuku.manager.toolbox.install.AppInstall.Outcome.Done
-import moe.shizuku.manager.toolbox.install.AppInstall.Outcome.Failed
 import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.users.AppUser
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.Users
+import moe.shizuku.manager.users.ui.userLabel
+import moe.shizuku.manager.users.ui.userName
+import moe.shizuku.manager.utils.ShizukuStateMachine
 
 /** Where a package may be put, as `pm` numbers it. */
 private val Locations =
@@ -106,7 +106,6 @@ private val DexoptFilters =
         R.string.install_dexopt_speed to "speed",
         R.string.install_dexopt_everything to "everything",
     )
-
 
 private val InstallSources: List<Pair<Int, String?>> =
     listOf(
@@ -347,9 +346,11 @@ private class InstallerState(
             running = false
             pull()
             selectedId = session.packages.firstOrNull()?.id
-            previous.filter { it !in staged }.forEach { leftover ->
-                withContext(Dispatchers.IO) { deleteCopy(leftover) }
-            }
+            previous
+                .filter { it !in staged }
+                .forEach { leftover ->
+                    withContext(Dispatchers.IO) { deleteCopy(leftover) }
+                }
         }
     }
 
@@ -751,8 +752,7 @@ private fun ResultCard(state: InstallerState) {
                             onClick = {
                                 runCatching { context.startActivity(openIntent) }
                                     .onFailure {
-                                        Toast.makeText(context, R.string.install_open_failed, Toast.LENGTH_SHORT)
-                                            .show()
+                                        Toast.makeText(context, R.string.install_open_failed, Toast.LENGTH_SHORT).show()
                                     }
                             },
                         ) {
@@ -785,6 +785,7 @@ private fun ResultCard(state: InstallerState) {
         }
     }
 }
+
 @Composable
 private fun AppliedRows(rows: List<AppliedRow>) {
     if (rows.isEmpty()) return
