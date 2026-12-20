@@ -1087,13 +1087,6 @@ private fun AboutSection(state: SettingsState) {
                 },
             )
         }
-        LinkItem(
-            Icons.Outlined.Storefront,
-            R.string.settings_shizustore,
-            stringResource(R.string.settings_shizustore_note),
-        ) {
-            openShizuStore(context)
-        }
         LinkItem(Icons.Outlined.MenuBook, R.string.settings_help, null) {
             CustomTabsHelper.launchUrlOrCopy(context, resources.getString(R.string.help_url))
         }
@@ -1113,6 +1106,13 @@ private fun AboutSection(state: SettingsState) {
             stringResource(R.string.settings_sponsor_note),
         ) {
             CustomTabsHelper.launchUrlOrCopy(context, resources.getString(R.string.sponsor_url))
+        }
+        LinkItem(
+            Icons.Outlined.Storefront,
+            R.string.settings_shizustore,
+            stringResource(R.string.settings_shizustore_note),
+        ) {
+            openShizuStore(context)
         }
     }
 

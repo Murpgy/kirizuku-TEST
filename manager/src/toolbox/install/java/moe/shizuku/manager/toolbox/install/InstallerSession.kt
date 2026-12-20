@@ -142,7 +142,6 @@ class PreferencesInstallerOptionsStore(
     override fun load(): AppInstall.Options =
         AppInstall.Options(
             replace = preferences.getBoolean(KEY_REPLACE, true),
-            downgrade = preferences.getBoolean(KEY_DOWNGRADE, false),
             grantAll = preferences.getBoolean(KEY_GRANT_ALL, false),
             allowTest = preferences.getBoolean(KEY_ALLOW_TEST, false),
             keepRunning = preferences.getBoolean(KEY_KEEP_RUNNING, false),
@@ -161,7 +160,6 @@ class PreferencesInstallerOptionsStore(
     override fun save(options: AppInstall.Options) {
         preferences.edit {
             putBoolean(KEY_REPLACE, options.replace)
-            putBoolean(KEY_DOWNGRADE, options.downgrade)
             putBoolean(KEY_GRANT_ALL, options.grantAll)
             putBoolean(KEY_ALLOW_TEST, options.allowTest)
             putBoolean(KEY_KEEP_RUNNING, options.keepRunning)
@@ -179,7 +177,6 @@ class PreferencesInstallerOptionsStore(
 
     companion object {
         const val KEY_REPLACE = "install_replace"
-        const val KEY_DOWNGRADE = "install_downgrade"
         const val KEY_GRANT_ALL = "install_grant_all"
         const val KEY_ALLOW_TEST = "install_allow_test"
         const val KEY_KEEP_RUNNING = "install_keep_running"

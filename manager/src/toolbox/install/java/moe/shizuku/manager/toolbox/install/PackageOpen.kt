@@ -10,8 +10,11 @@ import java.io.File
 internal const val PACKAGE_MIME = "application/vnd.android.package-archive"
 internal const val GENERIC_MIME = "application/octet-stream"
 
+/** Deprecated in the SDK, still sent by file managers that open an APK as an install. */
+internal const val ACTION_INSTALL_PACKAGE = "android.intent.action.INSTALL_PACKAGE"
+
 private val PACKAGE_ACTIONS =
-    setOf(Intent.ACTION_VIEW, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)
+    setOf(Intent.ACTION_VIEW, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE, ACTION_INSTALL_PACKAGE)
 
 private val PACKAGE_EXTENSIONS = setOf("apk", "apks", "apkm", "xapk")
 
@@ -44,7 +47,7 @@ internal fun receivePackages(context: Context, intent: Intent): IncomingPackages
 
 internal fun packageUris(intent: Intent): List<Uri> =
     when (intent.action) {
-        Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+        Intent.ACTION_VIEW, ACTION_INSTALL_PACKAGE -> listOfNotNull(intent.data)
         Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
         Intent.ACTION_SEND_MULTIPLE ->
             IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()

@@ -29,7 +29,6 @@ object AppInstall {
     /** Defaults: replace only. */
     data class Options(
         val replace: Boolean = true,
-        val downgrade: Boolean = false,
         val grantAll: Boolean = false,
         val allowTest: Boolean = false,
         val keepRunning: Boolean = false,
@@ -199,7 +198,6 @@ object AppInstall {
     private fun flags(options: Options): List<String> =
         switches(
             options.replace to "-r",
-            options.downgrade to "-d",
             options.grantAll to "-g",
             options.allowTest to "-t",
             options.keepRunning to "--dont-kill",

@@ -5,9 +5,16 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.getValue
@@ -38,19 +45,28 @@ class PackageOpenActivity : FragmentActivity() {
         take(intent)
         setContent {
             ShizukuTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
                     val ready = incoming
+                    val page =
+                        Modifier.fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
                     if (ready == null) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Box(modifier = page, contentAlignment = Alignment.Center) {
                             LoadingIndicator()
                         }
                     } else {
-                        InstallerScreen(
-                            paths = ready.paths,
-                            unread = ready.unread,
-                            bottomPadding = 0.dp,
-                            onBack = { finish() },
-                        )
+                        Box(modifier = page) {
+                            InstallerScreen(
+                                paths = ready.paths,
+                                unread = ready.unread,
+                                bottomPadding = 0.dp,
+                                onBack = { finish() },
+                            )
+                        }
                     }
                 }
             }

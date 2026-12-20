@@ -17,7 +17,6 @@ class InstallerSessionTest {
         val session = InstallerSession(store)
 
         assertTrue(session.options.replace)
-        assertFalse(session.options.downgrade)
         assertFalse(session.options.grantAll)
         assertEquals("current", session.options.user)
         assertEquals(0, session.options.location)
@@ -47,7 +46,6 @@ class InstallerSessionTest {
         first.changeOptions(
             first.options.copy(
                 replace = false,
-                downgrade = true,
                 grantAll = true,
                 allowTest = true,
                 keepRunning = true,
@@ -66,7 +64,6 @@ class InstallerSessionTest {
         val next = InstallerSession(store)
 
         assertFalse(next.options.replace)
-        assertTrue(next.options.downgrade)
         assertTrue(next.options.grantAll)
         assertTrue(next.options.allowTest)
         assertTrue(next.options.keepRunning)

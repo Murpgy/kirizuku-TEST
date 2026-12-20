@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -47,7 +48,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -64,6 +68,11 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.files.PrivilegedFiles
 import moe.shizuku.manager.log.StartTrigger
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.users.AppUser
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.Users
+import moe.shizuku.manager.users.ui.userLabel
+import moe.shizuku.manager.users.ui.userName
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarTitle
@@ -98,12 +107,6 @@ private val DexoptFilters =
         R.string.install_dexopt_everything to "everything",
     )
 
-/** Who it is installed for. `all` is also what puts it on a work profile. */
-private val Users =
-    listOf(
-        "current" to R.string.install_user_current,
-        "all" to R.string.install_user_all,
-    )
 
 private val InstallSources: List<Pair<Int, String?>> =
     listOf(
@@ -132,13 +135,6 @@ private val OptionSwitches =
             flag = "-r",
             isOn = { it.replace },
             set = { options, on -> options.copy(replace = on) },
-        ),
-        OptionSwitch(
-            label = R.string.install_downgrade,
-            description = R.string.install_downgrade_desc,
-            flag = "-d",
-            isOn = { it.downgrade },
-            set = { options, on -> options.copy(downgrade = on) },
         ),
         OptionSwitch(
             label = R.string.install_grant_all,
@@ -225,6 +221,7 @@ private class InstallerState(
     var reading by mutableStateOf(false)
     var unreadable by mutableStateOf(false)
     var shellRunning by mutableStateOf(ShizukuStateMachine.isRunning())
+    var deviceUsers by mutableStateOf(emptyList<AppUser>())
 
     init {
         if (paths.isNotEmpty() || unreadNames.isNotEmpty()) {
@@ -284,6 +281,15 @@ private class InstallerState(
         }
         versions = nextVersions
         packageNames = nextNames
+    }
+
+    suspend fun readUsers() {
+        deviceUsers =
+            if (shellRunning) {
+                withContext(Dispatchers.IO) { Users.all() }
+            } else {
+                emptyList()
+            }
     }
 
     fun install() {
@@ -400,8 +406,16 @@ fun InstallerScreen(
 
     LaunchedEffect(state.selected?.path, state.shellRunning) { state.inspect(state.selected?.path) }
     LaunchedEffect(state.packages, state.shellRunning) { state.readVersions() }
+    LaunchedEffect(state.shellRunning) { state.readUsers() }
 
     var appending by remember { mutableStateOf(false) }
+    var optionsOpen by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.results.size) {
+        if (state.results.isEmpty()) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+        listState.animateScrollToItem(listState.layoutInfo.totalItemsCount - 1)
+    }
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             state.choose(uris, append = appending)
@@ -428,6 +442,7 @@ fun InstallerScreen(
         ScrollingList(
             bottomPadding = bottomPadding,
             modifier = Modifier.fillMaxWidth().weight(1f),
+            listState = listState,
             contentPadding =
                 PaddingValues(
                     start = 16.dp,
@@ -473,9 +488,12 @@ fun InstallerScreen(
                 }
             }
 
-            item { SwitchesCard(state) }
-            item { ChoicesCard(state) }
-            item { SourceCard(state) }
+            item { OptionsHeader(open = optionsOpen, onToggle = { optionsOpen = !optionsOpen }) }
+            if (optionsOpen) {
+                item { SwitchesCard(state) }
+                item { ChoicesCard(state) }
+                item { SourceCard(state) }
+            }
 
             if (!state.shellRunning) {
                 item {
@@ -583,6 +601,23 @@ private fun FileCard(state: InstallerState, onChoose: () -> Unit, onAdd: () -> U
 }
 
 @Composable
+private fun OptionsHeader(open: Boolean, onToggle: () -> Unit) {
+    SegmentedCard {
+        SegmentedListItem(
+            headlineContent = { Text(stringResource(R.string.install_options_heading)) },
+            trailingContent = {
+                Icon(
+                    if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = null,
+                )
+            },
+            onClick = onToggle,
+            centerSlots = true,
+        )
+    }
+}
+
+@Composable
 private fun SwitchesCard(state: InstallerState) {
     SegmentedCard {
         SegmentedColumn {
@@ -600,10 +635,11 @@ private fun ChoicesCard(state: InstallerState) {
     val options = state.options
     SegmentedCard {
         SegmentedColumn {
+            val userChoices = installUserChoices(state.deviceUsers, UserId.self())
             Choice(
                 R.string.install_user,
-                stringResource(Users.first { it.first == options.user }.second),
-                Users.map { (value, label) -> stringResource(label) to value },
+                installUserLabel(options.user, userChoices),
+                userChoices.map { choice -> installUserLabel(choice.value, userChoices) to choice.value },
             ) {
                 state.applyOptions(state.options.copy(user = it))
             }
@@ -738,7 +774,13 @@ private fun ResultCard(state: InstallerState) {
             }
 
             state.results.lastOrNull()?.let { last ->
-                AppliedRows(appliedRows(state.lastOptions, last.outcome.flags))
+                AppliedRows(
+                    appliedRows(
+                        state.lastOptions,
+                        last.outcome.flags,
+                        installUserChoices(state.deviceUsers, UserId.self()),
+                    )
+                )
             }
         }
     }
@@ -932,6 +974,22 @@ private fun InstalledRow(
     )
 }
 
+@Composable
+private fun installUserLabel(value: String, choices: List<InstallUserChoice>): String =
+    when (value) {
+        "current" -> stringResource(R.string.install_user_current)
+        "all" -> stringResource(R.string.install_user_all)
+        else -> {
+            val user = choices.firstOrNull { it.value == value }?.user
+            val id = value.toIntOrNull()?.let(::UserId)
+            when {
+                user != null -> userLabel(user)
+                id != null -> userName(id, null)
+                else -> value
+            }
+        }
+    }
+
 private const val PREVIEW_PERMISSIONS = 3
 
 private fun permissionPreview(permissions: List<String>): String {
@@ -1002,7 +1060,11 @@ private data class AppliedRow(val label: String, val applied: Boolean, val note:
  * options means the install never reached a command.
  */
 @Composable
-private fun appliedRows(options: AppInstall.Options?, flags: List<String>): List<AppliedRow> {
+private fun appliedRows(
+    options: AppInstall.Options?,
+    flags: List<String>,
+    userChoices: List<InstallUserChoice>,
+): List<AppliedRow> {
     if (options == null) return emptyList()
 
     val unsupported = stringResource(R.string.install_option_unsupported)
@@ -1017,8 +1079,7 @@ private fun appliedRows(options: AppInstall.Options?, flags: List<String>): List
             add(row(stringResource(R.string.install_dexopt) + ": $it", "--dexopt-compiler-filter"))
         }
         options.referrer?.let { add(row(stringResource(R.string.install_referrer) + ": $it", "--referrer")) }
-        val user = Users.firstOrNull { it.first == options.user }?.second ?: R.string.install_user_current
-        add(row(stringResource(R.string.install_user) + ": " + stringResource(user), "--user"))
+        add(row(stringResource(R.string.install_user) + ": " + installUserLabel(options.user, userChoices), "--user"))
         if (options.location in 1..2) {
             val location = Locations.firstOrNull { it.first == options.location }?.second ?: R.string.automatic
             add(row(stringResource(R.string.install_location) + ": " + stringResource(location), "--install-location"))

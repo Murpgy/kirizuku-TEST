@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,11 +25,11 @@ internal fun ScrollingList(
     listModifier: Modifier = Modifier.fillMaxSize(),
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomPadding),
     spacing: Dp = 8.dp,
+    listState: LazyListState = rememberLazyListState(),
     overlay: @Composable BoxScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     Box(modifier = modifier) {
-        val listState = rememberLazyListState()
         LazyColumn(
             state = listState,
             modifier = listModifier,
