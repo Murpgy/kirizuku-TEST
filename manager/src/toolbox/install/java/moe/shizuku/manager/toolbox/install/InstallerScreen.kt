@@ -193,10 +193,11 @@ private val OptionSwitches =
     )
 
 private class InstallerState(path: String?, private val context: Context, private val scope: CoroutineScope) {
+    private val session = InstallerSession(PreferencesInstallerOptionsStore())
     var target by mutableStateOf(path)
     // The copy of a picked file; it outlives the install, so it can be installed again, and goes with the screen.
     var staged by mutableStateOf<String?>(null)
-    var options by mutableStateOf(AppInstall.Options())
+    var options by mutableStateOf(session.options)
     var sourceMenu by mutableStateOf(false)
     // As started, so a switch moved afterwards does not rewrite the report.
     var lastOptions by mutableStateOf<AppInstall.Options?>(null)
@@ -238,6 +239,11 @@ private class InstallerState(path: String?, private val context: Context, privat
             result = outcome
             running = false
         }
+    }
+
+    fun applyOptions(next: AppInstall.Options) {
+        session.changeOptions(next)
+        options = session.options
     }
 
     fun choose(uri: Uri) {
@@ -381,7 +387,7 @@ private fun SwitchesCard(state: InstallerState) {
         SegmentedColumn {
             OptionSwitches.forEach { switch ->
                 Toggle(switch.label, switch.description, switch.isOn(state.options)) {
-                    state.options = switch.set(state.options, it)
+                    state.applyOptions(switch.set(state.options, it))
                 }
             }
         }
@@ -398,21 +404,21 @@ private fun ChoicesCard(state: InstallerState) {
                 stringResource(Users.first { it.first == options.user }.second),
                 Users.map { (value, label) -> stringResource(label) to value },
             ) {
-                state.options = state.options.copy(user = it)
+                state.applyOptions(state.options.copy(user = it))
             }
             Choice(
                 R.string.install_location,
                 stringResource(Locations.first { it.first == options.location }.second),
                 Locations.map { (value, label) -> stringResource(label) to value.toString() },
             ) {
-                state.options = state.options.copy(location = it.toIntOrNull() ?: 0)
+                state.applyOptions(state.options.copy(location = it.toIntOrNull() ?: 0))
             }
             Choice(
                 R.string.install_dexopt,
                 options.dexoptFilter ?: stringResource(R.string.install_dexopt_default),
                 DexoptFilters.map { (label, value) -> stringResource(label) to value },
             ) {
-                state.options = state.options.copy(dexoptFilter = it.ifBlank { null })
+                state.applyOptions(state.options.copy(dexoptFilter = it.ifBlank { null }))
             }
         }
     }
@@ -426,7 +432,7 @@ private fun SourceCard(state: InstallerState) {
                 OutlinedTextField(
                     value = state.options.installerPackage.orEmpty(),
                     onValueChange = { entered ->
-                        state.options = state.options.copy(installerPackage = entered.ifBlank { null })
+                        state.applyOptions(state.options.copy(installerPackage = entered.ifBlank { null }))
                     },
                     label = { Text(stringResource(R.string.install_spoof_source)) },
                     supportingText = { Text(stringResource(R.string.install_spoof_source_desc)) },
@@ -449,7 +455,7 @@ private fun SourceCard(state: InstallerState) {
                         MenuItem(
                             stringResource(label),
                             onClick = {
-                                state.options = state.options.copy(installerPackage = packageName)
+                                state.applyOptions(state.options.copy(installerPackage = packageName))
                                 state.sourceMenu = false
                             },
                         )
@@ -459,7 +465,9 @@ private fun SourceCard(state: InstallerState) {
 
             OutlinedTextField(
                 value = state.options.referrer.orEmpty(),
-                onValueChange = { entered -> state.options = state.options.copy(referrer = entered.ifBlank { null }) },
+                onValueChange = { entered ->
+                    state.applyOptions(state.options.copy(referrer = entered.ifBlank { null }))
+                },
                 label = { Text(stringResource(R.string.install_referrer)) },
                 supportingText = { Text(stringResource(R.string.install_referrer_desc)) },
                 singleLine = true,
