@@ -70,6 +70,8 @@ import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedListItem
+import moe.shizuku.manager.toolbox.install.AppInstall.Outcome.Done
+import moe.shizuku.manager.toolbox.install.AppInstall.Outcome.Failed
 import moe.shizuku.manager.ui.component.televisionTextInput
 
 /** Where a package may be put, as `pm` numbers it. */
@@ -192,23 +194,41 @@ private val OptionSwitches =
         ),
     )
 
-private class InstallerState(path: String?, private val context: Context, private val scope: CoroutineScope) {
+private class InstallerState(
+    paths: List<String>,
+    private val context: Context,
+    private val scope: CoroutineScope,
+) {
     private val session = InstallerSession(PreferencesInstallerOptionsStore())
-    var target by mutableStateOf(path)
-    // The copy of a picked file; it outlives the install, so it can be installed again, and goes with the screen.
-    var staged by mutableStateOf<String?>(null)
+    var packages by mutableStateOf(session.packages)
+    var unread by mutableStateOf(session.unread)
+    var selectedId by mutableStateOf<String?>(null)
+    // Copies of picked files; they outlive the install, so they can be installed again, and go with the screen.
+    var staged by mutableStateOf<Set<String>>(emptySet())
     var options by mutableStateOf(session.options)
     var sourceMenu by mutableStateOf(false)
     // As started, so a switch moved afterwards does not rewrite the report.
     var lastOptions by mutableStateOf<AppInstall.Options?>(null)
     var running by mutableStateOf(false)
-    var output by mutableStateOf("")
-    var result by mutableStateOf<AppInstall.Outcome?>(null)
+    var results by mutableStateOf(session.results)
+    var versions by mutableStateOf<Map<String, String>>(emptyMap())
+    var packageNames by mutableStateOf<Map<String, String>>(emptyMap())
 
     var details by mutableStateOf<PackageInspect.Details?>(null)
     var installed by mutableStateOf<PackageInspect.Installed?>(null)
     var reading by mutableStateOf(false)
     var unreadable by mutableStateOf(false)
+
+    init {
+        if (paths.isNotEmpty()) {
+            session.replace(paths.map { path -> chosen(path, path.substringAfterLast('/')) })
+            pull()
+            selectedId = session.packages.firstOrNull()?.id
+        }
+    }
+
+    val selected: ChosenPackage?
+        get() = packages.firstOrNull { it.id == selectedId } ?: packages.firstOrNull()
 
     suspend fun inspect(file: String?) {
         details = null
@@ -222,23 +242,41 @@ private class InstallerState(path: String?, private val context: Context, privat
         details = read
         installed = there
         unreadable = read == null
+        if (read != null) {
+            versions = versions + (file to (read.versionName ?: read.versionCode.toString()))
+            packageNames = packageNames + (file to read.packageName)
+        }
     }
 
-    fun install(file: String) {
+    suspend fun readVersions() {
+        val nextVersions = versions.toMutableMap()
+        val nextNames = packageNames.toMutableMap()
+        for (chosen in packages) {
+            if (chosen.path in nextVersions && chosen.path in nextNames) continue
+            val read = withContext(Dispatchers.IO) { PackageInspect.read(context, chosen.path) }
+            if (read != null) {
+                nextVersions[chosen.path] = read.versionName ?: read.versionCode.toString()
+                nextNames[chosen.path] = read.packageName
+            }
+        }
+        versions = nextVersions
+        packageNames = nextNames
+    }
+
+    fun install() {
         scope.launch {
             running = true
-            output = ""
-            result = null
-            lastOptions = options
-            val (outcome, text) =
-                withContext(Dispatchers.IO) {
-                    var collected = ""
-                    AppInstall.install(file, options) { collected += it } to collected
+            withContext(Dispatchers.IO) {
+                session.install {
+                    scope.launch { pull() }
                 }
-            output = text
-            result = outcome
-            running = false
+            }
+            pull()
         }
+    }
+
+    fun cancel() {
+        session.cancel()
     }
 
     fun applyOptions(next: AppInstall.Options) {
@@ -246,57 +284,91 @@ private class InstallerState(path: String?, private val context: Context, privat
         options = session.options
     }
 
-    fun choose(uri: Uri) {
+    fun select(id: String) {
+        selectedId = id
+    }
+
+    fun remove(id: String) {
+        val gone = packages.firstOrNull { it.id == id } ?: return
+        session.remove(id)
+        if (gone.path in staged) {
+            staged = staged - gone.path
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    val _ = runCatching { PrivilegedFiles.delete(gone.path) }
+                }
+            }
+        }
+        pull()
+        if (selectedId == id) selectedId = session.packages.firstOrNull()?.id
+    }
+
+    fun choose(uris: List<Uri>, append: Boolean) {
+        if (uris.isEmpty()) return
         scope.launch {
             running = true
-            output = ""
-            result = null
-
-            // The shell needs a path, and a picked file only has a uri.
-            val copied = withContext(Dispatchers.IO) { stage(context, uri) }
+            val copied = ArrayList<ChosenPackage>()
+            val failed = ArrayList<String>()
+            for (uri in uris) {
+                val name = displayName(context, uri) ?: uri.lastPathSegment ?: "package.apk"
+                val path = withContext(Dispatchers.IO) { stage(context, uri) }
+                if (path == null) failed += name else copied += chosen(path, name)
+            }
+            val previous = if (append) emptySet() else staged
+            staged = (if (append) staged else emptySet()) + copied.map { it.path }
+            if (append) session.append(copied, failed) else session.replace(copied, failed)
             running = false
-            if (copied == null) {
-                result = AppInstall.Outcome.Failed(context.getString(R.string.install_could_not_read))
-                return@launch
+            pull()
+            selectedId = session.packages.firstOrNull()?.id
+            previous.filter { it !in staged }.forEach { leftover ->
+                withContext(Dispatchers.IO) {
+                    val _ = runCatching { PrivilegedFiles.delete(leftover) }
+                }
             }
-
-            val previous = staged
-            if (previous != null && previous != copied) {
-                withContext(Dispatchers.IO) { runCatching { PrivilegedFiles.delete(previous) } }
-            }
-
-            // Chosen, not installed: picking and installing are two decisions.
-            staged = copied
-            target = copied
         }
     }
+
+    private fun pull() {
+        packages = session.packages
+        unread = session.unread
+        results = session.results
+        running = session.running
+        lastOptions = session.lastOptions
+        options = session.options
+    }
+
+    private fun chosen(path: String, name: String) = ChosenPackage(id = path, path = path, name = name)
 }
 
 /**
  * A form that becomes one `pm install` command line (see [AppInstall]), and its output, which says why an install
- * failed. [path] is a file already on disk; with none, the screen asks for one and stages a copy the shell can read.
+ * failed. [paths] are files already on disk; with none, the screen asks for them and stages copies the shell can read.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun InstallerScreen(path: String?, bottomPadding: Dp, onBack: () -> Unit) {
+fun InstallerScreen(paths: List<String>, bottomPadding: Dp, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val state = remember(path) { InstallerState(path, context, scope) }
+    val state = remember(paths) { InstallerState(paths, context, scope) }
 
-    LaunchedEffect(state.target) { state.inspect(state.target) }
+    LaunchedEffect(state.selected?.path) { state.inspect(state.selected?.path) }
+    LaunchedEffect(state.packages) { state.readVersions() }
 
+    var appending by remember { mutableStateOf(false) }
     val picker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            uri?.let(state::choose)
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            state.choose(uris, append = appending)
         }
 
     DisposableEffect(Unit) {
         onDispose {
-            val leftover = state.staged
-            if (leftover != null) {
+            val leftovers = state.staged
+            if (leftovers.isNotEmpty()) {
                 // Not the screen's scope: it is cancelled on the way out, exactly when this runs.
                 Thread {
-                        val _ = runCatching { PrivilegedFiles.delete(leftover) }
+                        leftovers.forEach { leftover ->
+                            val _ = runCatching { PrivilegedFiles.delete(leftover) }
+                        }
                     }
                     .start()
             }
@@ -318,9 +390,31 @@ fun InstallerScreen(path: String?, bottomPadding: Dp, onBack: () -> Unit) {
                 ),
             spacing = 13.dp,
         ) {
-            item { FileCard(state.target, state.running, onChoose = { picker.launch(arrayOf("*/*")) }) }
+            item {
+                FileCard(
+                    state = state,
+                    onChoose = {
+                        appending = false
+                        picker.launch(arrayOf("*/*"))
+                    },
+                    onAdd = {
+                        appending = true
+                        picker.launch(arrayOf("*/*"))
+                    },
+                )
+            }
 
-            if (state.target != null) {
+            if (state.unread.isNotEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.install_unread, state.unread.joinToString()),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+
+            if (state.selected != null) {
                 item { PackageDetailsCard(state.details, state.installed, state.reading, state.unreadable) }
             }
 
@@ -331,8 +425,8 @@ fun InstallerScreen(path: String?, bottomPadding: Dp, onBack: () -> Unit) {
             item {
                 PillButton(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = state.target != null && !state.running,
-                    onClick = { state.target?.let(state::install) },
+                    enabled = state.packages.isNotEmpty() && !state.running,
+                    onClick = { state.install() },
                 ) {
                     Text(stringResource(R.string.install))
                 }
@@ -343,12 +437,13 @@ fun InstallerScreen(path: String?, bottomPadding: Dp, onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         LoadingIndicator()
                         Spacer(modifier = Modifier.width(12.dp))
-                        Text(stringResource(R.string.install_running))
+                        Text(stringResource(R.string.install_running), modifier = Modifier.weight(1f))
+                        PillButton(onClick = { state.cancel() }) { Text(stringResource(R.string.install_cancel)) }
                     }
                 }
             }
 
-            if (state.result != null || state.output.isNotEmpty()) {
+            if (state.results.isNotEmpty()) {
                 item { ResultCard(state) }
             }
         }
@@ -356,28 +451,57 @@ fun InstallerScreen(path: String?, bottomPadding: Dp, onBack: () -> Unit) {
 }
 
 @Composable
-private fun FileCard(target: String?, running: Boolean, onChoose: () -> Unit) {
+private fun FileCard(state: InstallerState, onChoose: () -> Unit, onAdd: () -> Unit) {
     SegmentedCard {
-        SegmentedListItem(
-            headlineContent = {
-                Text(
-                    target?.substringAfterLast('/') ?: stringResource(R.string.install_no_file),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            supportingContent = {
-                Text(
-                    target ?: stringResource(R.string.install_choose_hint),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            trailingContent = {
-                PillButton(enabled = !running, onClick = onChoose) { Text(stringResource(R.string.install_choose)) }
-            },
-            centerSlots = true,
-        )
+        if (state.packages.isEmpty()) {
+            SegmentedListItem(
+                headlineContent = { Text(stringResource(R.string.install_no_file)) },
+                supportingContent = { Text(stringResource(R.string.install_choose_hint)) },
+                trailingContent = {
+                    PillButton(enabled = !state.running, onClick = onChoose) {
+                        Text(stringResource(R.string.install_choose))
+                    }
+                },
+                centerSlots = true,
+            )
+        } else {
+            SegmentedColumn {
+                state.packages.forEach { chosen ->
+                    item {
+                        SegmentedListItem(
+                            headlineContent = {
+                                Text(chosen.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            },
+                            supportingContent = {
+                                Text(
+                                    state.versions[chosen.path] ?: chosen.path,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            trailingContent = {
+                                PillButton(enabled = !state.running, onClick = { state.remove(chosen.id) }) {
+                                    Text(stringResource(R.string.install_remove))
+                                }
+                            },
+                            onClick = { state.select(chosen.id) },
+                            centerSlots = true,
+                        )
+                    }
+                }
+                item {
+                    Row(modifier = Modifier.padding(16.dp)) {
+                        PillButton(enabled = !state.running, onClick = onChoose) {
+                            Text(stringResource(R.string.install_choose))
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        PillButton(enabled = !state.running, onClick = onAdd) {
+                            Text(stringResource(R.string.install_add))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -481,23 +605,21 @@ private fun SourceCard(state: InstallerState) {
 @Composable
 private fun ResultCard(state: InstallerState) {
     val context = LocalContext.current
-    // Keyed on the details too: the outcome and the package name can arrive in either order.
-    val openIntent =
-        remember(state.result, state.details) {
-            (state.result as? Done)?.let {
-                state.details?.packageName?.let { packageName -> launcherIntent(context, packageName) }
-            }
-        }
     SegmentedCard {
         Column(modifier = Modifier.padding(16.dp)) {
-            state.result?.let { outcome ->
+            state.results.forEach { row ->
+                val outcome = row.outcome
+                Text(
+                    text = row.name,
+                    style = MaterialTheme.typography.titleSmall,
+                )
                 Text(
                     text =
                         when (outcome) {
                             is Done -> stringResource(R.string.install_done)
                             is Failed -> stringResource(R.string.install_failed, outcome.message)
                         },
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color =
                         when (outcome) {
                             is Done -> MaterialTheme.colorScheme.primary
@@ -505,37 +627,45 @@ private fun ResultCard(state: InstallerState) {
                         },
                 )
 
-                if (openIntent != null) {
-                    PillButton(
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                        onClick = {
-                            runCatching { context.startActivity(openIntent) }
-                                .onFailure {
-                                    Toast.makeText(context, R.string.install_open_failed, Toast.LENGTH_SHORT).show()
-                                }
-                        },
-                    ) {
-                        Text(stringResource(R.string.install_open))
+                if (outcome is Done) {
+                    val openIntent =
+                        remember(row.id, state.packageNames) {
+                            state.packageNames[row.path]?.let { launcherIntent(context, it) }
+                        }
+                    if (openIntent != null) {
+                        PillButton(
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            onClick = {
+                                runCatching { context.startActivity(openIntent) }
+                                    .onFailure {
+                                        Toast.makeText(context, R.string.install_open_failed, Toast.LENGTH_SHORT)
+                                            .show()
+                                    }
+                            },
+                        ) {
+                            Text(stringResource(R.string.install_open))
+                        }
                     }
                 }
 
-                AppliedRows(appliedRows(state.lastOptions, outcome.flags))
+                val rest = detail(row.output)
+                if (rest.isNotEmpty()) {
+                    Text(
+                        text = rest,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier =
+                            Modifier.padding(top = 10.dp).heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    )
+                }
             }
 
-            val rest = detail(state.output)
-            if (rest.isNotEmpty()) {
-                Text(
-                    text = rest,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    modifier =
-                        Modifier.padding(top = 10.dp).heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
-                )
+            state.results.lastOrNull()?.let { last ->
+                AppliedRows(appliedRows(state.lastOptions, last.outcome.flags))
             }
         }
     }
 }
-
 @Composable
 private fun AppliedRows(rows: List<AppliedRow>) {
     if (rows.isEmpty()) return

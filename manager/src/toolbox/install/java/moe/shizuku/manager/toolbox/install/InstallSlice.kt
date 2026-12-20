@@ -17,12 +17,17 @@ object InstallSlice : ToolboxSlice {
         object : ApkInstaller {
             @Composable
             override fun Install(path: String, onBack: () -> Unit) {
-                InstallerScreen(path = path, bottomPadding = 0.dp, onBack = onBack)
+                Install(listOf(path), onBack)
+            }
+
+            @Composable
+            override fun Install(paths: List<String>, onBack: () -> Unit) {
+                InstallerScreen(paths = paths, bottomPadding = 0.dp, onBack = onBack)
             }
         }
 
     @Composable
     override fun Screen(onBack: () -> Unit) {
-        InstallerScreen(path = null, bottomPadding = 0.dp, onBack = onBack)
+        InstallerScreen(paths = emptyList(), bottomPadding = 0.dp, onBack = onBack)
     }
 }

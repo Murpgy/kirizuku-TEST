@@ -31,6 +31,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -159,7 +160,7 @@ private class FilesState(private val context: Context, private val scope: Corout
 
     // A package opens in this app's installer, when the build has one, rather than through "open with".
     val installer = ToolboxSlices.ALL.firstNotNullOfOrNull { it.apkInstaller }
-    var installing by mutableStateOf<String?>(null)
+    var installing by mutableStateOf<List<String>?>(null)
 
     /** Progress is written from the worker thread on purpose: each write is one assignment of an immutable value. */
     fun start(
@@ -181,6 +182,20 @@ private class FilesState(private val context: Context, private val scope: Corout
 
     fun selectedPaths(): List<String> = selection.targets(entries.orEmpty().map { joinPath(path, it.name) })
 
+    fun selectedPicks(): List<FilesPick> {
+        val selected = selectedPaths().toSet()
+        return entries.orEmpty().mapNotNull { entry ->
+            val full = joinPath(path, entry.name)
+            if (full in selected) FilesPick(entry.name, entry.directory) else null
+        }
+    }
+
+    fun installSelected() {
+        val paths = selectedPaths()
+        selection.clear()
+        installing = paths
+    }
+
     suspend fun load() {
         entries = null
         failure = null
@@ -195,7 +210,7 @@ private class FilesState(private val context: Context, private val scope: Corout
         when {
             selection.active -> selection.toggle(full)
             entry.directory -> path = full
-            installer != null && kindOf(entry.name, false) == PACKAGE -> installing = full
+            installer != null && kindOf(entry.name, false) == PACKAGE -> installing = listOf(full)
             !openFileWith(context, full, entry.name) -> preview = Preview.Loading(full)
         }
     }
@@ -327,7 +342,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     val installing = state.installing
     if (installer != null && installing != null) {
         installer.Install(
-            path = installing,
+            paths = installing,
             onBack = {
                 state.installing = null
                 state.version++
@@ -483,6 +498,13 @@ private fun FilesSelectionBar(state: FilesState, shown: List<PrivilegedFiles.Ent
             fun pick(action: () -> Unit) {
                 actionsMenu = false
                 action()
+            }
+            if (state.installer != null && offersInstall(state.selectedPicks())) {
+                MenuItem(
+                    stringResource(R.string.install),
+                    icon = Icons.Outlined.Android,
+                    onClick = { pick(state::installSelected) },
+                )
             }
             if (state.selectedPaths().size == 1) {
                 MenuItem(

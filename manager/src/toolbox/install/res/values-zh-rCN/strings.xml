@@ -3,6 +3,10 @@
     <string name="tab_install">应用安装器</string>
     <string name="install_no_file">未选择安装包</string>
     <string name="install_choose">选择</string>
+    <string name="install_add">添加</string>
+    <string name="install_remove">移除</string>
+    <string name="install_cancel">取消</string>
+    <string name="install_unread">无法读取：%1$s</string>
     <string name="install_choose_hint">APK、APKS、APKM 或 XAPK 文件</string>
     <string name="install_running">正在安装…</string>
     <string name="install_done">已安装。</string>
