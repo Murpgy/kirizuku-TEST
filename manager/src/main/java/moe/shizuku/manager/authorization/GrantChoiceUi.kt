@@ -4,6 +4,7 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
 import android.text.format.DateFormat
+import android.view.ContextThemeWrapper
 import android.widget.Toast
 import androidx.annotation.StringRes
 import java.time.LocalDate
@@ -22,10 +23,12 @@ fun TemporaryGrantPreset.labelRes(): Int =
 /** Picks a day, then a time on it; a day is the shortest span, and a lease's maximum the longest. */
 fun showGrantUntilPicker(context: Context, onPicked: (GrantLifetime.Timed) -> Unit) {
     val initial = ZonedDateTime.now().plusMinutes(DEFAULT_UNTIL_OFFSET_MINUTES)
+    // The framework pickers inflate platform dialog layouts whose button bar needs attributes the app's theme lacks.
+    val themed = ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
     DatePickerDialog(
-            context,
+            themed,
             { _, year, month, dayOfMonth ->
-                showTimePicker(context, LocalDate.of(year, month + 1, dayOfMonth), initial, onPicked)
+                showTimePicker(themed, LocalDate.of(year, month + 1, dayOfMonth), initial, onPicked)
             },
             initial.year,
             initial.monthValue - 1,
