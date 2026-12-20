@@ -33,6 +33,8 @@ class MainActivity : FragmentActivity() {
      */
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
+    private val openToolRoute = mutableStateOf<String?>(null)
+
     private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
@@ -69,7 +71,11 @@ class MainActivity : FragmentActivity() {
                     )
                 }
             } else {
-                ShizukuApp(onRunSetup = { setup = true })
+                ShizukuApp(
+                    onRunSetup = { setup = true },
+                    openToolRoute = openToolRoute.value,
+                    onOpenToolRouteConsumed = { openToolRoute.value = null },
+                )
             }
         }
     }
@@ -104,6 +110,11 @@ class MainActivity : FragmentActivity() {
             // same call the same way.
             runCatching { showAccessibilityDialog() }
                 .onFailure { Log.event(AppEvent(PAIRING_DIALOG_FAILED, ErrorClass.of(it))) }
+        }
+
+        openToolRoute(intent.getStringExtra(AppConstants.EXTRA_OPEN_TOOL))?.let { route ->
+            intent.removeExtra(AppConstants.EXTRA_OPEN_TOOL)
+            openToolRoute.value = route
         }
     }
 }

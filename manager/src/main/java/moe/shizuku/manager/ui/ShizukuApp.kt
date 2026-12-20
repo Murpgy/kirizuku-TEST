@@ -245,7 +245,11 @@ private fun TabBadge(page: Page, grantedCount: Int) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ShizukuApp(onRunSetup: () -> Unit) {
+fun ShizukuApp(
+    onRunSetup: () -> Unit,
+    openToolRoute: String? = null,
+    onOpenToolRouteConsumed: () -> Unit = {},
+) {
     ShizukuTheme {
         var alwaysShowNavigationBar by remember {
             mutableStateOf(ShizukuSettings.getAlwaysShowNavigationBar())
@@ -275,6 +279,15 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                     var tvDetailWasOpen by remember { mutableStateOf(false) }
                     val tvReturn = remember { TelevisionReturn() }
                     val current = details.lastOrNull()
+
+                    LaunchedEffect(openToolRoute) {
+                        val route = openToolRoute ?: return@LaunchedEffect
+                        ToolboxSlices.ALL.firstOrNull { it.route == route }
+                            ?.let { slice ->
+                                details = listOf(Destination.Tool(slice))
+                            }
+                        onOpenToolRouteConsumed()
+                    }
 
                     if (current != null) {
                         SideEffect { tvDetailWasOpen = true }
