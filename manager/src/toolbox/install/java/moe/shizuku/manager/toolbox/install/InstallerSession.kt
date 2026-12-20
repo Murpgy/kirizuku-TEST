@@ -3,20 +3,16 @@ package moe.shizuku.manager.toolbox.install
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
 import moe.shizuku.manager.ShizukuSettings
 
-/** Options the next visit should start from. The referrer is never stored. */
 interface InstallerOptionsStore {
     fun load(): AppInstall.Options
 
     fun save(options: AppInstall.Options)
 }
 
-/** One package the session is holding, identified so two files with the same name stay distinct. */
 data class ChosenPackage(val id: String, val path: String, val name: String)
 
-/** What one package in a batch did. */
 data class PackageResult(
     val id: String,
     val name: String,
@@ -25,7 +21,6 @@ data class PackageResult(
     val output: String,
 )
 
-/** The existing single-package shell install, faked in tests. */
 fun interface PackageInstall {
     suspend fun install(
         path: String,
@@ -36,8 +31,9 @@ fun interface PackageInstall {
 
 val ShellPackageInstall = PackageInstall { path, options, onOutput ->
     val local = File(path)
+    val readable = local.isFile && local.canRead()
     val target =
-        if (local.isFile && local.canRead() && !path.startsWith("/data/local/tmp/")) {
+        if (shouldStageForShell(path, readable)) {
             local.inputStream().use { AppInstall.stage(it, local.name) } ?: path
         } else {
             path
@@ -45,10 +41,12 @@ val ShellPackageInstall = PackageInstall { path, options, onOutput ->
     AppInstall.install(target, options, onOutput)
 }
 
-/**
- * One installer visit: the chosen packages, the options, a batch that continues after a failure, and a cancel that
- * waits until the install already started has finished.
- */
+sealed interface InstallerPhase {
+    data object Idle : InstallerPhase
+
+    data class Running(val stopRequested: Boolean) : InstallerPhase
+}
+
 class InstallerSession(
     private val store: InstallerOptionsStore,
     private val installer: PackageInstall = ShellPackageInstall,
@@ -68,10 +66,11 @@ class InstallerSession(
     var lastOptions: AppInstall.Options? = null
         private set
 
-    var running: Boolean = false
+    var phase: InstallerPhase = InstallerPhase.Idle
         private set
 
-    private val stop = AtomicBoolean(false)
+    val running: Boolean
+        get() = phase is InstallerPhase.Running
 
     fun changeOptions(next: AppInstall.Options) {
         options = next
@@ -99,13 +98,13 @@ class InstallerSession(
     }
 
     fun cancel() {
-        stop.set(true)
+        val current = phase
+        if (current is InstallerPhase.Running) phase = current.copy(stopRequested = true)
     }
 
     suspend fun install(onUpdate: () -> Unit = {}) {
         if (running || packages.isEmpty()) return
-        running = true
-        stop.set(false)
+        phase = InstallerPhase.Running(stopRequested = false)
         val applied = options
         lastOptions = applied
         val done = ArrayList<PackageResult>()
@@ -113,7 +112,8 @@ class InstallerSession(
         onUpdate()
         try {
             for (chosen in packages) {
-                if (stop.get()) break
+                val current = phase
+                if (current is InstallerPhase.Running && current.stopRequested) break
                 var collected = ""
                 val outcome = installer.install(chosen.path, applied) { collected += it }
                 done +=
@@ -128,13 +128,12 @@ class InstallerSession(
                 onUpdate()
             }
         } finally {
-            running = false
+            phase = InstallerPhase.Idle
             onUpdate()
         }
     }
 }
 
-/** The installer's options in the app's settings file. */
 class PreferencesInstallerOptionsStore(private val preferences: SharedPreferences = ShizukuSettings.getPreferences()) :
     InstallerOptionsStore {
 
@@ -146,8 +145,8 @@ class PreferencesInstallerOptionsStore(private val preferences: SharedPreference
             keepRunning = preferences.getBoolean(KEY_KEEP_RUNNING, false),
             skipVerification = preferences.getBoolean(KEY_SKIP_VERIFICATION, false),
             bypassLowTargetSdk = preferences.getBoolean(KEY_BYPASS_SDK, false),
-            user = preferences.getString(KEY_USER, "current") ?: "current",
-            location = preferences.getInt(KEY_LOCATION, 0),
+            user = InstallUser.parse(preferences.getString(KEY_USER, null)) ?: InstallUser.Current,
+            location = InstallLocation.fromStored(preferences.getInt(KEY_LOCATION, 0)),
             installerPackage = preferences.getString(KEY_INSTALLER_PACKAGE, null)?.ifBlank { null },
             instant = preferences.getBoolean(KEY_INSTANT, false),
             rollback = preferences.getBoolean(KEY_ROLLBACK, false),
@@ -164,8 +163,8 @@ class PreferencesInstallerOptionsStore(private val preferences: SharedPreference
             putBoolean(KEY_KEEP_RUNNING, options.keepRunning)
             putBoolean(KEY_SKIP_VERIFICATION, options.skipVerification)
             putBoolean(KEY_BYPASS_SDK, options.bypassLowTargetSdk)
-            putString(KEY_USER, options.user)
-            putInt(KEY_LOCATION, options.location)
+            putString(KEY_USER, options.user.pmValue())
+            putInt(KEY_LOCATION, options.location.stored())
             putString(KEY_INSTALLER_PACKAGE, options.installerPackage)
             putBoolean(KEY_INSTANT, options.instant)
             putBoolean(KEY_ROLLBACK, options.rollback)

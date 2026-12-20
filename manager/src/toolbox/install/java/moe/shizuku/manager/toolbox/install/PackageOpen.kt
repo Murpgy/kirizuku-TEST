@@ -16,27 +16,27 @@ internal const val ACTION_INSTALL_PACKAGE = "android.intent.action.INSTALL_PACKA
 private val PACKAGE_ACTIONS =
     setOf(Intent.ACTION_VIEW, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE, ACTION_INSTALL_PACKAGE)
 
-private val PACKAGE_EXTENSIONS = setOf("apk", "apks", "apkm", "xapk")
-
-/** Whether this open is a package Kirizuku should take: action, MIME, and display name in. */
 fun acceptsPackageOpen(action: String?, mime: String?, name: String?): Boolean {
     if (action !in PACKAGE_ACTIONS) return false
     if (mime == PACKAGE_MIME) return true
     if (mime != GENERIC_MIME) return false
-    val extension = name?.substringAfterLast('.', missingDelimiterValue = "")?.lowercase().orEmpty()
-    return extension in PACKAGE_EXTENSIONS
+    return name != null && isInstallerPackage(name)
 }
 
 internal data class IncomingPackages(val paths: List<String>, val unread: List<String>)
 
-/** Copies accepted content URIs into the app cache so details can be read while Shizuku is stopped. */
 internal fun receivePackages(context: Context, intent: Intent): IncomingPackages {
     val mime = intent.type
     val paths = ArrayList<String>()
     val unread = ArrayList<String>()
     for (uri in packageUris(intent)) {
         val name = displayName(context, uri) ?: uri.lastPathSegment ?: "package.apk"
-        if (!acceptsPackageOpen(intent.action, mime ?: context.contentResolver.getType(uri), name)) {
+        val type = mime ?: context.contentResolver.getType(uri)
+        val accepted =
+            acceptsPackageOpen(intent.action, type, name) ||
+                acceptsPackageOpen(intent.action, type, uri.lastPathSegment)
+        if (!accepted) {
+            unread += name
             continue
         }
         val copied = copyToCache(context, uri, name)
@@ -56,17 +56,26 @@ internal fun packageUris(intent: Intent): List<Uri> =
         else -> emptyList()
     }
 
+internal fun rejectedOpenName(context: Context, intent: Intent): String {
+    val uri = packageUris(intent).firstOrNull() ?: return "file"
+    return displayName(context, uri) ?: uri.lastPathSegment ?: "file"
+}
+
 internal fun intentAccepted(context: Context, intent: Intent): Boolean {
     val uris = packageUris(intent)
     if (uris.isEmpty()) return false
     return uris.any { uri ->
-        val name = displayName(context, uri) ?: uri.lastPathSegment
-        acceptsPackageOpen(intent.action, intent.type ?: context.contentResolver.getType(uri), name)
+        val type = intent.type ?: context.contentResolver.getType(uri)
+        acceptsPackageOpen(intent.action, type, displayName(context, uri)) ||
+            acceptsPackageOpen(intent.action, type, uri.lastPathSegment)
     }
 }
 
+internal const val MAX_OPEN_COPIES = 16
+
 private fun copyToCache(context: Context, uri: Uri, name: String): String? =
     runCatching {
+            trimOpenCopies(context.cacheDir)
             val safe = name.substringAfterLast('/').ifBlank { "package.apk" }
             val dir = File(context.cacheDir, "open-${System.nanoTime()}").apply { mkdirs() }
             val target = File(dir, safe)
@@ -77,7 +86,14 @@ private fun copyToCache(context: Context, uri: Uri, name: String): String? =
         }
         .getOrNull()
 
-private fun displayName(context: Context, uri: Uri): String? =
+internal fun trimOpenCopies(cacheDir: File) {
+    val dirs =
+        cacheDir.listFiles { file -> file.isDirectory && file.name.startsWith("open-") }?.sortedBy { it.lastModified() }
+            ?: return
+    dirs.dropLast(MAX_OPEN_COPIES - 1).forEach { it.deleteRecursively() }
+}
+
+internal fun displayName(context: Context, uri: Uri): String? =
     runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)

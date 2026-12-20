@@ -11,7 +11,6 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.toolbox.shell.ShellSlice
 import moe.shizuku.manager.utils.pendingActivity
 
-/** Opens the shell from the shade. The tile is a shortcut, not a switch. */
 class ShellTileService : TileService() {
 
     override fun onStartListening() {

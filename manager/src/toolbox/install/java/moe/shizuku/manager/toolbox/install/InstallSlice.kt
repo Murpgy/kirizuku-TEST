@@ -15,10 +15,7 @@ object InstallSlice : ToolboxSlice {
 
     override val apkInstaller =
         object : ApkInstaller {
-            @Composable
-            override fun Install(path: String, onBack: () -> Unit) {
-                Install(listOf(path), onBack)
-            }
+            override fun accepts(name: String): Boolean = isInstallerPackage(name)
 
             @Composable
             override fun Install(paths: List<String>, onBack: () -> Unit) {

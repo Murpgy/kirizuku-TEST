@@ -104,10 +104,7 @@ interface BackupApps {
 }
 
 interface ApkInstaller {
-    @Composable fun Install(path: String, onBack: () -> Unit)
+    fun accepts(name: String): Boolean
 
-    @Composable
-    fun Install(paths: List<String>, onBack: () -> Unit) {
-        Install(paths.single(), onBack)
-    }
+    @Composable fun Install(paths: List<String>, onBack: () -> Unit)
 }

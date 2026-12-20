@@ -174,7 +174,6 @@ object PackageInspect {
             ?: apks.firstOrNull()
     }
 
-    /** A cache copy is already a local file; any other path is read as the shell. */
     private fun copyForInspect(path: String, into: File) {
         val local = File(path)
         if (local.isFile && local.canRead()) {

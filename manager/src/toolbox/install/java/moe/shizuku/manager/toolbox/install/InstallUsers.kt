@@ -3,11 +3,23 @@ package moe.shizuku.manager.toolbox.install
 import moe.shizuku.manager.users.AppUser
 import moe.shizuku.manager.users.UserId
 
-/** One `pm install --user` target: `current`, a user id, or `all`. */
-data class InstallUserChoice(val value: String, val user: AppUser?)
+sealed interface InstallUserChoice {
+    val user: InstallUser
 
-/** This user, then every other user and profile on the device, then all users. */
+    data object Current : InstallUserChoice {
+        override val user = InstallUser.Current
+    }
+
+    data class Other(val appUser: AppUser) : InstallUserChoice {
+        override val user = InstallUser.Id(appUser.id)
+    }
+
+    data object All : InstallUserChoice {
+        override val user = InstallUser.All
+    }
+}
+
 fun installUserChoices(users: List<AppUser>, self: UserId): List<InstallUserChoice> =
-    listOf(InstallUserChoice("current", null)) +
-        users.filter { it.id != self }.sortedBy { it.id.value }.map { InstallUserChoice(it.id.value.toString(), it) } +
-        InstallUserChoice("all", null)
+    listOf(InstallUserChoice.Current) +
+        users.filter { it.id != self }.sortedBy { it.id.value }.map { InstallUserChoice.Other(it) } +
+        InstallUserChoice.All

@@ -19,7 +19,7 @@ import moe.shizuku.manager.module.shellQuote
  */
 object AppInstall {
 
-    private const val ShellWorkspace = "/data/local/tmp"
+    private const val ShellWorkspace = SHELL_WORKSPACE
 
     private const val CODE = "code="
 
@@ -34,10 +34,8 @@ object AppInstall {
         val keepRunning: Boolean = false,
         val skipVerification: Boolean = false,
         val bypassLowTargetSdk: Boolean = false,
-        /** `current`, `all`, or a user id. */
-        val user: String = "current",
-        /** 0 auto, 1 internal, 2 the shared storage. */
-        val location: Int = 0,
+        val user: InstallUser = InstallUser.Current,
+        val location: InstallLocation = InstallLocation.Auto,
         val installerPackage: String? = null,
         /** An ephemeral install: no icon in the launcher, gone with the session. */
         val instant: Boolean = false,
@@ -206,8 +204,8 @@ object AppInstall {
             (options.bypassLowTargetSdk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) to
                 "--bypass-low-target-sdk-block",
         ) +
-            listOf("--user", options.user) +
-            valued("--install-location", options.location.takeIf { it in 1..2 }?.toString()) +
+            listOf("--user", options.user.pmValue()) +
+            valued("--install-location", options.location.pmValue()) +
             valued("-i", options.installerPackage?.trim()) +
             // In the order `pm help` lists them.
             switches(

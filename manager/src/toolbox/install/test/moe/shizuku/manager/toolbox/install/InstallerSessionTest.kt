@@ -18,8 +18,8 @@ class InstallerSessionTest {
 
         assertTrue(session.options.replace)
         assertFalse(session.options.grantAll)
-        assertEquals("current", session.options.user)
-        assertEquals(0, session.options.location)
+        assertEquals(InstallUser.Current, session.options.user)
+        assertEquals(InstallLocation.Auto, session.options.location)
         assertNull(session.options.dexoptFilter)
         assertNull(session.options.installerPackage)
         assertNull(session.options.referrer)
@@ -30,11 +30,11 @@ class InstallerSessionTest {
         val store = MemoryOptionsStore()
         val session = InstallerSession(store)
 
-        session.changeOptions(session.options.copy(replace = false, grantAll = true, user = "all"))
+        session.changeOptions(session.options.copy(replace = false, grantAll = true, user = InstallUser.All))
 
         assertFalse(store.saved.replace)
         assertTrue(store.saved.grantAll)
-        assertEquals("all", store.saved.user)
+        assertEquals(InstallUser.All, store.saved.user)
         assertFalse(session.options.replace)
         assertTrue(session.options.grantAll)
     }
@@ -54,8 +54,8 @@ class InstallerSessionTest {
                 instant = true,
                 rollback = true,
                 ignoreDexoptProfile = true,
-                user = "all",
-                location = 2,
+                user = InstallUser.All,
+                location = InstallLocation.Shared,
                 dexoptFilter = "speed",
                 installerPackage = "com.android.vending",
             )
@@ -72,8 +72,8 @@ class InstallerSessionTest {
         assertTrue(next.options.instant)
         assertTrue(next.options.rollback)
         assertTrue(next.options.ignoreDexoptProfile)
-        assertEquals("all", next.options.user)
-        assertEquals(2, next.options.location)
+        assertEquals(InstallUser.All, next.options.user)
+        assertEquals(InstallLocation.Shared, next.options.location)
         assertEquals("speed", next.options.dexoptFilter)
         assertEquals("com.android.vending", next.options.installerPackage)
     }

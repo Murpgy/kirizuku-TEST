@@ -34,6 +34,7 @@ class MainActivity : FragmentActivity() {
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     private val openToolRoute = mutableStateOf<String?>(null)
+    private val skipSetupForTool = mutableStateOf(false)
 
     private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
@@ -51,14 +52,15 @@ class MainActivity : FragmentActivity() {
         // that dialog is where the setup explains it: asked from here it arrived before anything
         // had been drawn, with nothing to say why. Installs that already knew the app, and a TV
         // with no keyboard-free way through a wizard, keep the dialog and go straight in.
-        val showSetup = !ShizukuSettings.isSetupDone(this) && !EnvironmentUtils.isTelevision()
+        val showSetup =
+            !ShizukuSettings.isSetupDone(this) && !EnvironmentUtils.isTelevision() && openToolRoute.value == null
         if (!showSetup) {
             requestNotificationPermission()
         }
 
         setContent {
             var setup by rememberSaveable { mutableStateOf(showSetup) }
-            if (setup) {
+            if (setup && !skipSetupForTool.value) {
                 ShizukuTheme {
                     SetupScreen(
                         onFinish = {
@@ -115,6 +117,7 @@ class MainActivity : FragmentActivity() {
         openToolRoute(intent.getStringExtra(AppConstants.EXTRA_OPEN_TOOL))?.let { route ->
             intent.removeExtra(AppConstants.EXTRA_OPEN_TOOL)
             openToolRoute.value = route
+            skipSetupForTool.value = true
         }
     }
 }

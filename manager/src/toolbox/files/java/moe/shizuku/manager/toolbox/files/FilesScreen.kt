@@ -211,7 +211,7 @@ private class FilesState(private val context: Context, private val scope: Corout
         when {
             selection.active -> selection.toggle(full)
             entry.directory -> path = full
-            installer != null && kindOf(entry.name, false) == PACKAGE -> installing = listOf(full)
+            installer != null && installer.accepts(entry.name) -> installing = listOf(full)
             !openFileWith(context, full, entry.name) -> preview = Preview.Loading(full)
         }
     }
@@ -500,7 +500,8 @@ private fun FilesSelectionBar(state: FilesState, shown: List<PrivilegedFiles.Ent
                 actionsMenu = false
                 action()
             }
-            if (state.installer != null && offersInstall(state.selectedPicks())) {
+            val installer = state.installer
+            if (installer != null && offersInstall(state.selectedPicks(), installer::accepts)) {
                 MenuItem(
                     stringResource(R.string.install),
                     icon = Icons.Outlined.Android,

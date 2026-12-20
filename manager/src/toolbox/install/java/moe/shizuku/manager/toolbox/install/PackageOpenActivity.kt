@@ -29,19 +29,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.ui.theme.ShizukuTheme
 
-/** Opens the installer on packages handed over by a file manager or the share sheet. */
+internal sealed interface PackageOpenState {
+    data object Loading : PackageOpenState
+
+    data class Rejected(val name: String) : PackageOpenState
+
+    data class Ready(val packages: IncomingPackages) : PackageOpenState
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 class PackageOpenActivity : FragmentActivity() {
 
-    private var incoming by mutableStateOf<IncomingPackages?>(null)
+    private var open by mutableStateOf<PackageOpenState>(PackageOpenState.Loading)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (!intentAccepted(this, intent)) {
-            finish()
-            return
-        }
         take(intent)
         setContent {
             ShizukuTheme {
@@ -49,24 +52,33 @@ class PackageOpenActivity : FragmentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    val ready = incoming
                     val page =
                         Modifier.fillMaxSize()
                             .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
                             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                    if (ready == null) {
-                        Box(modifier = page, contentAlignment = Alignment.Center) {
-                            LoadingIndicator()
-                        }
-                    } else {
-                        Box(modifier = page) {
-                            InstallerScreen(
-                                paths = ready.paths,
-                                unread = ready.unread,
-                                bottomPadding = 0.dp,
-                                onBack = { finish() },
-                            )
-                        }
+                    when (val state = open) {
+                        PackageOpenState.Loading ->
+                            Box(modifier = page, contentAlignment = Alignment.Center) {
+                                LoadingIndicator()
+                            }
+                        is PackageOpenState.Rejected ->
+                            Box(modifier = page) {
+                                InstallerScreen(
+                                    paths = emptyList(),
+                                    unread = listOf(state.name),
+                                    bottomPadding = 0.dp,
+                                    onBack = { finish() },
+                                )
+                            }
+                        is PackageOpenState.Ready ->
+                            Box(modifier = page) {
+                                InstallerScreen(
+                                    paths = state.packages.paths,
+                                    unread = state.packages.unread,
+                                    bottomPadding = 0.dp,
+                                    onBack = { finish() },
+                                )
+                            }
                     }
                 }
             }
@@ -76,17 +88,20 @@ class PackageOpenActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (!intentAccepted(this, intent)) {
-            finish()
-            return
-        }
         take(intent)
     }
 
     private fun take(intent: Intent) {
-        incoming = null
+        if (!intentAccepted(this, intent)) {
+            open = PackageOpenState.Rejected(rejectedOpenName(this, intent))
+            return
+        }
+        open = PackageOpenState.Loading
         lifecycleScope.launch {
-            incoming = withContext(Dispatchers.IO) { receivePackages(this@PackageOpenActivity, intent) }
+            open =
+                PackageOpenState.Ready(
+                    withContext(Dispatchers.IO) { receivePackages(this@PackageOpenActivity, intent) }
+                )
         }
     }
 }

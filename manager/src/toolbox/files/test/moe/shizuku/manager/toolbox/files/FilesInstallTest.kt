@@ -6,17 +6,27 @@ import org.junit.Test
 
 class FilesInstallTest {
 
+    private val accepts: (String) -> Boolean = { name ->
+        name.substringAfterLast('.', missingDelimiterValue = "").lowercase() in setOf("apk", "apks", "apkm", "xapk")
+    }
+
     @Test
     fun `a selection of only packages offers Install`() {
-        assertTrue(offersInstall(listOf(file("one.apk"), file("two.apks"))))
-        assertTrue(offersInstall(listOf(file("app.xapk"))))
+        assertTrue(offersInstall(listOf(file("one.apk"), file("two.apks")), accepts))
+        assertTrue(offersInstall(listOf(file("app.xapk")), accepts))
     }
 
     @Test
     fun `a mixed selection does not offer Install`() {
-        assertFalse(offersInstall(listOf(file("one.apk"), file("notes.txt"))))
-        assertFalse(offersInstall(listOf(folder("Download"))))
-        assertFalse(offersInstall(emptyList()))
+        assertFalse(offersInstall(listOf(file("one.apk"), file("notes.txt")), accepts))
+        assertFalse(offersInstall(listOf(folder("Download")), accepts))
+        assertFalse(offersInstall(emptyList(), accepts))
+    }
+
+    @Test
+    fun `jar and aab are not installer packages`() {
+        assertFalse(offersInstall(listOf(file("mod.jar")), accepts))
+        assertFalse(offersInstall(listOf(file("app.aab")), accepts))
     }
 }
 

@@ -22,8 +22,14 @@ class InstallUsersTest {
                 self = UserId(0),
             )
 
-        assertEquals(listOf("current", "10", "11", "all"), choices.map { it.value })
-        assertEquals(listOf(null, "Work", "Island", null), choices.map { it.user?.name })
+        assertEquals(
+            listOf(InstallUser.Current, InstallUser.Id(UserId(10)), InstallUser.Id(UserId(11)), InstallUser.All),
+            choices.map { it.user },
+        )
+        assertEquals(
+            listOf(null, "Work", "Island", null),
+            choices.map { (it as? InstallUserChoice.Other)?.appUser?.name },
+        )
     }
 
     @Test
@@ -34,6 +40,6 @@ class InstallUsersTest {
                 self = UserId(0),
             )
 
-        assertEquals(listOf("current", "all"), choices.map { it.value })
+        assertEquals(listOf(InstallUser.Current, InstallUser.All), choices.map { it.user })
     }
 }

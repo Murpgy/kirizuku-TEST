@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -88,12 +87,11 @@ import moe.shizuku.manager.users.ui.userLabel
 import moe.shizuku.manager.users.ui.userName
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
-/** Where a package may be put, as `pm` numbers it. */
 private val Locations =
     listOf(
-        0 to R.string.automatic,
-        1 to R.string.install_location_internal,
-        2 to R.string.install_location_shared,
+        InstallLocation.Auto to R.string.automatic,
+        InstallLocation.Internal to R.string.install_location_internal,
+        InstallLocation.Shared to R.string.install_location_shared,
     )
 
 /** Spelled as `pm` spells them: that is what shows in the log. */
@@ -215,10 +213,7 @@ private class InstallerState(
     var versions by mutableStateOf<Map<String, String>>(emptyMap())
     var packageNames by mutableStateOf<Map<String, String>>(emptyMap())
 
-    var details by mutableStateOf<PackageInspect.Details?>(null)
-    var installed by mutableStateOf<PackageInspect.Installed?>(null)
-    var reading by mutableStateOf(false)
-    var unreadable by mutableStateOf(false)
+    var packageRead by mutableStateOf<PackageRead>(PackageRead.Idle)
     var shellRunning by mutableStateOf(ShizukuStateMachine.isRunning())
     var deviceUsers by mutableStateOf(emptyList<AppUser>())
 
@@ -238,16 +233,14 @@ private class InstallerState(
         get() = packages.firstOrNull { it.id == selectedId } ?: packages.firstOrNull()
 
     suspend fun inspect(file: String?) {
-        details = null
-        installed = null
-        unreadable = false
+        packageRead = PackageRead.Idle
         if (file == null) return
         val local = File(file).let { it.isFile && it.canRead() }
-        if (!local && !shellRunning) {
-            reading = false
+        if (!canInspect(local, shellRunning)) {
+            packageRead = PackageRead.WaitingShell
             return
         }
-        reading = true
+        packageRead = PackageRead.Reading
         val read = withContext(Dispatchers.IO) { PackageInspect.read(context, file) }
         val there =
             if (shellRunning) {
@@ -255,10 +248,7 @@ private class InstallerState(
             } else {
                 null
             }
-        reading = false
-        details = read
-        installed = there
-        unreadable = read == null
+        packageRead = if (read == null) PackageRead.Unreadable else PackageRead.Ready(read, there)
         if (read != null) {
             versions = versions + (file to (read.versionName ?: read.versionCode.toString()))
             packageNames = packageNames + (file to read.packageName)
@@ -271,7 +261,7 @@ private class InstallerState(
         for (chosen in packages) {
             if (chosen.path in nextVersions && chosen.path in nextNames) continue
             val local = File(chosen.path).let { it.isFile && it.canRead() }
-            if (!local && !shellRunning) continue
+            if (!canInspect(local, shellRunning)) continue
             val read = withContext(Dispatchers.IO) { PackageInspect.read(context, chosen.path) }
             if (read != null) {
                 nextVersions[chosen.path] = read.versionName ?: read.versionCode.toString()
@@ -329,7 +319,7 @@ private class InstallerState(
         if (selectedId == id) selectedId = session.packages.firstOrNull()?.id
     }
 
-    fun choose(uris: List<Uri>, append: Boolean) {
+    fun choose(uris: List<Uri>, mode: PickMode) {
         if (uris.isEmpty()) return
         scope.launch {
             running = true
@@ -340,6 +330,7 @@ private class InstallerState(
                 val path = withContext(Dispatchers.IO) { stage(context, uri) }
                 if (path == null) failed += name else copied += chosen(path, name)
             }
+            val append = mode == PickMode.Append
             val previous = if (append) emptySet() else staged
             staged = (if (append) staged else emptySet()) + copied.map { it.path }
             if (append) session.append(copied, failed) else session.replace(copied, failed)
@@ -365,9 +356,7 @@ private class InstallerState(
 
     private fun chosen(path: String, name: String) = ChosenPackage(id = path, path = path, name = name)
 
-    fun deleteStaged(path: String) = deleteCopy(path)
-
-    private fun deleteCopy(path: String) {
+    fun deleteCopy(path: String) {
         val local = File(path)
         if (local.isFile && local.canWrite()) {
             val parent = local.parentFile
@@ -381,10 +370,6 @@ private class InstallerState(
     }
 }
 
-/**
- * A form that becomes one `pm install` command line (see [AppInstall]), and its output, which says why an install
- * failed. [paths] are files already on disk; with none, the screen asks for them and stages copies the shell can read.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun InstallerScreen(
@@ -409,7 +394,7 @@ fun InstallerScreen(
     LaunchedEffect(state.packages, state.shellRunning) { state.readVersions() }
     LaunchedEffect(state.shellRunning) { state.readUsers() }
 
-    var appending by remember { mutableStateOf(false) }
+    var pickMode by remember { mutableStateOf(PickMode.Replace) }
     var optionsOpen by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     LaunchedEffect(state.results.size) {
@@ -419,7 +404,7 @@ fun InstallerScreen(
     }
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-            state.choose(uris, append = appending)
+            state.choose(uris, pickMode)
         }
 
     DisposableEffect(Unit) {
@@ -429,7 +414,7 @@ fun InstallerScreen(
                 // Not the screen's scope: it is cancelled on the way out, exactly when this runs.
                 Thread {
                         leftovers.forEach { leftover ->
-                            state.deleteStaged(leftover)
+                            state.deleteCopy(leftover)
                         }
                     }
                     .start()
@@ -457,11 +442,11 @@ fun InstallerScreen(
                 FileCard(
                     state = state,
                     onChoose = {
-                        appending = false
+                        pickMode = PickMode.Replace
                         picker.launch(arrayOf("*/*"))
                     },
                     onAdd = {
-                        appending = true
+                        pickMode = PickMode.Append
                         picker.launch(arrayOf("*/*"))
                     },
                 )
@@ -479,13 +464,7 @@ fun InstallerScreen(
 
             if (state.selected != null) {
                 item {
-                    PackageDetailsCard(
-                        state.details,
-                        state.installed,
-                        state.reading,
-                        state.unreadable,
-                        state.shellRunning,
-                    )
+                    PackageDetailsCard(state.packageRead, state.shellRunning)
                 }
             }
 
@@ -640,16 +619,20 @@ private fun ChoicesCard(state: InstallerState) {
             Choice(
                 R.string.install_user,
                 installUserLabel(options.user, userChoices),
-                userChoices.map { choice -> installUserLabel(choice.value, userChoices) to choice.value },
-            ) {
-                state.applyOptions(state.options.copy(user = it))
+                userChoices.map { choice -> installUserLabel(choice.user, userChoices) to choice.user.pmValue() },
+            ) { value ->
+                userChoices
+                    .firstOrNull { it.user.pmValue() == value }
+                    ?.let { choice ->
+                        state.applyOptions(state.options.copy(user = choice.user))
+                    }
             }
             Choice(
                 R.string.install_location,
                 stringResource(Locations.first { it.first == options.location }.second),
-                Locations.map { (value, label) -> stringResource(label) to value.toString() },
+                Locations.map { (value, label) -> stringResource(label) to value.name },
             ) {
-                state.applyOptions(state.options.copy(location = it.toIntOrNull() ?: 0))
+                state.applyOptions(state.options.copy(location = InstallLocation.valueOf(it)))
             }
             Choice(
                 R.string.install_dexopt,
@@ -825,21 +808,35 @@ private fun AppliedRows(rows: List<AppliedRow>) {
     }
 }
 
+sealed interface PackageRead {
+    data object Idle : PackageRead
+
+    data object WaitingShell : PackageRead
+
+    data object Reading : PackageRead
+
+    data object Unreadable : PackageRead
+
+    data class Ready(val details: PackageInspect.Details, val installed: PackageInspect.Installed?) : PackageRead
+}
+
+enum class PickMode {
+    Replace,
+    Append,
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PackageDetailsCard(
-    details: PackageInspect.Details?,
-    installed: PackageInspect.Installed?,
-    reading: Boolean,
-    unreadable: Boolean,
-    shellRunning: Boolean,
-) {
+private fun PackageDetailsCard(packageRead: PackageRead, shellRunning: Boolean) {
     var permissionsOpen by remember { mutableStateOf(false) }
 
     SegmentedCard {
         SegmentedColumn {
-            when {
-                reading ->
+            when (packageRead) {
+                PackageRead.Idle,
+                PackageRead.WaitingShell -> Unit
+
+                PackageRead.Reading ->
                     item {
                         SegmentedListItem(
                             headlineContent = { Text(stringResource(R.string.install_details_reading)) },
@@ -848,7 +845,7 @@ private fun PackageDetailsCard(
                         )
                     }
 
-                unreadable ->
+                PackageRead.Unreadable ->
                     item {
                         SegmentedListItem(
                             headlineContent = {
@@ -858,7 +855,9 @@ private fun PackageDetailsCard(
                         )
                     }
 
-                details != null -> {
+                is PackageRead.Ready -> {
+                    val details = packageRead.details
+                    val installed = packageRead.installed
                     item {
                         SegmentedListItem(
                             headlineContent = { Text(PackageInspect.title(details, "")) },
@@ -963,9 +962,10 @@ private fun InstalledRow(
         supportingContent = { Text(comparison) },
         trailingContent = {
             Text(
-                when {
-                    !shellRunning -> "\u2014"
-                    else -> installedVersion ?: stringResource(R.string.install_details_not_installed)
+                if (!shellRunning) {
+                    "\u2014"
+                } else {
+                    installedVersion ?: stringResource(R.string.install_details_not_installed)
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -976,18 +976,13 @@ private fun InstalledRow(
 }
 
 @Composable
-private fun installUserLabel(value: String, choices: List<InstallUserChoice>): String =
-    when (value) {
-        "current" -> stringResource(R.string.install_user_current)
-        "all" -> stringResource(R.string.install_user_all)
-        else -> {
-            val user = choices.firstOrNull { it.value == value }?.user
-            val id = value.toIntOrNull()?.let(::UserId)
-            when {
-                user != null -> userLabel(user)
-                id != null -> userName(id, null)
-                else -> value
-            }
+private fun installUserLabel(user: InstallUser, choices: List<InstallUserChoice>): String =
+    when (user) {
+        InstallUser.Current -> stringResource(R.string.install_user_current)
+        InstallUser.All -> stringResource(R.string.install_user_all)
+        is InstallUser.Id -> {
+            val match = choices.filterIsInstance<InstallUserChoice.Other>().firstOrNull { it.appUser.id == user.id }
+            if (match != null) userLabel(match.appUser) else userName(user.id, null)
         }
     }
 
@@ -1081,8 +1076,8 @@ private fun appliedRows(
         }
         options.referrer?.let { add(row(stringResource(R.string.install_referrer) + ": $it", "--referrer")) }
         add(row(stringResource(R.string.install_user) + ": " + installUserLabel(options.user, userChoices), "--user"))
-        if (options.location in 1..2) {
-            val location = Locations.firstOrNull { it.first == options.location }?.second ?: R.string.automatic
+        if (options.location != InstallLocation.Auto) {
+            val location = Locations.first { it.first == options.location }.second
             add(row(stringResource(R.string.install_location) + ": " + stringResource(location), "--install-location"))
         }
         options.installerPackage?.let { add(row(stringResource(R.string.install_spoof_source) + ": $it", "-i")) }
@@ -1124,21 +1119,11 @@ private fun launcherIntent(context: Context, packageName: String): Intent? =
         }
         .getOrNull()
 
-/** Copies a picked file to where the shell can read it; null when it could not be read. */
 internal suspend fun stage(context: Context, uri: Uri): String? =
     runCatching {
             val name = displayName(context, uri) ?: "package.apk"
 
             val input = context.contentResolver.openInputStream(uri) ?: return null
             input.use { source -> AppInstall.stage(source, name) }
-        }
-        .getOrNull()
-
-private fun displayName(context: Context, uri: Uri): String? =
-    runCatching {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (column >= 0 && cursor.moveToFirst()) cursor.getString(column) else null
-            }
         }
         .getOrNull()
