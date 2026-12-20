@@ -87,7 +87,7 @@ object PackageInspect {
             val base = File(context.cacheDir, "inspect-${System.nanoTime()}-base.apk")
 
             try {
-                copyThroughDescriptor(path, copy)
+                copyForInspect(path, copy)
                 // A split bundle is a zip of apks, not an apk itself. The platform cannot read one as
                 // a package, so the base module is taken out and read on its own.
                 val packageFile =
@@ -174,8 +174,15 @@ object PackageInspect {
             ?: apks.firstOrNull()
     }
 
-    /** Streams the package from its own path, wherever that path can only be read as the shell. */
-    private fun copyThroughDescriptor(path: String, into: File) {
+    /** A cache copy is already a local file; any other path is read as the shell. */
+    private fun copyForInspect(path: String, into: File) {
+        val local = File(path)
+        if (local.isFile && local.canRead()) {
+            local.inputStream().use { input ->
+                FileOutputStream(into).use { output -> input.copyTo(output, COPY_CHUNK) }
+            }
+            return
+        }
         PrivilegedFiles.openRead(path).use { descriptor ->
             ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
                 FileOutputStream(into).use { output -> input.copyTo(output, COPY_CHUNK) }

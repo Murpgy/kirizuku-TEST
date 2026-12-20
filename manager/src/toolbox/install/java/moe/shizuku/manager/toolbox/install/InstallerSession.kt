@@ -2,6 +2,7 @@ package moe.shizuku.manager.toolbox.install
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import moe.shizuku.manager.ShizukuSettings
 
@@ -34,7 +35,14 @@ fun interface PackageInstall {
 }
 
 val ShellPackageInstall = PackageInstall { path, options, onOutput ->
-    AppInstall.install(path, options, onOutput)
+    val local = File(path)
+    val target =
+        if (local.isFile && local.canRead() && !path.startsWith("/data/local/tmp/")) {
+            local.inputStream().use { AppInstall.stage(it, local.name) } ?: path
+        } else {
+            path
+        }
+    AppInstall.install(target, options, onOutput)
 }
 
 /**

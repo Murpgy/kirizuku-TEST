@@ -33,12 +33,14 @@
     <string name="install_details_permissions">权限 (%1$d)</string>
     <string name="install_details_not_installed">未安装</string>
     <string name="install_details_not_installed_note">没有可替换的已安装应用。</string>
+    <string name="install_details_waiting_shell">Shizuku 运行后才会读取已安装版本。</string>
     <string name="install_details_update">比已安装版本新。</string>
     <string name="install_details_downgrade">比已安装的 %1$s 旧 — 允许降级。</string>
     <string name="install_details_same">与已安装应用的版本相同。</string>
     <string name="install_option_unsupported">此 Android 版本不支持</string>
     <string name="install_failed">失败：%1$s</string>
     <string name="install_could_not_read">无法读取该文件。</string>
+    <string name="install_needs_shizuku">启动 Shizuku 以安装。</string>
     <string name="install_replace">替换已安装的应用</string>
     <string name="install_replace_desc">保留其数据并进行更新。</string>
     <string name="install_downgrade">允许降级</string>

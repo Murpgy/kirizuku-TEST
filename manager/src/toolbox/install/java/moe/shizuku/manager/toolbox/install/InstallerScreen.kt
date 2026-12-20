@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -40,6 +41,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import java.io.File
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +62,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.files.PrivilegedFiles
+import moe.shizuku.manager.log.StartTrigger
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarTitle
 import moe.shizuku.manager.ui.component.IconAction
@@ -196,6 +201,7 @@ private val OptionSwitches =
 
 private class InstallerState(
     paths: List<String>,
+    unreadNames: List<String>,
     private val context: Context,
     private val scope: CoroutineScope,
 ) {
@@ -218,10 +224,15 @@ private class InstallerState(
     var installed by mutableStateOf<PackageInspect.Installed?>(null)
     var reading by mutableStateOf(false)
     var unreadable by mutableStateOf(false)
+    var shellRunning by mutableStateOf(ShizukuStateMachine.isRunning())
 
     init {
-        if (paths.isNotEmpty()) {
-            session.replace(paths.map { path -> chosen(path, path.substringAfterLast('/')) })
+        if (paths.isNotEmpty() || unreadNames.isNotEmpty()) {
+            session.replace(
+                paths.map { path -> chosen(path, path.substringAfterLast('/')) },
+                unreadNames,
+            )
+            staged = paths.filter { it.startsWith(context.cacheDir.absolutePath) }.toSet()
             pull()
             selectedId = session.packages.firstOrNull()?.id
         }
@@ -235,9 +246,19 @@ private class InstallerState(
         installed = null
         unreadable = false
         if (file == null) return
+        val local = File(file).let { it.isFile && it.canRead() }
+        if (!local && !shellRunning) {
+            reading = false
+            return
+        }
         reading = true
         val read = withContext(Dispatchers.IO) { PackageInspect.read(context, file) }
-        val there = read?.let { withContext(Dispatchers.IO) { PackageInspect.installed(it.packageName) } }
+        val there =
+            if (shellRunning) {
+                read?.let { withContext(Dispatchers.IO) { PackageInspect.installed(it.packageName) } }
+            } else {
+                null
+            }
         reading = false
         details = read
         installed = there
@@ -253,6 +274,8 @@ private class InstallerState(
         val nextNames = packageNames.toMutableMap()
         for (chosen in packages) {
             if (chosen.path in nextVersions && chosen.path in nextNames) continue
+            val local = File(chosen.path).let { it.isFile && it.canRead() }
+            if (!local && !shellRunning) continue
             val read = withContext(Dispatchers.IO) { PackageInspect.read(context, chosen.path) }
             if (read != null) {
                 nextVersions[chosen.path] = read.versionName ?: read.versionCode.toString()
@@ -294,9 +317,7 @@ private class InstallerState(
         if (gone.path in staged) {
             staged = staged - gone.path
             scope.launch {
-                withContext(Dispatchers.IO) {
-                    val _ = runCatching { PrivilegedFiles.delete(gone.path) }
-                }
+                withContext(Dispatchers.IO) { deleteCopy(gone.path) }
             }
         }
         pull()
@@ -321,9 +342,7 @@ private class InstallerState(
             pull()
             selectedId = session.packages.firstOrNull()?.id
             previous.filter { it !in staged }.forEach { leftover ->
-                withContext(Dispatchers.IO) {
-                    val _ = runCatching { PrivilegedFiles.delete(leftover) }
-                }
+                withContext(Dispatchers.IO) { deleteCopy(leftover) }
             }
         }
     }
@@ -338,6 +357,15 @@ private class InstallerState(
     }
 
     private fun chosen(path: String, name: String) = ChosenPackage(id = path, path = path, name = name)
+
+    private fun deleteCopy(path: String) {
+        val local = File(path)
+        if (local.isFile && local.canWrite()) {
+            val _ = local.delete()
+        } else {
+            val _ = runCatching { PrivilegedFiles.delete(path) }
+        }
+    }
 }
 
 /**
@@ -346,13 +374,26 @@ private class InstallerState(
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun InstallerScreen(paths: List<String>, bottomPadding: Dp, onBack: () -> Unit) {
+fun InstallerScreen(
+    paths: List<String>,
+    bottomPadding: Dp,
+    onBack: () -> Unit,
+    unread: List<String> = emptyList(),
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val state = remember(paths) { InstallerState(paths, context, scope) }
+    val state = remember(paths, unread) { InstallerState(paths, unread, context, scope) }
 
-    LaunchedEffect(state.selected?.path) { state.inspect(state.selected?.path) }
-    LaunchedEffect(state.packages) { state.readVersions() }
+    DisposableEffect(Unit) {
+        val listener: (ShizukuStateMachine.State) -> Unit = {
+            state.shellRunning = ShizukuStateMachine.isRunning()
+        }
+        ShizukuStateMachine.addListener(listener)
+        onDispose { ShizukuStateMachine.removeListener(listener) }
+    }
+
+    LaunchedEffect(state.selected?.path, state.shellRunning) { state.inspect(state.selected?.path) }
+    LaunchedEffect(state.packages, state.shellRunning) { state.readVersions() }
 
     var appending by remember { mutableStateOf(false) }
     val picker =
@@ -367,7 +408,12 @@ fun InstallerScreen(paths: List<String>, bottomPadding: Dp, onBack: () -> Unit) 
                 // Not the screen's scope: it is cancelled on the way out, exactly when this runs.
                 Thread {
                         leftovers.forEach { leftover ->
-                            val _ = runCatching { PrivilegedFiles.delete(leftover) }
+                            val local = File(leftover)
+                            if (local.isFile && local.canWrite()) {
+                                val _ = local.delete()
+                            } else {
+                                val _ = runCatching { PrivilegedFiles.delete(leftover) }
+                            }
                         }
                     }
                     .start()
@@ -415,17 +461,47 @@ fun InstallerScreen(paths: List<String>, bottomPadding: Dp, onBack: () -> Unit) 
             }
 
             if (state.selected != null) {
-                item { PackageDetailsCard(state.details, state.installed, state.reading, state.unreadable) }
+                item {
+                    PackageDetailsCard(
+                        state.details,
+                        state.installed,
+                        state.reading,
+                        state.unreadable,
+                        state.shellRunning,
+                    )
+                }
             }
 
             item { SwitchesCard(state) }
             item { ChoicesCard(state) }
             item { SourceCard(state) }
 
+            if (!state.shellRunning) {
+                item {
+                    SegmentedCard {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(stringResource(R.string.install_needs_shizuku))
+                            Button(
+                                modifier = Modifier.padding(top = 12.dp),
+                                onClick = {
+                                    ShizukuReceiverStarter.start(
+                                        context,
+                                        userInitiated = true,
+                                        trigger = StartTrigger.UNSPECIFIED,
+                                    )
+                                },
+                            ) {
+                                Text(stringResource(R.string.start))
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 PillButton(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = state.packages.isNotEmpty() && !state.running,
+                    enabled = state.packages.isNotEmpty() && !state.running && state.shellRunning,
                     onClick = { state.install() },
                 ) {
                     Text(stringResource(R.string.install))
@@ -712,6 +788,7 @@ private fun PackageDetailsCard(
     installed: PackageInspect.Installed?,
     reading: Boolean,
     unreadable: Boolean,
+    shellRunning: Boolean,
 ) {
     var permissionsOpen by remember { mutableStateOf(false) }
 
@@ -769,7 +846,7 @@ private fun PackageDetailsCard(
                             },
                         )
                     }
-                    item { InstalledRow(details, installed) }
+                    item { InstalledRow(details, installed, shellRunning) }
                     item {
                         SegmentedListItem(
                             headlineContent = {
@@ -814,10 +891,15 @@ private fun PackageDetailsCard(
 }
 
 @Composable
-private fun InstalledRow(details: PackageInspect.Details, installed: PackageInspect.Installed?) {
+private fun InstalledRow(
+    details: PackageInspect.Details,
+    installed: PackageInspect.Installed?,
+    shellRunning: Boolean,
+) {
     val installedVersion = installed?.versionName ?: installed?.versionCode?.toString()
     val comparison =
         when {
+            !shellRunning -> stringResource(R.string.install_details_waiting_shell)
             installed == null -> stringResource(R.string.install_details_not_installed_note)
 
             details.versionCode > 0 && installed.versionCode != null && details.versionCode > installed.versionCode ->
@@ -837,7 +919,10 @@ private fun InstalledRow(details: PackageInspect.Details, installed: PackageInsp
         supportingContent = { Text(comparison) },
         trailingContent = {
             Text(
-                installedVersion ?: stringResource(R.string.install_details_not_installed),
+                when {
+                    !shellRunning -> "\u2014"
+                    else -> installedVersion ?: stringResource(R.string.install_details_not_installed)
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
