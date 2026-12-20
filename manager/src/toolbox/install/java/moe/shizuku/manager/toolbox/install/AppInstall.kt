@@ -230,7 +230,8 @@ object AppInstall {
     suspend fun stage(source: InputStream, name: String): String? =
         withContext(Dispatchers.IO) {
             runCatching {
-                    val target = "$ShellWorkspace/${name.ifBlank { "package.apk" }}"
+                    val safe = name.substringAfterLast('/').ifBlank { "package.apk" }
+                    val target = "$ShellWorkspace/stage-${System.nanoTime()}-$safe"
 
                     ParcelFileDescriptor.AutoCloseOutputStream(PrivilegedFiles.openWrite(target)).use { sink ->
                         source.copyTo(sink)

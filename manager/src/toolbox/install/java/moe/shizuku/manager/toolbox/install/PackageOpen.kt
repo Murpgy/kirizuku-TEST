@@ -63,7 +63,8 @@ internal fun intentAccepted(context: Context, intent: Intent): Boolean {
 private fun copyToCache(context: Context, uri: Uri, name: String): String? =
     runCatching {
             val safe = name.substringAfterLast('/').ifBlank { "package.apk" }
-            val target = File(context.cacheDir, "open-${System.nanoTime()}-$safe")
+            val dir = File(context.cacheDir, "open-${System.nanoTime()}").apply { mkdirs() }
+            val target = File(dir, safe)
             context.contentResolver.openInputStream(uri)?.use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             } ?: return null

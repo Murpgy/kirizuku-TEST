@@ -358,10 +358,16 @@ private class InstallerState(
 
     private fun chosen(path: String, name: String) = ChosenPackage(id = path, path = path, name = name)
 
+    fun deleteStaged(path: String) = deleteCopy(path)
+
     private fun deleteCopy(path: String) {
         val local = File(path)
         if (local.isFile && local.canWrite()) {
+            val parent = local.parentFile
             val _ = local.delete()
+            if (parent != null && parent.name.startsWith("open-") && parent.parentFile == context.cacheDir) {
+                val _ = parent.delete()
+            }
         } else {
             val _ = runCatching { PrivilegedFiles.delete(path) }
         }
@@ -408,12 +414,7 @@ fun InstallerScreen(
                 // Not the screen's scope: it is cancelled on the way out, exactly when this runs.
                 Thread {
                         leftovers.forEach { leftover ->
-                            val local = File(leftover)
-                            if (local.isFile && local.canWrite()) {
-                                val _ = local.delete()
-                            } else {
-                                val _ = runCatching { PrivilegedFiles.delete(leftover) }
-                            }
+                            state.deleteStaged(leftover)
                         }
                     }
                     .start()

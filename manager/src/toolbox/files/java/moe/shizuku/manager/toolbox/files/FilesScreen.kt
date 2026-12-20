@@ -191,7 +191,8 @@ private class FilesState(private val context: Context, private val scope: Corout
     }
 
     fun installSelected() {
-        val paths = selectedPaths()
+        val inFolder = selectedPaths().toSet()
+        val paths = selection.value.keys.filter { it in inFolder }
         selection.clear()
         installing = paths
     }
