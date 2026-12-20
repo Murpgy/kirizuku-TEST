@@ -71,7 +71,7 @@ import moe.shizuku.manager.authorization.enableOverlayProtection
 import moe.shizuku.manager.authorization.findActivity
 import moe.shizuku.manager.authorization.labelRes
 import moe.shizuku.manager.authorization.remainingTime
-import moe.shizuku.manager.authorization.showGrantUntilTimePicker
+import moe.shizuku.manager.authorization.showGrantUntilPicker
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
@@ -752,6 +752,7 @@ private fun temporaryRemainingLabel(state: AppsState, uid: Int, permanentGranted
         null -> null
         is RemainingTime.Minutes -> stringResource(R.string.apps_status_temporary_minutes, left.value)
         is RemainingTime.Hours -> stringResource(R.string.apps_status_temporary_hours, left.value)
+        is RemainingTime.Days -> stringResource(R.string.apps_status_temporary_days, left.value)
     }
 }
 
@@ -792,7 +793,7 @@ private fun GrantDurationDialog(state: AppsState, pi: PackageInfo) {
                 PillButtonQuiet(
                     onClick = {
                         state.pendingGrant = null
-                        showGrantUntilTimePicker(context) { lifetime -> state.grantWithLifetime(pi, lifetime) }
+                        showGrantUntilPicker(context) { lifetime -> state.grantWithLifetime(pi, lifetime) }
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {

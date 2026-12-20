@@ -1,9 +1,10 @@
 package moe.shizuku.manager.authorization
 
+import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -19,12 +20,15 @@ class TemporaryGrantsTest {
         assertThrows(IllegalArgumentException::class.java) { GrantLifetime.Timed(Duration.ZERO) }
         assertThrows(IllegalArgumentException::class.java) { GrantLifetime.Timed((-1).minutes) }
         assertThrows(IllegalArgumentException::class.java) { GrantLifetime.Timed(Duration.INFINITE) }
-        assertThrows(IllegalArgumentException::class.java) { GrantLifetime.Timed(25.hours) }
+        assertThrows(IllegalArgumentException::class.java) {
+            GrantLifetime.Timed(MAX_TEMPORARY_GRANT_DURATION + 1.minutes)
+        }
     }
 
     @Test
-    fun `timed lifetime accepts up to 24 hours`() {
-        assertEquals(24.hours, GrantLifetime.Timed(24.hours).duration)
+    fun `timed lifetime accepts up to a week`() {
+        assertEquals(7.days, MAX_TEMPORARY_GRANT_DURATION)
+        assertEquals(MAX_TEMPORARY_GRANT_DURATION, GrantLifetime.Timed(MAX_TEMPORARY_GRANT_DURATION).duration)
     }
 
     @Test
@@ -33,26 +37,25 @@ class TemporaryGrantsTest {
         assertThrows(IllegalArgumentException::class.java) { RemainingTime.Minutes(-1) }
         assertThrows(IllegalArgumentException::class.java) { RemainingTime.Hours(0) }
         assertThrows(IllegalArgumentException::class.java) { RemainingTime.Hours(-5) }
+        assertThrows(IllegalArgumentException::class.java) { RemainingTime.Days(0) }
     }
 
     @Test
-    fun `expiry at time of day picks today when still ahead and tomorrow when passed`() {
+    fun `expiry at a date and time is null once it has passed`() {
         val zone = ZoneOffset.UTC
         val base = ZonedDateTime.of(2026, 12, 11, 14, 30, 0, 0, zone)
         val baseMs = base.toInstant().toEpochMilli()
 
         assertEquals(
             ZonedDateTime.of(2026, 12, 11, 15, 0, 0, 0, zone).toInstant().toEpochMilli(),
-            expiryAtTimeOfDay(baseMs, 15, 0, zone),
+            expiryAt(baseMs, LocalDate.of(2026, 12, 11), 15, 0, zone),
         )
         assertEquals(
-            ZonedDateTime.of(2026, 12, 12, 14, 30, 0, 0, zone).toInstant().toEpochMilli(),
-            expiryAtTimeOfDay(baseMs, 14, 30, zone),
+            ZonedDateTime.of(2026, 12, 14, 9, 15, 0, 0, zone).toInstant().toEpochMilli(),
+            expiryAt(baseMs, LocalDate.of(2026, 12, 14), 9, 15, zone),
         )
-        assertEquals(
-            ZonedDateTime.of(2026, 12, 12, 9, 15, 0, 0, zone).toInstant().toEpochMilli(),
-            expiryAtTimeOfDay(baseMs, 9, 15, zone),
-        )
+        assertNull(expiryAt(baseMs, LocalDate.of(2026, 12, 11), 14, 30, zone))
+        assertNull(expiryAt(baseMs, LocalDate.of(2026, 12, 10), 23, 59, zone))
     }
 
     @Test
@@ -62,6 +65,10 @@ class TemporaryGrantsTest {
         assertEquals(RemainingTime.Minutes(59), remainingTime(now + 59 * 60_000L, now))
         assertEquals(RemainingTime.Hours(1), remainingTime(now + 60 * 60_000L, now))
         assertEquals(RemainingTime.Hours(2), remainingTime(now + 61 * 60_000L, now))
+        assertEquals(RemainingTime.Hours(24), remainingTime(now + 24 * 60 * 60_000L - 60_000L, now))
+        assertEquals(RemainingTime.Days(1), remainingTime(now + 24 * 60 * 60_000L, now))
+        assertEquals(RemainingTime.Days(2), remainingTime(now + 25 * 60 * 60_000L, now))
+        assertEquals(RemainingTime.Days(7), remainingTime(now + 7 * 24 * 60 * 60_000L, now))
         assertNull(remainingTime(now, now))
         assertNull(remainingTime(now - 60_000L, now))
     }

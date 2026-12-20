@@ -1,22 +1,25 @@
 package moe.shizuku.manager.authorization
 
-import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import moe.shizuku.manager.log.ClientEvent
 import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
 import rikka.shizuku.Shizuku
+import rikka.shizuku.server.MAX_LEASE_DURATION_MS
 import rikka.shizuku.server.ServerConstants
 
 private const val MINUTE_MS = 60_000L
 private const val MINUTES_PER_HOUR = 60L
+private const val HOURS_PER_DAY = 24L
 private const val MAX_HOUR_OF_DAY = 23
 private const val MAX_MINUTE_OF_HOUR = 59
 
-internal val MAX_TEMPORARY_GRANT_DURATION = 24.hours
+/** The server refuses anything longer, so the picker offers no further date. */
+internal val MAX_TEMPORARY_GRANT_DURATION = MAX_LEASE_DURATION_MS.milliseconds
 
 sealed interface GrantLifetime {
     data object Permanent : GrantLifetime
@@ -89,22 +92,17 @@ enum class TemporaryGrantPreset(val lifetime: GrantLifetime.Timed) {
     FIVE_MINUTES(GrantLifetime.Timed(5.minutes))
 }
 
-/**
- * Next wall-clock instant matching [hourOfDay]:[minute] in [zone], strictly after [nowMs]. If that time has already
- * passed today (or equals the current minute), it rolls over to tomorrow.
- */
-internal fun expiryAtTimeOfDay(
+/** Wall-clock instant for [date] at [hourOfDay]:[minute] in [zone], or null when it is not after [nowMs]. */
+internal fun expiryAt(
     nowMs: Long,
+    date: LocalDate,
     hourOfDay: Int,
     minute: Int,
     zone: ZoneId = ZoneId.systemDefault(),
-): Long {
+): Long? {
     require(hourOfDay in 0..MAX_HOUR_OF_DAY) { "Hour must be in 0..23: $hourOfDay" }
     require(minute in 0..MAX_MINUTE_OF_HOUR) { "Minute must be in 0..59: $minute" }
-    val now = Instant.ofEpochMilli(nowMs).atZone(zone)
-    val today = now.withHour(hourOfDay).withMinute(minute).withSecond(0).withNano(0)
-    val target = if (today.isAfter(now)) today else today.plusDays(1)
-    return target.toInstant().toEpochMilli()
+    return date.atTime(hourOfDay, minute).atZone(zone).toInstant().toEpochMilli().takeIf { it > nowMs }
 }
 
 sealed interface RemainingTime {
@@ -119,19 +117,32 @@ sealed interface RemainingTime {
             require(value > 0) { "Remaining hours must be positive: $value" }
         }
     }
+
+    data class Days(val value: Int) : RemainingTime {
+        init {
+            require(value > 0) { "Remaining days must be positive: $value" }
+        }
+    }
 }
 
-/** Rounds up to whole minutes (or hours above 59 min) so a grant with seconds left does not read as expired. */
+/**
+ * Rounds up to whole minutes (hours above 59 min, days above 23 h) so a grant with seconds left does not read as
+ * expired.
+ */
 internal fun remainingTime(expiryMs: Long, nowMs: Long): RemainingTime? {
     if (expiryMs <= nowMs) return null
     val leftMs = expiryMs - nowMs
     val wholeMinutes = leftMs / MINUTE_MS
     val minutes = if (leftMs % MINUTE_MS == 0L) wholeMinutes else wholeMinutes + 1L
-    return if (minutes < MINUTES_PER_HOUR) {
-        RemainingTime.Minutes(minutes.toInt())
-    } else {
-        val wholeHours = minutes / MINUTES_PER_HOUR
-        val hours = if (minutes % MINUTES_PER_HOUR == 0L) wholeHours else wholeHours + 1L
-        RemainingTime.Hours(hours.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+    val wholeHours = minutes / MINUTES_PER_HOUR
+    val hours = if (minutes % MINUTES_PER_HOUR == 0L) wholeHours else wholeHours + 1L
+    return when {
+        minutes < MINUTES_PER_HOUR -> RemainingTime.Minutes(minutes.toInt())
+        wholeHours < HOURS_PER_DAY -> RemainingTime.Hours(hours.toInt())
+        else -> {
+            val wholeDays = hours / HOURS_PER_DAY
+            val days = if (hours % HOURS_PER_DAY == 0L) wholeDays else wholeDays + 1L
+            RemainingTime.Days(days.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        }
     }
 }

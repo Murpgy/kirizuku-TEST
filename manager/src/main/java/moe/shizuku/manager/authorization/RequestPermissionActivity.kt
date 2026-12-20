@@ -138,7 +138,7 @@ class RequestPermissionActivity : AppActivity() {
                 button2.setOnClickListener { grantOneTime(request) }
                 button5m.setOnClickListener { grantStored(request, TemporaryGrantPreset.FIVE_MINUTES.lifetime) }
                 buttonUntil.setOnClickListener {
-                    showGrantUntilTimePicker(this@RequestPermissionActivity) { lifetime ->
+                    showGrantUntilPicker(this@RequestPermissionActivity) { lifetime ->
                         grantStored(request, lifetime)
                     }
                 }

@@ -1,9 +1,12 @@
 package moe.shizuku.manager.authorization
 
+import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
 import android.text.format.DateFormat
+import android.widget.Toast
 import androidx.annotation.StringRes
+import java.time.LocalDate
 import java.time.ZonedDateTime
 import kotlin.time.Duration.Companion.milliseconds
 import moe.shizuku.manager.R
@@ -16,14 +19,44 @@ fun TemporaryGrantPreset.labelRes(): Int =
         TemporaryGrantPreset.FIVE_MINUTES -> R.string.grant_duration_5_minutes
     }
 
-fun showGrantUntilTimePicker(context: Context, onPicked: (GrantLifetime.Timed) -> Unit) {
+/** Picks a day, then a time on it; a day is the shortest span, and a lease's maximum the longest. */
+fun showGrantUntilPicker(context: Context, onPicked: (GrantLifetime.Timed) -> Unit) {
     val initial = ZonedDateTime.now().plusMinutes(DEFAULT_UNTIL_OFFSET_MINUTES)
+    DatePickerDialog(
+            context,
+            { _, year, month, dayOfMonth ->
+                showTimePicker(context, LocalDate.of(year, month + 1, dayOfMonth), initial, onPicked)
+            },
+            initial.year,
+            initial.monthValue - 1,
+            initial.dayOfMonth,
+        )
+        .apply {
+            val nowMs = System.currentTimeMillis()
+            datePicker.minDate = nowMs
+            datePicker.maxDate = nowMs + MAX_TEMPORARY_GRANT_DURATION.inWholeMilliseconds
+            window?.enableOverlayProtection()
+        }
+        .show()
+}
+
+private fun showTimePicker(
+    context: Context,
+    date: LocalDate,
+    initial: ZonedDateTime,
+    onPicked: (GrantLifetime.Timed) -> Unit,
+) {
     TimePickerDialog(
             context,
             { _, hourOfDay, minute ->
                 val nowMs = System.currentTimeMillis()
-                val expiryMs = expiryAtTimeOfDay(nowMs, hourOfDay, minute)
-                onPicked(GrantLifetime.Timed((expiryMs - nowMs).milliseconds))
+                val expiryMs = expiryAt(nowMs, date, hourOfDay, minute)
+                if (expiryMs == null) {
+                    Toast.makeText(context, R.string.grant_until_passed, Toast.LENGTH_LONG).show()
+                } else {
+                    val left = (expiryMs - nowMs).milliseconds
+                    onPicked(GrantLifetime.Timed(minOf(left, MAX_TEMPORARY_GRANT_DURATION)))
+                }
             },
             initial.hour,
             initial.minute,

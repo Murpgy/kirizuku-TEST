@@ -2,7 +2,7 @@ package rikka.shizuku.server
 
 import java.io.File
 
-const val MAX_LEASE_DURATION_MS = 24L * 60 * 60 * 1000L
+const val MAX_LEASE_DURATION_MS = 7L * 24 * 60 * 60 * 1000L
 const val MAX_ACTIVE_LEASES = 256
 
 /** Monotonic milliseconds since boot (`SystemClock.elapsedRealtime`); advances during deep sleep, cannot roll back. */
