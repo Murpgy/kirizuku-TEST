@@ -22,13 +22,14 @@ enum class MergeStage {
 }
 
 data class DeviceProfile(
-    val abis: Set<String>,
+    /** Ordered from highest to lowest preference, matching [Build.SUPPORTED_ABIS]. */
+    val abis: List<String>,
     val densityBucket: String,
     val languages: Set<String>,
 ) {
     companion object {
         fun current(context: Context): DeviceProfile {
-            val abis = Build.SUPPORTED_ABIS.map { it.replace('-', '_').lowercase() }.toSet()
+            val abis = Build.SUPPORTED_ABIS.map { it.replace('-', '_').lowercase() }
             val densityBucket = densityBucketFor(context.resources.displayMetrics.densityDpi)
             val locales = context.resources.configuration.locales
             val languages =
@@ -79,23 +80,41 @@ object SplitMerger {
 
     fun inspectSplits(archive: File, device: DeviceProfile): List<SplitEntry> {
         ZipFile(archive).use { zip ->
-            val entries =
+            val raw =
                 zip.entries()
                     .asSequence()
                     .filter { !it.isDirectory && it.name.lowercase().endsWith(".apk") }
-                    .map { entry ->
-                        val baseName = entry.name.substringAfterLast('/')
-                        val isBase = isBaseApk(baseName)
-                        SplitEntry(
-                            name = entry.name,
-                            sizeBytes = entry.size.coerceAtLeast(0L),
-                            isBase = isBase,
-                            matchesDevice = isBase || matchesDevice(baseName, device),
-                        )
-                    }
+                    .map { it.name to it.size.coerceAtLeast(0L) }
                     .toList()
+            val presentAbis = raw.mapNotNullTo(HashSet()) { (name, _) -> abiQualifier(name) }
+            val preferredAbi = device.abis.firstOrNull { it in presentAbis }
+            val effectiveDevice =
+                if (preferredAbi != null) device.copy(abis = listOf(preferredAbi)) else device
+            val entries =
+                raw.map { (name, size) ->
+                    val baseName = name.substringAfterLast('/')
+                    val isBase = isBaseApk(baseName)
+                    SplitEntry(
+                        name = name,
+                        sizeBytes = size,
+                        isBase = isBase,
+                        matchesDevice = isBase || matchesDevice(baseName, effectiveDevice),
+                    )
+                }
             return entries.sortedWith(compareByDescending<SplitEntry> { it.isBase }.thenBy { it.name.lowercase() })
         }
+    }
+
+    private fun abiQualifier(fileName: String): String? {
+        val stem = fileName.substringAfterLast('/').removeSuffix(".apk").lowercase()
+        val qualifier =
+            when {
+                stem.startsWith("split_config.") -> stem.removePrefix("split_config.")
+                stem.startsWith("config.") -> stem.removePrefix("config.")
+                else -> return null
+            }
+        val normalized = qualifier.replace('-', '_')
+        return normalized.takeIf { it in KNOWN_ABIS }
     }
 
     fun defaultSelection(splits: List<SplitEntry>, mode: MergeMode): Set<String> =

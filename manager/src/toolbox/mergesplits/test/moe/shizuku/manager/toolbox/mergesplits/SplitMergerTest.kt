@@ -1,5 +1,8 @@
 package moe.shizuku.manager.toolbox.mergesplits
 
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,7 +11,7 @@ import org.junit.Test
 class SplitMergerTest {
     private val arm64Device =
         DeviceProfile(
-            abis = setOf("arm64_v8a", "armeabi_v7a"),
+            abis = listOf("arm64_v8a", "armeabi_v7a"),
             densityBucket = "xxhdpi",
             languages = setOf("en", "ar"),
         )
@@ -64,5 +67,47 @@ class SplitMergerTest {
         assertTrue(SplitMerger.isSplitArchive("APP.APKM"))
         assertTrue(SplitMerger.isSplitArchive("game.xapk"))
         assertFalse(SplitMerger.isSplitArchive("app.apk"))
+    }
+
+    @Test
+    fun `inspectSplits picks only highest-priority abi when multiple match`() {
+        val archive = File.createTempFile("split-test-", ".apks")
+        try {
+            ZipOutputStream(archive.outputStream()).use { zip ->
+                listOf("base.apk", "split_config.arm64_v8a.apk", "split_config.armeabi_v7a.apk").forEach { name ->
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(byteArrayOf(1))
+                    zip.closeEntry()
+                }
+            }
+            val splits = SplitMerger.inspectSplits(archive, arm64Device)
+            assertEquals(
+                setOf("base.apk", "split_config.arm64_v8a.apk"),
+                SplitMerger.defaultSelection(splits, MergeMode.DeviceOnly),
+            )
+        } finally {
+            archive.delete()
+        }
+    }
+
+    @Test
+    fun `inspectSplits falls back to secondary abi when primary is absent`() {
+        val archive = File.createTempFile("split-test-", ".apks")
+        try {
+            ZipOutputStream(archive.outputStream()).use { zip ->
+                listOf("base.apk", "split_config.armeabi_v7a.apk").forEach { name ->
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(byteArrayOf(1))
+                    zip.closeEntry()
+                }
+            }
+            val splits = SplitMerger.inspectSplits(archive, arm64Device)
+            assertEquals(
+                setOf("base.apk", "split_config.armeabi_v7a.apk"),
+                SplitMerger.defaultSelection(splits, MergeMode.DeviceOnly),
+            )
+        } finally {
+            archive.delete()
+        }
     }
 }
