@@ -129,4 +129,32 @@ object AppOps {
         val copies = deniedCopies(denied, users.associateWith { installedPackageNames(it, shell) })
         return copies.sure + copies.toAsk.filter { readOp(it, op, shell) == DENY }
     }
+
+    /**
+     * Reads every non-default mode for [op] across [installed] via three `query-op` calls; copies sharing a package
+     * name across users are queried individually.
+     */
+    fun readOpModes(
+        op: String,
+        installed: Collection<UserPackage>,
+        shell: Shell = ShizukuShell,
+    ): Map<UserPackage, OpMode> {
+        if (installed.isEmpty()) return emptyMap()
+        val byUser = installed.groupBy({ it.user }, { it.packageName }).mapValues { it.value.toSet() }
+        val result = HashMap<UserPackage, OpMode>()
+        val sharedToAsk = HashSet<UserPackage>()
+        val modes = OpMode.entries.filterNot { it == OpMode.DEFAULT }.reversed()
+        for (mode in modes) {
+            val hits = parseOpDenied(shell.output("cmd appops query-op $op ${mode.id}"))
+            if (hits.isEmpty()) continue
+            val copies = deniedCopies(hits, byUser)
+            copies.sure.forEach { result.putIfAbsent(it, mode) }
+            sharedToAsk += copies.toAsk
+        }
+        sharedToAsk.forEach { copy ->
+            val mode = readOp(copy, op, shell)
+            if (mode != OpMode.DEFAULT) result[copy] = mode
+        }
+        return result
+    }
 }

@@ -17,4 +17,8 @@
     <string name="manage_bulk_result_failed">Failed</string>
     <string name="manage_bulk_result_failed_hint">Failed ops may not be supported by the app or may be blocked by Android.</string>
     <string name="manage_bulk_failures_only">Failures only</string>
+    <string name="search_ops">Search ops</string>
+    <string name="app_ops_empty">No matching ops</string>
+    <string name="manage_tab_per_app">Per-app</string>
+    <string name="manage_tab_per_permission">Per-permission</string>
 </resources>

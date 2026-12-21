@@ -2,6 +2,7 @@ package moe.shizuku.manager.toolbox.appops
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -22,10 +23,27 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.Coffee
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.WifiTethering
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,11 +56,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -103,6 +124,12 @@ import moe.shizuku.manager.users.ui.line
 import moe.shizuku.manager.users.ui.ownUserDefault
 import moe.shizuku.manager.users.ui.rememberUserField
 import moe.shizuku.manager.users.ui.rowKey
+import moe.shizuku.manager.utils.ShizukuStateMachine
+
+private enum class ManageTab {
+    APPS,
+    OPS,
+}
 
 private data class BulkTarget(
     val app: UserPackage,
@@ -228,7 +255,10 @@ fun ManageScreen(
     val scope = rememberCoroutineScope()
     val state = remember { ManageState(context, scope) }
     val sort = rememberAppSort("APP_OPS")
+    var tab by rememberSaveable { mutableStateOf(ManageTab.APPS) }
     var open by rememberSaveable(stateSaver = UserPackageSaver) { mutableStateOf<UserPackage?>(null) }
+    var openOp by rememberSaveable { mutableStateOf<String?>(null) }
+    var opQuery by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(state.version) { state.load() }
     LaunchedEffect(state.apps, state.version) { state.loadLauncherless() }
@@ -247,21 +277,7 @@ fun ManageScreen(
 
     val shown =
         remember(state.apps, state.query, sort.order, filter.value, state.launcherless, state.pinned) {
-            val byFilter = state.apps.filter(filter::matches)
-            val trimmed = state.query.trim()
-            val filtered =
-                if (trimmed.isBlank()) {
-                    byFilter
-                } else {
-                    byFilter.filter {
-                        appLabel(pm, it.info).contains(trimmed, ignoreCase = true) ||
-                            it.app.packageName.contains(trimmed, ignoreCase = true)
-                    }
-                }
-            // Stable, so pinned apps rise without disturbing the chosen order.
-            filtered
-                .sortedForDisplay(sort.order, AppCopy::info) { appLabel(pm, it.info) }
-                .sortedBy { it.app !in state.pinned }
+            filterAndSortApps(state.apps, filter, state.query, sort, state.pinned, pm)
         }
 
     val opened = open
@@ -276,12 +292,59 @@ fun ManageScreen(
         return
     }
 
+    val openedOp = openOp?.let { name -> APP_OPS.firstOrNull { it.name == name } }
+    if (openedOp != null) {
+        BackHandler { openOp = null }
+        OpAppsScreen(
+            choice = openedOp,
+            state = state,
+            sort = sort,
+            bottomPadding = bottomPadding,
+            onBack = { openOp = null },
+        )
+        return
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        if (state.selection.active) {
+        if (state.selection.active && tab == ManageTab.APPS) {
             ManageSelectionBar(state, shown.map { it.app })
         } else {
-            ManageTopBar(state, sort, filter, onBack)
+            ManageTopBar(state, sort, filter, tab, opQuery, onOpQueryChange = { opQuery = it }, onBack = onBack)
         }
+
+        if (!state.selection.active) {
+            PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+                Tab(
+                    selected = tab == ManageTab.APPS,
+                    onClick = {
+                        if (tab != ManageTab.APPS) state.searchOpen = false
+                        tab = ManageTab.APPS
+                    },
+                    text = { Text(stringResource(R.string.manage_tab_per_app)) },
+                )
+                Tab(
+                    selected = tab == ManageTab.OPS,
+                    onClick = {
+                        if (tab != ManageTab.OPS) state.searchOpen = false
+                        tab = ManageTab.OPS
+                    },
+                    text = { Text(stringResource(R.string.manage_tab_per_permission)) },
+                )
+            }
+        }
+
+        if (tab == ManageTab.OPS) {
+            OpsList(
+                query = opQuery,
+                onQueryChange = { opQuery = it },
+                searchOpen = state.searchOpen,
+                bottomPadding = bottomPadding,
+                onOpen = { openOp = it.name },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+            return@Column
+        }
+
         FilterPills(filter)
         ListSearch(
             query = state.query,
@@ -359,8 +422,12 @@ private fun ManageTopBar(
     state: ManageState,
     sort: AppSortState,
     filter: ListFilterState<AppCopy>,
+    tab: ManageTab,
+    opQuery: String,
+    onOpQueryChange: (String) -> Unit,
     onBack: (() -> Unit)?,
 ) {
+    val onApps = tab == ManageTab.APPS
     ScreenTopBar(
         BarTitle.Text(stringResource(R.string.app_ops)),
         navigation = onBack?.let { BarNavigation.Back(it) },
@@ -369,13 +436,339 @@ private fun ManageTopBar(
                 open = state.searchOpen,
                 onOpenChange = {
                     state.searchOpen = it
-                    if (!it) state.query = ""
+                    if (!it) {
+                        if (onApps) state.query = "" else onOpQueryChange("")
+                    }
                 },
-                contentDescription = stringResource(R.string.search_apps),
+                contentDescription = stringResource(if (onApps) R.string.search_apps else R.string.search_ops),
             ),
-        filter = { FilterButton(filter) },
-        display = { AppDisplayButton(sort) },
+        filter = if (onApps) ({ FilterButton(filter) }) else null,
+        display = if (onApps) ({ AppDisplayButton(sort) }) else null,
     )
+}
+
+private fun filterAndSortApps(
+    apps: List<AppCopy>,
+    filter: ListFilterState<AppCopy>,
+    query: String,
+    sort: AppSortState,
+    pinned: Set<UserPackage>,
+    pm: PackageManager,
+    loadedModes: Map<UserPackage, OpMode>? = null,
+): List<AppCopy> {
+    val byFilter = apps.filter(filter::matches)
+    val trimmed = query.trim()
+    val filtered =
+        if (trimmed.isBlank()) {
+            byFilter
+        } else {
+            byFilter.filter {
+                appLabel(pm, it.info).contains(trimmed, ignoreCase = true) ||
+                    it.app.packageName.contains(trimmed, ignoreCase = true)
+            }
+        }
+    val ordered = filtered.sortedForDisplay(sort.order, AppCopy::info) { appLabel(pm, it.info) }
+    val byMode =
+        if (loadedModes != null) {
+            ordered.sortedBy { (loadedModes[it.app] ?: OpMode.DEFAULT) == OpMode.DEFAULT }
+        } else {
+            ordered
+        }
+    return byMode.sortedBy { it.app !in pinned }
+}
+
+private fun opIcon(name: String): ImageVector =
+    when (name) {
+        "RUN_IN_BACKGROUND" -> Icons.Outlined.History
+        "RUN_ANY_IN_BACKGROUND" -> Icons.Outlined.PowerSettingsNew
+        "START_FOREGROUND" -> Icons.Outlined.PlayArrow
+        "WAKE_LOCK" -> Icons.Outlined.Coffee
+        "POST_NOTIFICATION" -> Icons.Rounded.Notifications
+        "READ_CLIPBOARD" -> Icons.Outlined.ContentPaste
+        "SYSTEM_ALERT_WINDOW" -> Icons.Outlined.Layers
+        "REQUEST_INSTALL_PACKAGES" -> Icons.Outlined.SystemUpdate
+        "TOAST_WINDOW" -> Icons.Outlined.Info
+        "PROJECT_MEDIA" -> Icons.Outlined.Devices
+        "RECORD_AUDIO" -> Icons.Outlined.MusicNote
+        "CAMERA" -> Icons.Outlined.Visibility
+        "VIBRATE" -> Icons.Outlined.PhoneAndroid
+        "MOCK_LOCATION" -> Icons.Outlined.WifiTethering
+        "PICTURE_IN_PICTURE" -> Icons.Outlined.AspectRatio
+        else -> Icons.Outlined.Layers
+    }
+
+@Composable
+private fun OpsList(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    searchOpen: Boolean,
+    bottomPadding: Dp,
+    onOpen: (AppOpChoice) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val trimmed = query.trim()
+    val shown =
+        remember(trimmed, configuration) {
+            if (trimmed.isBlank()) {
+                APP_OPS
+            } else {
+                APP_OPS.filter { choice ->
+                    context.getString(choice.label).contains(trimmed, ignoreCase = true) ||
+                        context.getString(choice.note).contains(trimmed, ignoreCase = true) ||
+                        choice.name.contains(trimmed, ignoreCase = true)
+                }
+            }
+        }
+
+    Column(modifier = modifier) {
+        ListSearch(
+            query = query,
+            onQueryChange = onQueryChange,
+            hint = stringResource(R.string.search_ops),
+            watchOpen = searchOpen,
+        )
+
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            val listState = rememberLazyListState()
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(shown, key = { it.name }) { choice ->
+                    SelectionCard(selected = false) {
+                        SegmentedListItem(
+                            onClick = { onOpen(choice) },
+                            leadingContent = {
+                                Icon(
+                                    imageVector = opIcon(choice.name),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            headlineContent = { Text(stringResource(choice.label)) },
+                            supportingContent = {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = stringResource(choice.note),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = choice.name,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            trailingContent = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            centerSlots = true,
+                        )
+                    }
+                }
+            }
+
+            if (shown.isEmpty()) {
+                EmptyMessage(stringResource(R.string.app_ops_empty))
+            }
+
+            ScrollToTopButton(
+                listState = listState,
+                bottomPadding = bottomPadding,
+                modifier = Modifier.align(Alignment.BottomEnd),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OpAppsScreen(
+    choice: AppOpChoice,
+    state: ManageState,
+    sort: AppSortState,
+    bottomPadding: Dp,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val pm = context.packageManager
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
+    var modes by remember(choice.name) { mutableStateOf<Map<UserPackage, OpMode>>(emptyMap()) }
+    var loadedModes by remember(choice.name) { mutableStateOf<Map<UserPackage, OpMode>>(emptyMap()) }
+    var loading by remember(choice.name) { mutableStateOf(true) }
+    var query by remember(choice.name) { mutableStateOf("") }
+    var searchOpen by remember(choice.name) { mutableStateOf(false) }
+    val requestSeq = remember(choice.name) { mutableMapOf<UserPackage, Int>() }
+
+    LaunchedEffect(choice.name, state.apps, state.version) {
+        running = ShizukuStateMachine.isRunning()
+        if (state.apps.isEmpty()) {
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = true
+        val read =
+            if (running) {
+                withContext(Dispatchers.IO) { AppOps.readOpModes(choice.name, state.apps.map { it.app }) }
+            } else {
+                emptyMap()
+            }
+        modes = read
+        loadedModes = read
+        loading = false
+    }
+
+    val rowUsers = remember(state.apps) { state.apps.mapTo(HashSet()) { it.app.user } }
+    val filter =
+        rememberListFilter(
+            "APP_OP_${choice.name}",
+            listOf(
+                rememberUserField(rowUsers) { copy: AppCopy -> copy.app.user },
+                kindField(state.launcherless).on(AppCopy::info),
+            ),
+            defaults = KIND_DEFAULT + ownUserDefault(),
+        )
+
+    val shown =
+        remember(state.apps, query, sort.order, filter.value, state.launcherless, state.pinned, loadedModes) {
+            filterAndSortApps(state.apps, filter, query, sort, state.pinned, pm, loadedModes)
+        }
+
+    fun setMode(app: UserPackage, mode: OpMode) {
+        val prev = modes[app] ?: OpMode.DEFAULT
+        if (prev == mode) return
+        val seq = (requestSeq[app] ?: 0) + 1
+        requestSeq[app] = seq
+        modes = if (mode == OpMode.DEFAULT) modes - app else modes + (app to mode)
+        scope.launch {
+            val ok =
+                try {
+                    withContext(Dispatchers.IO) { AppOps.setOp(app, choice.name, mode) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+            if (!ok && requestSeq[app] == seq) {
+                modes = if (prev == OpMode.DEFAULT) modes - app else modes + (app to prev)
+                Toast.makeText(context, R.string.app_action_failed, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        ScreenTopBar(
+            BarTitle.Text(stringResource(choice.label), choice.name),
+            navigation = BarNavigation.Back(onBack),
+            watchSearch =
+                BarSearchToggle(
+                    open = searchOpen,
+                    onOpenChange = {
+                        searchOpen = it
+                        if (!it) query = ""
+                    },
+                    contentDescription = stringResource(R.string.search_apps),
+                ),
+            filter = { FilterButton(filter) },
+            display = { AppDisplayButton(sort) },
+        )
+
+        FilterPills(filter)
+        ListSearch(
+            query = query,
+            onQueryChange = { query = it },
+            hint = stringResource(R.string.search_apps),
+            watchOpen = searchOpen,
+        )
+
+        if (!running) {
+            Text(
+                text = stringResource(R.string.app_ops_needs_shizuku),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            val listState = rememberLazyListState()
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(shown, key = { it.app.rowKey() }) { copy ->
+                    val (app, pi) = copy
+                    val removed = pi.applicationInfo == null
+                    val current = modes[app] ?: OpMode.DEFAULT
+                    SelectionCard(selected = false) {
+                        SegmentedListItem(
+                            focusableOnTelevision = false,
+                            leadingContent = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    PinAppButton(app in state.pinned, onClick = { state.togglePin(app) })
+                                    if (removed) Box(modifier = Modifier.padding(20.dp)) else AppIcon(pi)
+                                }
+                            },
+                            headlineContent = { Text(appLabel(pm, pi)) },
+                            supportingContent = {
+                                Column {
+                                    AppRowLine(app.packageName) {
+                                        AppStatusChips(
+                                            pi,
+                                            hidden = pi.packageName in state.launcherless,
+                                            removed = removed,
+                                        )
+                                    }
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    ) {
+                                        OpMode.entries.forEach { mode ->
+                                            FilterChip(
+                                                selected = current == mode,
+                                                enabled = running,
+                                                onClick = { setMode(app, mode) },
+                                                label = { Text(opModeLabel(mode)) },
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            centerSlots = true,
+                        )
+                    }
+                }
+            }
+
+            if (shown.isEmpty()) {
+                if (loading) {
+                    LoadingMessage()
+                } else {
+                    EmptyMessage(stringResource(emptyManageRes(query, filter.value)))
+                }
+            }
+
+            ScrollToTopButton(
+                listState = listState,
+                bottomPadding = bottomPadding,
+                modifier = Modifier.align(Alignment.BottomEnd),
+            )
+        }
+    }
+
+    FilterSheet(filter, state.apps)
 }
 
 @Composable

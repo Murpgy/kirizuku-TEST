@@ -18,4 +18,8 @@
     <string name="manage_bulk_result_failed">失败</string>
     <string name="manage_bulk_result_failed_hint">失败的操作可能不被该应用支持，或被 Android 阻止。</string>
     <string name="manage_bulk_failures_only">仅显示失败项</string>
+    <string name="search_ops">搜索操作</string>
+    <string name="app_ops_empty">没有匹配的操作</string>
+    <string name="manage_tab_per_app">按应用</string>
+    <string name="manage_tab_per_permission">按权限</string>
 </resources>

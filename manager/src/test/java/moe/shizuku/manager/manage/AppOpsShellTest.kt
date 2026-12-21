@@ -99,4 +99,42 @@ class AppOpsShellTest {
         )
         assertEquals(answers.keys.toList(), shell.commands)
     }
+
+    @Test
+    fun `readOpModes returns sparse non-default modes across single and shared users`() {
+        val bankOwner = UserPackage(owner, "com.bank")
+        val bankIsland = UserPackage(island, "com.bank")
+        val shopOwner = UserPackage(owner, "com.shop")
+        val answers =
+            mapOf(
+                "cmd appops query-op $op deny" to "com.bank\ncom.shop",
+                "cmd appops query-op $op ignore" to "com.shop",
+                "cmd appops query-op $op allow" to "",
+                "cmd appops get --user 0 com.bank $op" to "$op: allow",
+                "cmd appops get --user 13 com.bank $op" to "$op: deny",
+            )
+        val shell = RecordingShell { answers[it] }
+
+        val modes = AppOps.readOpModes(op, listOf(bankOwner, bankIsland, shopOwner), shell = shell)
+
+        assertEquals(
+            mapOf(
+                bankOwner to OpMode.ALLOW,
+                bankIsland to OpMode.DENY,
+                shopOwner to OpMode.DENY,
+            ),
+            modes,
+        )
+    }
+
+    @Test
+    fun `readOpModes handles empty installed list and null shell output`() {
+        val shell = RecordingShell { null }
+
+        assertEquals(emptyMap<UserPackage, OpMode>(), AppOps.readOpModes(op, emptyList(), shell = shell))
+        assertEquals(
+            emptyMap<UserPackage, OpMode>(),
+            AppOps.readOpModes(op, listOf(UserPackage(owner, "com.shop")), shell = shell),
+        )
+    }
 }
