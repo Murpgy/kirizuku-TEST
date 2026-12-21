@@ -41,6 +41,7 @@ def toolboxSlices = [
     wifipasswords: "WifiPasswordsSlice",
     files: "FilesSlice",
     install: "InstallSlice",
+    mergesplits: "MergeSplitsSlice",
     monet: "MonetSlice",
     powerthermal: "PowerThermalSlice",
 ].collect { name, slice -> [name: name, slice: "${name}.${slice}", on: toolbox && feature(name)] }
