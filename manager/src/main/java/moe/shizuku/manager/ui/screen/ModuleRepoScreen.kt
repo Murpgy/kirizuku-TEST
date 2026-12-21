@@ -511,7 +511,7 @@ private fun RepoTopBar(
             },
     ) {
         if (searching) {
-            IconAction(Icons.Filled.Close, contentDescription = null) {
+            IconAction(Icons.Filled.Close, contentDescription = stringResource(R.string.close)) {
                 searching = false
                 onQueryChange("")
             }

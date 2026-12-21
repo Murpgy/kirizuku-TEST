@@ -125,6 +125,7 @@ import moe.shizuku.manager.ui.component.IconMenu
 import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.NameDialog
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.WithTooltip
 import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.stripHtmlTags
@@ -647,18 +648,23 @@ private fun ColumnScope.OutputLog(state: ShellState, listState: LazyListState, m
             }
         }
         if (listState.canScrollForward) {
-            SmallFloatingActionButton(
-                onClick = {
-                    scope.launch {
-                        if (state.lines.isNotEmpty()) listState.animateScrollToItem(state.lines.lastIndex)
-                    }
-                },
+            val jumpLabel = stringResource(R.string.shell_jump_to_newest)
+            WithTooltip(
+                label = jumpLabel,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
             ) {
-                Icon(
-                    Icons.Rounded.KeyboardDoubleArrowDown,
-                    contentDescription = stringResource(R.string.shell_jump_to_newest),
-                )
+                SmallFloatingActionButton(
+                    onClick = {
+                        scope.launch {
+                            if (state.lines.isNotEmpty()) listState.animateScrollToItem(state.lines.lastIndex)
+                        }
+                    },
+                ) {
+                    Icon(
+                        Icons.Rounded.KeyboardDoubleArrowDown,
+                        contentDescription = jumpLabel,
+                    )
+                }
             }
         }
 

@@ -76,16 +76,21 @@ fun ScrollToTopButton(
         exit = fadeOut() + scaleOut(),
         modifier = modifier,
     ) {
-        SmallFloatingActionButton(
-            onClick = { scope.launch { listState.animateScrollToItem(0) } },
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        val scrollLabel = stringResource(R.string.scroll_to_top)
+        WithTooltip(
+            label = scrollLabel,
             modifier = Modifier.padding(end = 16.dp, bottom = bottomPadding + 16.dp + extraBottom),
         ) {
-            Icon(
-                Icons.Filled.ArrowUpward,
-                contentDescription = stringResource(R.string.scroll_to_top),
-            )
+            SmallFloatingActionButton(
+                onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Icon(
+                    Icons.Filled.ArrowUpward,
+                    contentDescription = scrollLabel,
+                )
+            }
         }
     }
 }
@@ -109,16 +114,21 @@ fun ScrollToTopButton(
         exit = fadeOut() + scaleOut(),
         modifier = modifier,
     ) {
-        SmallFloatingActionButton(
-            onClick = { scope.launch { scrollState.animateScrollTo(0) } },
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        val scrollLabel = stringResource(R.string.scroll_to_top)
+        WithTooltip(
+            label = scrollLabel,
             modifier = Modifier.padding(end = 16.dp, bottom = bottomPadding + 16.dp + extraBottom),
         ) {
-            Icon(
-                Icons.Filled.ArrowUpward,
-                contentDescription = stringResource(R.string.scroll_to_top),
-            )
+            SmallFloatingActionButton(
+                onClick = { scope.launch { scrollState.animateScrollTo(0) } },
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Icon(
+                    Icons.Filled.ArrowUpward,
+                    contentDescription = scrollLabel,
+                )
+            }
         }
     }
 }

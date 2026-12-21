@@ -858,9 +858,11 @@
     <string name="app_network_block">Block network access</string>
     <string name="app_network_block_note">The platform drops its traffic.</string>
 
-    <string name="firewall_mobile_only_on">Mobile data only</string>
     <string name="all_networks">All networks</string>
     <string name="firewall_mobile_only_failed">Could not change the mobile data rule</string>
+    <string name="firewall_scope_note">Android can block mobile data only or all networks. Blocking Wi-Fi alone is not supported.</string>
+    <string name="firewall_block_scope_label">Block:</string>
+    <string name="firewall_block_mobile_data">Mobile data</string>
 
     <string name="lab_state_unavailable">Unavailable</string>
 
@@ -922,4 +924,7 @@
     <string name="health_check_exact_alarm_not_required">Not required on this Android version.</string>
     <string name="health_check_permission_granted">Granted.</string>
     <string name="health_check_permission_missing">Not granted. Wireless discovery may need Android’s device picker or fail.</string>
+    <string name="navigate_up">Back</string>
+    <string name="close">Close</string>
+    <string name="more_options">More options</string>
 </resources>

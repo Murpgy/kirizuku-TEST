@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.WithTooltip
 
 /**
  * What has been run, newest first.
@@ -100,25 +101,31 @@ fun ShellHistorySheet(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(
-                            onClick = { onRun(entry.command) },
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Icon(
-                                Icons.Rounded.PlayArrow,
-                                contentDescription = stringResource(R.string.shell_history_run),
-                                modifier = Modifier.size(20.dp),
-                            )
+                        val runLabel = stringResource(R.string.shell_history_run)
+                        WithTooltip(label = runLabel) {
+                            IconButton(
+                                onClick = { onRun(entry.command) },
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.PlayArrow,
+                                    contentDescription = runLabel,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
-                        IconButton(
-                            onClick = { onForget(entry.command) },
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Icon(
-                                Icons.Outlined.Close,
-                                contentDescription = stringResource(R.string.shell_history_forget),
-                                modifier = Modifier.size(18.dp),
-                            )
+                        val forgetLabel = stringResource(R.string.shell_history_forget)
+                        WithTooltip(label = forgetLabel) {
+                            IconButton(
+                                onClick = { onForget(entry.command) },
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Close,
+                                    contentDescription = forgetLabel,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }

@@ -110,6 +110,7 @@ import moe.shizuku.manager.ui.component.CancelDialog
 import moe.shizuku.manager.ui.component.ConfirmDialog
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.IconMenu
+import moe.shizuku.manager.ui.component.WithTooltip
 import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
@@ -396,17 +397,22 @@ private fun ModuleList(state: ModulesState, bottomPadding: Dp) {
         }
 
         if (!LocalWatch.current) {
-            FloatingActionButton(
+            val installLabel = stringResource(R.string.install_a_module)
+            WithTooltip(
+                label = installLabel,
                 modifier =
                     Modifier.televisionFocusShape(FloatingActionButtonDefaults.shape)
                         .align(Alignment.BottomEnd)
                         .padding(end = 16.dp, bottom = bottomPadding + 16.dp),
-                onClick = { state.installDialog = true },
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = stringResource(R.string.install_a_module),
-                )
+                FloatingActionButton(
+                    onClick = { state.installDialog = true },
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = installLabel,
+                    )
+                }
             }
 
             // Lifted above the install button, which shares the corner.
@@ -480,7 +486,7 @@ private fun ModulesTopBar(state: ModulesState) {
         display = if (state.searching) null else ({ SortMenu(state) }),
     ) {
         if (state.searching) {
-            IconAction(Icons.Filled.Close, contentDescription = null) {
+            IconAction(Icons.Filled.Close, contentDescription = stringResource(R.string.close)) {
                 state.searching = false
                 state.query = ""
             }

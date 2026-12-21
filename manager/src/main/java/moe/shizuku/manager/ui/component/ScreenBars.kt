@@ -16,23 +16,60 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import moe.shizuku.manager.R
 import moe.shizuku.manager.ui.theme.LocalWatch
+
+/** Where [WithTooltip] anchors its floating label relative to the button. */
+enum class TooltipPlacement {
+    Above,
+    Below,
+}
+
+/** Shows [label] as a floating tooltip when long-pressed or hovered. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WithTooltip(
+    label: String,
+    modifier: Modifier = Modifier,
+    placement: TooltipPlacement = TooltipPlacement.Above,
+    content: @Composable () -> Unit,
+) {
+    val position =
+        if (placement == TooltipPlacement.Below) TooltipAnchorPosition.Below else TooltipAnchorPosition.Above
+    Box(modifier = modifier) {
+        TooltipBox(
+            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(position),
+            tooltip = { PlainTooltip { Text(label) } },
+            state = rememberTooltipState(),
+            content = content,
+        )
+    }
+}
 
 /** The top bar's way back. */
 @Composable
 internal fun BackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick = onClick, modifier = modifier) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+    val label = stringResource(R.string.navigate_up)
+    WithTooltip(label = label, modifier = modifier, placement = TooltipPlacement.Below) {
+        IconButton(onClick = onClick) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = label)
+        }
     }
 }
 
@@ -40,7 +77,7 @@ internal fun BackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 internal fun IconMenu(
     icon: ImageVector,
-    contentDescription: String?,
+    contentDescription: String,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -49,8 +86,10 @@ internal fun IconMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(modifier = modifier) {
-        IconButton(onClick = { onExpandedChange(true) }, enabled = enabled) {
-            Icon(icon, contentDescription = contentDescription, tint = tint)
+        WithTooltip(label = contentDescription, placement = TooltipPlacement.Below) {
+            IconButton(onClick = { onExpandedChange(true) }, enabled = enabled) {
+                Icon(icon, contentDescription = contentDescription, tint = tint)
+            }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }, content = content)
     }
@@ -78,13 +117,15 @@ internal fun MenuItem(
 @Composable
 internal fun IconAction(
     icon: ImageVector,
-    contentDescription: String?,
+    contentDescription: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, modifier = modifier, enabled = enabled) {
-        Icon(icon, contentDescription = contentDescription)
+    WithTooltip(label = contentDescription, modifier = modifier, placement = TooltipPlacement.Below) {
+        IconButton(onClick = onClick, enabled = enabled) {
+            Icon(icon, contentDescription = contentDescription)
+        }
     }
 }
 

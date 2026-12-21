@@ -556,7 +556,7 @@ private fun FileCard(state: InstallerState, onChoose: () -> Unit, onAdd: () -> U
                             },
                             trailingContent = {
                                 PillButton(enabled = !state.running, onClick = { state.remove(chosen.id) }) {
-                                    Text(stringResource(R.string.install_remove))
+                                    Text(stringResource(R.string.intents_remove_app))
                                 }
                             },
                             onClick = { state.select(chosen.id) },

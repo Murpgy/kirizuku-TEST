@@ -27,6 +27,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.R
+import moe.shizuku.manager.ui.component.TooltipPlacement
+import moe.shizuku.manager.ui.component.WithTooltip
 import moe.shizuku.manager.ui.theme.LocalWatch
 
 /** The top bar's Filter: opens the sheet, and says how many clauses hold. Nothing when the list has no fields. */
@@ -34,13 +36,16 @@ import moe.shizuku.manager.ui.theme.LocalWatch
 fun FilterButton(filter: ListFilterState<*>, modifier: Modifier = Modifier, enabled: Boolean = true) {
     if (filter.fields.all.isEmpty()) return
     val active = filter.value.clauses.size
-    IconButton(onClick = filter::open, modifier = modifier, enabled = enabled) {
-        BadgedBox(badge = { if (active > 0) Badge { Text(active.toString()) } }) {
-            Icon(
-                Icons.Filled.FilterList,
-                contentDescription = stringResource(R.string.filter),
-                tint = if (active > 0) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-            )
+    val filterLabel = stringResource(R.string.filter)
+    WithTooltip(label = filterLabel, modifier = modifier, placement = TooltipPlacement.Below) {
+        IconButton(onClick = filter::open, enabled = enabled) {
+            BadgedBox(badge = { if (active > 0) Badge { Text(active.toString()) } }) {
+                Icon(
+                    Icons.Filled.FilterList,
+                    contentDescription = filterLabel,
+                    tint = if (active > 0) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                )
+            }
         }
     }
 }

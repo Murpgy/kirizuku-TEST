@@ -492,7 +492,7 @@ private fun FilesSelectionBar(state: FilesState, shown: List<PrivilegedFiles.Ent
         }
         IconMenu(
             icon = Icons.Outlined.MoreVert,
-            contentDescription = null,
+            contentDescription = stringResource(R.string.more_options),
             expanded = actionsMenu,
             onExpandedChange = { actionsMenu = it },
         ) {

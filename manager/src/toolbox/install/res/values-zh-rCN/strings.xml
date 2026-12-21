@@ -4,7 +4,6 @@
     <string name="install_no_file">未选择安装包</string>
     <string name="install_choose">选择</string>
     <string name="install_add">添加</string>
-    <string name="install_remove">移除</string>
     <string name="install_cancel">取消</string>
     <string name="install_unread">无法读取：%1$s</string>
     <string name="install_choose_hint">APK、APKS、APKM 或 XAPK 文件</string>
@@ -39,7 +38,6 @@
     <string name="install_details_same">与已安装应用的版本相同。</string>
     <string name="install_option_unsupported">此 Android 版本不支持</string>
     <string name="install_failed">失败：%1$s</string>
-    <string name="install_could_not_read">无法读取该文件。</string>
     <string name="install_needs_shizuku">启动 Shizuku 以安装。</string>
     <string name="install_replace">替换已安装的应用</string>
     <string name="install_replace_desc">保留其数据并进行更新。</string>

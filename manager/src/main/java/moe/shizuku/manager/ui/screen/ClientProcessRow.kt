@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.R
 import moe.shizuku.manager.authorization.ClientProcessInfo
+import moe.shizuku.manager.ui.component.WithTooltip
 
 /** One attached client process under an app in the Apps list. */
 @Composable
@@ -27,18 +28,21 @@ fun ClientProcessRow(process: ClientProcessInfo, onStop: () -> Unit) {
             Text(stringResource(R.string.apps_process_pid, process.pid))
         },
         trailingContent = {
-            FilledIconButton(
-                onClick = onStop,
-                colors =
-                    IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-            ) {
-                Icon(
-                    Icons.Rounded.Stop,
-                    contentDescription = stringResource(R.string.apps_process_stop),
-                )
+            val stopLabel = stringResource(R.string.apps_process_stop)
+            WithTooltip(label = stopLabel) {
+                FilledIconButton(
+                    onClick = onStop,
+                    colors =
+                        IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                ) {
+                    Icon(
+                        Icons.Rounded.Stop,
+                        contentDescription = stopLabel,
+                    )
+                }
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),

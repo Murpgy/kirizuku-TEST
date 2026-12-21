@@ -101,7 +101,12 @@ class SelectionAction(val label: String, val enabled: Boolean, val onClick: () -
 fun SelectionActions(count: Int, vararg actions: SelectionAction) {
     if (LocalWatch.current) {
         var open by remember { mutableStateOf(false) }
-        IconMenu(Icons.Filled.MoreVert, contentDescription = null, expanded = open, onExpandedChange = { open = it }) {
+        IconMenu(
+            Icons.Filled.MoreVert,
+            contentDescription = stringResource(R.string.more_options),
+            expanded = open,
+            onExpandedChange = { open = it },
+        ) {
             actions.forEach { action ->
                 MenuItem(
                     stringResource(R.string.selection_action, action.label, count),

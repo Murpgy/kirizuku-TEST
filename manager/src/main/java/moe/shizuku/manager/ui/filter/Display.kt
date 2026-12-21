@@ -30,6 +30,8 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.ui.component.ChoiceRow
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.TooltipPlacement
+import moe.shizuku.manager.ui.component.WithTooltip
 
 /** The top bar's Display: how the list is ordered, and in [content] the rest, such as keeping rows in place. */
 @Composable
@@ -43,8 +45,11 @@ fun <T> DisplayButton(
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
-    IconButton(onClick = { open = true }, modifier = modifier, enabled = enabled) {
-        Icon(Icons.Outlined.Tune, contentDescription = stringResource(R.string.tab_display))
+    val displayLabel = stringResource(R.string.tab_display)
+    WithTooltip(label = displayLabel, modifier = modifier, placement = TooltipPlacement.Below) {
+        IconButton(onClick = { open = true }, enabled = enabled) {
+            Icon(Icons.Outlined.Tune, contentDescription = displayLabel)
+        }
     }
     if (open) {
         DisplaySheet(orders, order, orderLabel, onOrderChange, onDismiss = { open = false }, content = content)

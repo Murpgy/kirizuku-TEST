@@ -89,12 +89,15 @@ fun WatchSearchField(
                 },
             )
             if (query.isNotEmpty()) {
-                IconButton(onClick = { onQuery("") }, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = stringResource(android.R.string.cancel),
-                        modifier = Modifier.size(18.dp),
-                    )
+                val clearLabel = stringResource(android.R.string.cancel)
+                WithTooltip(label = clearLabel) {
+                    IconButton(onClick = { onQuery("") }, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = clearLabel,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }
