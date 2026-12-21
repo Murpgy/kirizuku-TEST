@@ -344,14 +344,14 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         PrimaryTabRow(selectedTabIndex = state.tab.ordinal) {
             Tab(
                 selected = state.tab == LIST,
-                onClick = { scope.launch { pagerState.animateScrollToPage(LIST.ordinal) } },
+                onClick = { scope.launch { pagerState.animateScrollToPage(ActivitiesTab.LIST.ordinal) } },
                 text = { Text(stringResource(R.string.tab_activities)) },
             )
             Tab(
                 selected = state.tab == BUILDER,
                 onClick = {
                     state.backToBuilder()
-                    scope.launch { pagerState.animateScrollToPage(BUILDER.ordinal) }
+                    scope.launch { pagerState.animateScrollToPage(ActivitiesTab.BUILDER.ordinal) }
                 },
                 text = { Text(stringResource(R.string.tab_intent_builder)) },
             )
