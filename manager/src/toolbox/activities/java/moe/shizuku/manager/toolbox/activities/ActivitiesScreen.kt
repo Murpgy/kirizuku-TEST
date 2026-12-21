@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ChevronRight
@@ -324,6 +327,12 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             defaults = ownUserDefault(),
         )
 
+    val pagerState = rememberPagerState(initialPage = state.tab.ordinal, pageCount = { ActivitiesTab.entries.size })
+    LaunchedEffect(pagerState.currentPage) { state.tab = ActivitiesTab.entries[pagerState.currentPage] }
+    LaunchedEffect(state.tab) {
+        if (pagerState.currentPage != state.tab.ordinal) pagerState.animateScrollToPage(state.tab.ordinal)
+    }
+
     // Back leaves an app's activities, or returns a picker to the form, before it leaves the screen.
     BackHandler(enabled = state.tab == LIST && (state.chosen != null || state.picking)) {
         if (state.picking) state.backToBuilder() else state.leaveApp()
@@ -335,22 +344,33 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         PrimaryTabRow(selectedTabIndex = state.tab.ordinal) {
             Tab(
                 selected = state.tab == LIST,
-                onClick = { state.tab = LIST },
+                onClick = { scope.launch { pagerState.animateScrollToPage(LIST.ordinal) } },
                 text = { Text(stringResource(R.string.tab_activities)) },
             )
             Tab(
                 selected = state.tab == BUILDER,
-                onClick = state::backToBuilder,
+                onClick = {
+                    state.backToBuilder()
+                    scope.launch { pagerState.animateScrollToPage(BUILDER.ordinal) }
+                },
                 text = { Text(stringResource(R.string.tab_intent_builder)) },
             )
         }
 
-        if (state.tab == BUILDER) {
-            IntentForm(draft = state.draft, bottomPadding = bottomPadding, onPick = state::pick)
-        } else {
-            if (state.chosen == null && !state.picking) FilterPills(filter)
-            ActivitiesSearch(state)
-            ActivitiesLists(state, filter, bottomPadding)
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = !state.picking,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        ) { page ->
+            if (ActivitiesTab.entries[page] == BUILDER) {
+                IntentForm(draft = state.draft, bottomPadding = bottomPadding, onPick = state::pick)
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (state.chosen == null && !state.picking) FilterPills(filter)
+                    ActivitiesSearch(state)
+                    ActivitiesLists(state, filter, bottomPadding)
+                }
+            }
         }
     }
 

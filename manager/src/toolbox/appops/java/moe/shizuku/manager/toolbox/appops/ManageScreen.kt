@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AspectRatio
@@ -256,9 +258,18 @@ fun ManageScreen(
     val state = remember { ManageState(context, scope) }
     val sort = rememberAppSort("APP_OPS")
     var tab by rememberSaveable { mutableStateOf(ManageTab.APPS) }
+    val pagerState = rememberPagerState(initialPage = tab.ordinal, pageCount = { ManageTab.entries.size })
     var open by rememberSaveable(stateSaver = UserPackageSaver) { mutableStateOf<UserPackage?>(null) }
     var openOp by rememberSaveable { mutableStateOf<String?>(null) }
     var opQuery by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(pagerState.currentPage) {
+        val next = ManageTab.entries[pagerState.currentPage]
+        if (tab != next) {
+            state.searchOpen = false
+            tab = next
+        }
+    }
 
     LaunchedEffect(state.version) { state.load() }
     LaunchedEffect(state.apps, state.version) { state.loadLauncherless() }
@@ -316,75 +327,76 @@ fun ManageScreen(
             PrimaryTabRow(selectedTabIndex = tab.ordinal) {
                 Tab(
                     selected = tab == ManageTab.APPS,
-                    onClick = {
-                        if (tab != ManageTab.APPS) state.searchOpen = false
-                        tab = ManageTab.APPS
-                    },
+                    onClick = { scope.launch { pagerState.animateScrollToPage(ManageTab.APPS.ordinal) } },
                     text = { Text(stringResource(R.string.manage_tab_per_app)) },
                 )
                 Tab(
                     selected = tab == ManageTab.OPS,
-                    onClick = {
-                        if (tab != ManageTab.OPS) state.searchOpen = false
-                        tab = ManageTab.OPS
-                    },
+                    onClick = { scope.launch { pagerState.animateScrollToPage(ManageTab.OPS.ordinal) } },
                     text = { Text(stringResource(R.string.manage_tab_per_permission)) },
                 )
             }
         }
 
-        if (tab == ManageTab.OPS) {
-            OpsList(
-                query = opQuery,
-                onQueryChange = { opQuery = it },
-                searchOpen = state.searchOpen,
-                bottomPadding = bottomPadding,
-                onOpen = { openOp = it.name },
-                modifier = Modifier.fillMaxWidth().weight(1f),
-            )
-            return@Column
-        }
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = !state.selection.active,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        ) { page ->
+            if (ManageTab.entries[page] == ManageTab.OPS) {
+                OpsList(
+                    query = opQuery,
+                    onQueryChange = { opQuery = it },
+                    searchOpen = state.searchOpen,
+                    bottomPadding = bottomPadding,
+                    onOpen = { openOp = it.name },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    FilterPills(filter)
+                    ListSearch(
+                        query = state.query,
+                        onQueryChange = { state.query = it },
+                        hint = stringResource(R.string.search_apps),
+                        watchOpen = state.searchOpen,
+                    )
 
-        FilterPills(filter)
-        ListSearch(
-            query = state.query,
-            onQueryChange = { state.query = it },
-            hint = stringResource(R.string.search_apps),
-            watchOpen = state.searchOpen,
-        )
+                    Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                        val listState = rememberLazyListState()
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding =
+                                PaddingValues(
+                                    start = 16.dp,
+                                    top = 4.dp,
+                                    end = 16.dp,
+                                    bottom = bottomPadding,
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(shown, key = { it.app.rowKey() }) { copy ->
+                                ManageRow(state, copy, onOpen = { open = copy.app })
+                            }
+                        }
 
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            val listState = rememberLazyListState()
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding =
-                    PaddingValues(
-                        start = 16.dp,
-                        top = 4.dp,
-                        end = 16.dp,
-                        bottom = bottomPadding,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(shown, key = { it.app.rowKey() }) { copy ->
-                    ManageRow(state, copy, onOpen = { open = copy.app })
+                        if (shown.isEmpty()) {
+                            if (state.loading) {
+                                LoadingMessage()
+                            } else {
+                                EmptyMessage(stringResource(emptyManageRes(state.query, filter.value)))
+                            }
+                        }
+
+                        ScrollToTopButton(
+                            listState = listState,
+                            bottomPadding = bottomPadding,
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                        )
+                    }
                 }
             }
-
-            if (shown.isEmpty()) {
-                if (state.loading) {
-                    LoadingMessage()
-                } else {
-                    EmptyMessage(stringResource(emptyManageRes(state.query, filter.value)))
-                }
-            }
-
-            ScrollToTopButton(
-                listState = listState,
-                bottomPadding = bottomPadding,
-                modifier = Modifier.align(Alignment.BottomEnd),
-            )
         }
     }
 
