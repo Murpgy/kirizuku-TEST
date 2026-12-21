@@ -225,6 +225,11 @@ fun UserChip(user: UserId, modifier: Modifier = Modifier) {
     StatusChip(userName(user, known[user]?.name), modifier = modifier, emphasis = ChipEmphasis.SOFT)
 }
 
+enum class UserChipVisibility {
+    Show,
+    Hide,
+}
+
 /** Sized to their words: there is no column of them to line up. */
 @Composable
 fun AppStatusChips(
@@ -234,6 +239,7 @@ fun AppStatusChips(
     removed: Boolean = false,
     oneTime: Boolean = false,
     temporaryLabel: String? = null,
+    userChip: UserChipVisibility = UserChipVisibility.Show,
 ) {
     val chips = appStatusChips(pi, hidden, removed, oneTime)
 
@@ -242,7 +248,9 @@ fun AppStatusChips(
         horizontalArrangement = Arrangement.spacedBy(ChipGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        pi.userPackage()?.let { UserChip(it.user) }
+        if (userChip == UserChipVisibility.Show) {
+            pi.userPackage()?.let { UserChip(it.user) }
+        }
         chips.forEach { (label, emphasis) ->
             StatusChip(stringResource(label), emphasis = emphasis)
         }

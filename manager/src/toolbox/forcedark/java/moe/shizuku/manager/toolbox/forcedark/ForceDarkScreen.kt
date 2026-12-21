@@ -45,6 +45,8 @@ import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SegmentedCard
+import moe.shizuku.manager.ui.component.SegmentedListItem
+import moe.shizuku.manager.ui.component.UserChipVisibility
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.filter.FilterButton
 import moe.shizuku.manager.ui.filter.FilterPills
@@ -75,6 +77,8 @@ private class ForceDarkState(private val context: Context, private val scope: Co
     val apps by derivedStateOf { shared.map { it.info } }
     val alsoIn by derivedStateOf { shared.associate { it.info.packageName to it.alsoIn } }
     var forced by mutableStateOf<Set<String>>(emptySet())
+    /** [forced] as the page loaded: rows sort by it, so a toggle leaves its row under the finger. */
+    var loadedForced by mutableStateOf<Set<String>>(emptySet())
     var loading by mutableStateOf(true)
     var query by mutableStateOf("")
     var searchOpen by mutableStateOf(false)
@@ -92,6 +96,7 @@ private class ForceDarkState(private val context: Context, private val scope: Co
         loading = true
         shared = withContext(Dispatchers.IO) { UserApps.launchablePerPackage(context) }
         forced = withContext(Dispatchers.IO) { ForceDark.apps() }
+        loadedForced = forced
         running = ShizukuStateMachine.isRunning()
         gateOn = ForceDark.isEnabled()
         // The watch may have stood down while Shizuku was away.
@@ -149,7 +154,7 @@ private fun ForceDarkState.shownApps(
             }
         }
     val ordered = searched.sortedForDisplay(sort.order) { appLabel(pm, it) }
-    return if (sort.keepInPlace) ordered else ordered.sortedBy { it.packageName !in forced }
+    return if (sort.keepInPlace) ordered else ordered.sortedBy { it.packageName !in loadedForced }
 }
 
 /** One switch per launchable app; toggling closes the app, which sits behind this screen. */
@@ -175,7 +180,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
         )
 
     val shown =
-        remember(state.apps, state.forced, state.query, filter.value, sort.order, sort.keepInPlace) {
+        remember(state.apps, state.forced, state.loadedForced, state.query, filter.value, sort.order, sort.keepInPlace) {
             state.shownApps(sort, filter, pm)
         }
 
@@ -257,9 +262,10 @@ private fun ForceDarkSearch(state: ForceDarkState, contentAlpha: Float) {
 private fun ForceDarkRow(state: ForceDarkState, pi: PackageInfo) {
     val pm = LocalContext.current.packageManager
     SegmentedCard {
-        ListItem(
+        SegmentedListItem(
+            focusableOnTelevision = false,
             leadingContent = { AppIcon(pi) },
-            content = { Text(appLabel(pm, pi)) },
+            headlineContent = { Text(appLabel(pm, pi)) },
             supportingContent = {
                 Column {
                     AppRowLine(
@@ -270,17 +276,19 @@ private fun ForceDarkRow(state: ForceDarkState, pi: PackageInfo) {
                                 pi.packageName
                             }
                     ) {
-                        AppStatusChips(pi, hidden = false)
-                        ExpressiveSwitch(
-                            checked = pi.packageName in state.forced,
-                            enabled = state.running && state.gateOn,
-                            onCheckedChange = { checked -> state.toggle(pi.packageName, checked) },
-                        )
+                        AppStatusChips(pi, hidden = false, userChip = UserChipVisibility.Hide)
                     }
                     AlsoInNote(state.alsoIn[pi.packageName].orEmpty())
                 }
             },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            trailingContent = {
+                ExpressiveSwitch(
+                    checked = pi.packageName in state.forced,
+                    enabled = state.running && state.gateOn,
+                    onCheckedChange = { checked -> state.toggle(pi.packageName, checked) },
+                )
+            },
+            centerSlots = true,
         )
     }
 }

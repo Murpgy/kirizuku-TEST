@@ -72,6 +72,7 @@ import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SegmentedCard
+import moe.shizuku.manager.ui.component.UserChipVisibility
 import moe.shizuku.manager.ui.component.WatchDialogPanel
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.filter.Clause
@@ -128,6 +129,8 @@ private class RotationState(private val context: Context, private val scope: Cor
     val alsoIn by derivedStateOf { shared.associate { it.info.packageName to it.alsoIn } }
     var version by mutableIntStateOf(0)
     var modes by mutableStateOf<Map<String, RotationMode>>(emptyMap())
+    /** [modes] as the page loaded: rows sort by it, so a change leaves its row under the finger. */
+    var loadedModes by mutableStateOf<Map<String, RotationMode>>(emptyMap())
     var loading by mutableStateOf(true)
     var query by mutableStateOf("")
     var searchOpen by mutableStateOf(false)
@@ -140,6 +143,7 @@ private class RotationState(private val context: Context, private val scope: Cor
         shared = withContext(Dispatchers.IO) { UserApps.launchablePerPackage(context) }
         gateOn = withContext(Dispatchers.IO) { RotationOverride.isEnabled() }
         modes = withContext(Dispatchers.IO) { RotationOverride.modes() }
+        loadedModes = modes
         running = ShizukuStateMachine.isRunning()
         loading = false
     }
@@ -171,6 +175,7 @@ private class RotationState(private val context: Context, private val scope: Cor
                 withContext(Dispatchers.IO) { runCatching { RotationOverride.setEnabled(checked) }.getOrDefault(false) }
             withContext(Dispatchers.IO) { HidingWatchService.refresh(context) }
             modes = withContext(Dispatchers.IO) { RotationOverride.modes() }
+            loadedModes = modes
             gateOn = withContext(Dispatchers.IO) { RotationOverride.isEnabled() }
             if (!ok) {
                 Log.event(LabsEvent(ROTATION_SWITCH_FAILED))
@@ -195,7 +200,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
     val filter = rememberListFilter("ROTATION", listOf(modeField(state.modes)))
 
     val shown =
-        remember(state.apps, state.modes, state.query, filter.value, sort.order, sort.keepInPlace) {
+        remember(state.apps, state.modes, state.loadedModes, state.query, filter.value, sort.order, sort.keepInPlace) {
             val byState = state.apps.filter(filter::matches)
             val trimmed = state.query.trim()
             val searched =
@@ -209,7 +214,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 }
             // Stable sorts: the chosen order, then (unless kept in place) the apps already set.
             val ordered = searched.sortedForDisplay(sort.order) { appLabel(pm, it) }
-            if (sort.keepInPlace) ordered else ordered.sortedBy { it.packageName !in state.modes }
+            if (sort.keepInPlace) ordered else ordered.sortedBy { it.packageName !in state.loadedModes }
         }
 
     state.picking?.let { app -> ModePicker(state, app) }
@@ -350,7 +355,9 @@ private fun RotationRow(state: RotationState, pi: PackageInfo) {
             leadingContent = { AppIcon(pi) },
             supportingContent = {
                 Column {
-                    AppRowLine(pi.packageName) { AppStatusChips(pi, hidden = false) }
+                    AppRowLine(pi.packageName) {
+                        AppStatusChips(pi, hidden = false, userChip = UserChipVisibility.Hide)
+                    }
                     AlsoInNote(state.alsoIn[pi.packageName].orEmpty())
                 }
             },

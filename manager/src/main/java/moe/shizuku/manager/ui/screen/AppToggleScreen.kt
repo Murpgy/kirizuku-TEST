@@ -82,6 +82,7 @@ import moe.shizuku.manager.ui.component.ProgressDialog
 import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SegmentedCard
+import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.warmAppLabels
 import moe.shizuku.manager.ui.filter.DisplayAction
@@ -631,37 +632,40 @@ private fun ToggleRow(state: ToggleListState, pi: PackageInfo) {
     val selected = state.selection.isSelected(slot)
     val isPinned = slot in state.pinned
     SelectionCard(selected) {
-        ListItem(
+        SegmentedListItem(
             modifier = Modifier.selectionClicks(state.selection, slot),
+            focusableOnTelevision = false,
             leadingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!watch) PinAppButton(isPinned, onClick = { state.togglePin(slot) })
                     AppIcon(pi)
                 }
             },
-            content = { Text(appLabel(pm, pi)) },
+            headlineContent = { Text(appLabel(pm, pi)) },
             supportingContent = {
                 val mobileOnly = (state.feature as? BlockList)?.mobileOnly
                 val isMobileOnly = slot in state.mobileOnly
                 Column {
                     AppRowLine(pi.packageName) {
                         if (!watch) RowExtras(state, pi, slot, isBlocked)
-                        if (state.selection.active) {
-                            Checkbox(checked = selected, onCheckedChange = null)
-                        } else {
-                            ExpressiveSwitch(
-                                checked = isBlocked,
-                                enabled = state.canReachPlatform && !state.carriesSession && state.gateOn,
-                                onCheckedChange = { checked -> state.toggle(slot, checked) },
-                            )
-                        }
                     }
                     if (!watch && mobileOnly != null && mobileOnly.isSupported() && (isBlocked || isMobileOnly)) {
                         FirewallScopeRow(state, mobileOnly, slot, isMobileOnly)
                     }
                 }
             },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            trailingContent = {
+                if (state.selection.active) {
+                    Checkbox(checked = selected, onCheckedChange = null)
+                } else {
+                    ExpressiveSwitch(
+                        checked = isBlocked,
+                        enabled = state.canReachPlatform && !state.carriesSession && state.gateOn,
+                        onCheckedChange = { checked -> state.toggle(slot, checked) },
+                    )
+                }
+            },
+            centerSlots = true,
         )
     }
 }
