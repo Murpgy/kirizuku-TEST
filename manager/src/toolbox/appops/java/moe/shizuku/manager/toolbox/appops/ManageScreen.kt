@@ -22,11 +22,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,6 +68,7 @@ import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.PinAppButton
 import moe.shizuku.manager.ui.component.ProgressDialog
 import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollToTopButton
@@ -402,29 +401,20 @@ private fun ManageRow(state: ManageState, copy: AppCopy, onOpen: () -> Unit) {
             modifier = Modifier.selectionClicks(state.selection, app, onOpen),
             focusableOnTelevision = false,
             leadingContent = {
-                // No icon to load; the space keeps the labels aligned.
-                if (removed) Box(modifier = Modifier.padding(20.dp)) else AppIcon(pi)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PinAppButton(isPinned, onClick = { state.togglePin(app) })
+                    // No icon to load; the space keeps the labels aligned.
+                    if (removed) Box(modifier = Modifier.padding(20.dp)) else AppIcon(pi)
+                }
             },
             headlineContent = { Text(appLabel(pm, pi)) },
             supportingContent = {
-                AppRowLine(app.line()) {
+                AppRowLine(app.packageName) {
                     AppStatusChips(
                         pi,
                         hidden = pi.packageName in state.launcherless,
                         removed = removed,
                     )
-                    IconButton(onClick = { state.togglePin(app) }) {
-                        Icon(
-                            Icons.Outlined.PushPin,
-                            contentDescription = stringResource(if (isPinned) R.string.unpin_app else R.string.pin_app),
-                            tint =
-                                if (isPinned) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                        )
-                    }
                     if (!state.selection.active) {
                         Icon(
                             Icons.AutoMirrored.Filled.KeyboardArrowRight,

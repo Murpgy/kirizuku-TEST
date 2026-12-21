@@ -81,6 +81,7 @@ import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.log.Entry
 import moe.shizuku.manager.log.Log
+import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.BackButton
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarTitle
@@ -91,6 +92,7 @@ import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SearchField
+import moe.shizuku.manager.ui.component.UserChip
 import moe.shizuku.manager.ui.component.WatchSearchField
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.watchWindowHeight
@@ -107,8 +109,8 @@ import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserId
 import moe.shizuku.manager.users.sharedApps
 import moe.shizuku.manager.users.ui.PackageChangesEffect
-import moe.shizuku.manager.users.ui.packageLine
 import moe.shizuku.manager.users.ui.rowKey
+import moe.shizuku.manager.users.userPackageOrOwn
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.utils.collectSpooledRecords
 import moe.shizuku.manager.utils.shareAppLog
@@ -745,7 +747,7 @@ private fun AppPickerDialog(onDismiss: () -> Unit, onPick: (Logcat.Scope.App) ->
                     ListItem(
                         modifier = Modifier.clickable { pick(pi) },
                         content = { Text(appLabel(pm, pi), maxLines = 1) },
-                        supportingContent = { Text(pi.packageLine(), maxLines = 1) },
+                        supportingContent = { AppRowLine(pi.packageName) { UserChip(pi.userPackageOrOwn().user) } },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
                 }

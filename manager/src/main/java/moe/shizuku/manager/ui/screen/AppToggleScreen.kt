@@ -5,8 +5,10 @@ import android.content.pm.PackageInfo
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -17,11 +19,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -76,6 +77,7 @@ import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.ListSearch
 import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.PinAppButton
 import moe.shizuku.manager.ui.component.ProgressDialog
 import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
@@ -104,7 +106,6 @@ import moe.shizuku.manager.users.UserApps
 import moe.shizuku.manager.users.UserPackage
 import moe.shizuku.manager.users.ui.PackageChangesEffect
 import moe.shizuku.manager.users.ui.ownUserDefault
-import moe.shizuku.manager.users.ui.packageLine
 import moe.shizuku.manager.users.ui.rememberUserField
 import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.users.userPackageOrOwn
@@ -597,6 +598,18 @@ private fun LazyListScope.listNotes(state: ToggleListState) {
         }
     }
 
+    val mobileOnly = (state.feature as? BlockList)?.mobileOnly
+    if (mobileOnly != null && mobileOnly.isSupported()) {
+        item {
+            Text(
+                text = stringResource(R.string.firewall_scope_note),
+                modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
     if (state.pinned.isNotEmpty()) {
         item {
             Text(
@@ -616,22 +629,35 @@ private fun ToggleRow(state: ToggleListState, pi: PackageInfo) {
     val slot = state.slotKey(pi)
     val isBlocked = slot in state.blocked
     val selected = state.selection.isSelected(slot)
+    val isPinned = slot in state.pinned
     SelectionCard(selected) {
         ListItem(
             modifier = Modifier.selectionClicks(state.selection, slot),
-            leadingContent = { AppIcon(pi) },
+            leadingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!watch) PinAppButton(isPinned, onClick = { state.togglePin(slot) })
+                    AppIcon(pi)
+                }
+            },
             content = { Text(appLabel(pm, pi)) },
             supportingContent = {
-                AppRowLine(pi.packageLine()) {
-                    if (!watch) RowExtras(state, pi, slot, isBlocked)
-                    if (state.selection.active) {
-                        Checkbox(checked = selected, onCheckedChange = null)
-                    } else {
-                        ExpressiveSwitch(
-                            checked = isBlocked,
-                            enabled = state.canReachPlatform && !state.carriesSession && state.gateOn,
-                            onCheckedChange = { checked -> state.toggle(slot, checked) },
-                        )
+                val mobileOnly = (state.feature as? BlockList)?.mobileOnly
+                val isMobileOnly = slot in state.mobileOnly
+                Column {
+                    AppRowLine(pi.packageName) {
+                        if (!watch) RowExtras(state, pi, slot, isBlocked)
+                        if (state.selection.active) {
+                            Checkbox(checked = selected, onCheckedChange = null)
+                        } else {
+                            ExpressiveSwitch(
+                                checked = isBlocked,
+                                enabled = state.canReachPlatform && !state.carriesSession && state.gateOn,
+                                onCheckedChange = { checked -> state.toggle(slot, checked) },
+                            )
+                        }
+                    }
+                    if (!watch && mobileOnly != null && mobileOnly.isSupported() && (isBlocked || isMobileOnly)) {
+                        FirewallScopeRow(state, mobileOnly, slot, isMobileOnly)
                     }
                 }
             },
@@ -659,32 +685,37 @@ private fun RowExtras(state: ToggleListState, pi: PackageInfo, slot: UserPackage
         pi,
         hidden = slot.isOwn() && pi.packageName in state.launcherless,
     )
-    val mobileOnly = (state.feature as? BlockList)?.mobileOnly
-    if (mobileOnly != null && mobileOnly.isSupported()) {
-        MobileOnlyButton(state, mobileOnly, slot)
-    }
-    val isPinned = slot in state.pinned
-    IconButton(onClick = { state.togglePin(slot) }) {
-        Icon(
-            Icons.Outlined.PushPin,
-            contentDescription = stringResource(if (isPinned) R.string.unpin_app else R.string.pin_app),
-            tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
 }
 
 @Composable
-private fun MobileOnlyButton(state: ToggleListState, lane: MobileOnly, slot: UserPackage) {
-    val isMobileOnly = slot in state.mobileOnly
-    IconButton(
-        enabled = state.gateOn && state.canReachPlatform,
-        onClick = { state.toggleMobileOnly(lane, slot, isMobileOnly) },
+private fun FirewallScopeRow(
+    state: ToggleListState,
+    lane: MobileOnly,
+    slot: UserPackage,
+    isMobileOnly: Boolean,
+) {
+    val enabled = state.gateOn && state.canReachPlatform
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(top = 4.dp),
     ) {
-        Icon(
-            Icons.Outlined.SignalCellularAlt,
-            contentDescription =
-                stringResource(if (isMobileOnly) R.string.firewall_mobile_only_on else R.string.all_networks),
-            tint = if (isMobileOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        Text(
+            text = stringResource(R.string.firewall_block_scope_label),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FilterChip(
+            selected = isMobileOnly,
+            enabled = enabled,
+            onClick = { if (!isMobileOnly) state.toggleMobileOnly(lane, slot, isMobileOnly = false) },
+            label = { Text(stringResource(R.string.firewall_block_mobile_data)) },
+        )
+        FilterChip(
+            selected = !isMobileOnly,
+            enabled = enabled,
+            onClick = { if (isMobileOnly) state.toggleMobileOnly(lane, slot, isMobileOnly = true) },
+            label = { Text(stringResource(R.string.all_networks)) },
         )
     }
 }

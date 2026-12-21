@@ -17,9 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -45,6 +50,10 @@ import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
+import moe.shizuku.manager.users.UserId
+import moe.shizuku.manager.users.Users
+import moe.shizuku.manager.users.ui.userName
+import moe.shizuku.manager.users.userPackage
 
 private val ChipPadding = 8.dp
 
@@ -208,6 +217,14 @@ private fun appStatusChips(
     return chips
 }
 
+/** Shows the owning user's name as a chip for copies outside the current user. */
+@Composable
+fun UserChip(user: UserId, modifier: Modifier = Modifier) {
+    if (user == UserId.self()) return
+    val known by Users.known.collectAsState()
+    StatusChip(userName(user, known[user]?.name), modifier = modifier, emphasis = ChipEmphasis.SOFT)
+}
+
 /** Sized to their words: there is no column of them to line up. */
 @Composable
 fun AppStatusChips(
@@ -225,6 +242,7 @@ fun AppStatusChips(
         horizontalArrangement = Arrangement.spacedBy(ChipGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        pi.userPackage()?.let { UserChip(it.user) }
         chips.forEach { (label, emphasis) ->
             StatusChip(stringResource(label), emphasis = emphasis)
         }
@@ -265,6 +283,21 @@ fun CenteredMessage(content: @Composable ColumnScope.() -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, content = content)
+    }
+}
+
+/** Pin/unpin toggle placed to the left of an app icon. */
+@Composable
+fun PinAppButton(pinned: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = stringResource(if (pinned) R.string.unpin_app else R.string.pin_app)
+    WithTooltip(label = label, modifier = modifier) {
+        IconButton(onClick = onClick) {
+            Icon(
+                Icons.Outlined.PushPin,
+                contentDescription = label,
+                tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

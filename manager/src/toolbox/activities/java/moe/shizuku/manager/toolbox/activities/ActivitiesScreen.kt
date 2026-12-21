@@ -62,6 +62,7 @@ import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarSearchToggle
 import moe.shizuku.manager.ui.component.BarTitle
+import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.ListSearch
@@ -73,6 +74,8 @@ import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.StatusChip
+import moe.shizuku.manager.ui.component.UserChip
+import moe.shizuku.manager.ui.component.WithTooltip
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.statusChipMinWidth
 import moe.shizuku.manager.ui.filter.FilterButton
@@ -91,7 +94,6 @@ import moe.shizuku.manager.users.stateOf
 import moe.shizuku.manager.users.ui.PackageChangesEffect
 import moe.shizuku.manager.users.ui.notRunningText
 import moe.shizuku.manager.users.ui.ownUserDefault
-import moe.shizuku.manager.users.ui.packageLine
 import moe.shizuku.manager.users.ui.rememberUserField
 import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.users.ui.userName
@@ -585,12 +587,15 @@ private fun SavedRow(entry: ActivityFavorites.Saved, pi: PackageInfo?, state: Ac
             content = { Text(entry.title) },
             supportingContent = { Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingContent = {
-                IconButton(onClick = { state.saved.remove(entry) }) {
-                    Icon(
-                        Icons.Filled.Star,
-                        contentDescription = stringResource(R.string.activities_unsave),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+                val unsaveLabel = stringResource(R.string.activities_unsave)
+                WithTooltip(label = unsaveLabel) {
+                    IconButton(onClick = { state.saved.remove(entry) }) {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = unsaveLabel,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -606,7 +611,7 @@ private fun AppPickRow(pi: PackageInfo, onClick: () -> Unit) {
             modifier = Modifier.clickable(onClick = onClick),
             leadingContent = { AppIcon(pi) },
             content = { Text(appLabel(pm, pi)) },
-            supportingContent = { Text(pi.packageLine(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = { AppRowLine(pi.packageName) { UserChip(pi.userPackageOrOwn().user) } },
             trailingContent = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -659,15 +664,17 @@ private fun ActivityRow(
                         emphasis = if (activity.launcher || !activity.exported) SOFT else NONE,
                     )
                     if (onToggleSaved != null) {
-                        IconButton(onClick = onToggleSaved) {
-                            Icon(
-                                if (saved) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                contentDescription =
-                                    stringResource(if (saved) R.string.activities_unsave else R.string.save),
-                                tint =
-                                    if (saved) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        val saveLabel = stringResource(if (saved) R.string.activities_unsave else R.string.save)
+                        WithTooltip(label = saveLabel) {
+                            IconButton(onClick = onToggleSaved) {
+                                Icon(
+                                    if (saved) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                    contentDescription = saveLabel,
+                                    tint =
+                                        if (saved) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

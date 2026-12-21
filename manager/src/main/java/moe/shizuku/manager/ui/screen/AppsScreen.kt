@@ -111,7 +111,6 @@ import moe.shizuku.manager.ui.selection.SelectionTopBar
 import moe.shizuku.manager.ui.selection.selectionClicks
 import moe.shizuku.manager.users.ui.PackageChangesEffect
 import moe.shizuku.manager.users.ui.ownUserDefault
-import moe.shizuku.manager.users.ui.packageLine
 import moe.shizuku.manager.users.ui.rememberUserField
 import moe.shizuku.manager.users.ui.rowKey
 import moe.shizuku.manager.users.userPackageOrOwn
@@ -597,7 +596,7 @@ private fun AppRow(state: AppsState, pi: PackageInfo, oneTime: Boolean) {
                     Text(runCatching { pi.applicationInfo!!.loadLabel(pm).toString() }.getOrDefault(pi.packageName))
                 },
                 supportingContent = {
-                    AppRowLine(pi.packageLine()) {
+                    AppRowLine(pi.packageName) {
                         if (!selectionMode && processes.isNotEmpty()) {
                             ProcessCountChip(
                                 count = processes.size,
