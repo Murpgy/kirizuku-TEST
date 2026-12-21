@@ -188,7 +188,7 @@ private fun writeKish(context: Context, tree: Uri) {
             val created = DocumentsContract.createDocument(cr, doc, "application/octet-stream", name) ?: return
             cr.openOutputStream(created)?.use { output ->
                 context.assets.open(name).use { input ->
-                    if (name == SH_NAME || name == DEX_NAME) {
+                    if (name == SH_NAME) {
                         input.bufferedReader().use {
                             output.write(it.readText().replace("MANAGER_PKG", context.packageName).toByteArray())
                         }

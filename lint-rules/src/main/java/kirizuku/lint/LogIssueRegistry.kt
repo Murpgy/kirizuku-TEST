@@ -7,7 +7,7 @@ import com.android.tools.lint.detector.api.Issue
 
 class LogIssueRegistry : IssueRegistry() {
 
-    override val issues: List<Issue> = listOf(DirectLoggingDetector.ISSUE)
+    override val issues: List<Issue> = listOf(DirectLoggingDetector.ISSUE, ButtonTooltipDetector.ISSUE)
 
     override val api: Int = CURRENT_API
 
