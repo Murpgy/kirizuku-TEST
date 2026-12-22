@@ -205,6 +205,7 @@ Shizuku 会自行打开无线调试和配对对话框，读取配对码和端口
     <string name="package_label">包名</string>
     <string name="activities_detail_state">状态</string>
     <string name="copy">复制</string>
+    <string name="choose">选择</string>
     <string name="save">保存</string>
     <string name="action">操作</string>
     <string name="data">数据</string>

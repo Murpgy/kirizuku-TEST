@@ -62,10 +62,10 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.ui.component.ActivityStatusLabels
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
+import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarSearchToggle
 import moe.shizuku.manager.ui.component.BarTitle
-import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.ListSearch

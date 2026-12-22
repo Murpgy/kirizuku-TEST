@@ -187,6 +187,7 @@
     <string name="package_label">Package</string>
     <string name="activities_detail_state">State</string>
     <string name="copy">Copy</string>
+    <string name="choose">Choose</string>
     <string name="save">Save</string>
 
     <string name="action">Action</string>

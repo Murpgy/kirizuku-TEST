@@ -259,9 +259,8 @@ private class InstallerState(
         val nextVersions = versions.toMutableMap()
         val nextNames = packageNames.toMutableMap()
         for (chosen in packages) {
-            if (chosen.path in nextVersions && chosen.path in nextNames) continue
-            val local = File(chosen.path).let { it.isFile && it.canRead() }
-            if (!canInspect(local, shellRunning)) continue
+            val known = chosen.path in nextVersions && chosen.path in nextNames
+            if (known || !canInspect(File(chosen.path).let { it.isFile && it.canRead() }, shellRunning)) continue
             val read = withContext(Dispatchers.IO) { PackageInspect.read(context, chosen.path) }
             if (read != null) {
                 nextVersions[chosen.path] = read.versionName ?: read.versionCode.toString()
@@ -534,7 +533,7 @@ private fun FileCard(state: InstallerState, onChoose: () -> Unit, onAdd: () -> U
                 supportingContent = { Text(stringResource(R.string.install_choose_hint)) },
                 trailingContent = {
                     PillButton(enabled = !state.running, onClick = onChoose) {
-                        Text(stringResource(R.string.install_choose))
+                        Text(stringResource(R.string.choose))
                     }
                 },
                 centerSlots = true,
@@ -567,7 +566,7 @@ private fun FileCard(state: InstallerState, onChoose: () -> Unit, onAdd: () -> U
                 item {
                     Row(modifier = Modifier.padding(16.dp)) {
                         PillButton(enabled = !state.running, onClick = onChoose) {
-                            Text(stringResource(R.string.install_choose))
+                            Text(stringResource(R.string.choose))
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         PillButton(enabled = !state.running, onClick = onAdd) {

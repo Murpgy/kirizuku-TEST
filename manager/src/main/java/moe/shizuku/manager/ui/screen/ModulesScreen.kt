@@ -110,13 +110,13 @@ import moe.shizuku.manager.ui.component.CancelDialog
 import moe.shizuku.manager.ui.component.ConfirmDialog
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.IconMenu
-import moe.shizuku.manager.ui.component.WithTooltip
 import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.RefreshBox
 import moe.shizuku.manager.ui.component.ScreenTopBar
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.WithTooltip
 import moe.shizuku.manager.ui.component.cardOutlineBorder
 import moe.shizuku.manager.ui.component.televisionEnterOnRight
 import moe.shizuku.manager.ui.component.televisionFocusShape
@@ -405,9 +405,7 @@ private fun ModuleList(state: ModulesState, bottomPadding: Dp) {
                         .align(Alignment.BottomEnd)
                         .padding(end = 16.dp, bottom = bottomPadding + 16.dp),
             ) {
-                FloatingActionButton(
-                    onClick = { state.installDialog = true },
-                ) {
+                FloatingActionButton(onClick = { state.installDialog = true }) {
                     Icon(
                         imageVector = Icons.Filled.Add,
                         contentDescription = installLabel,

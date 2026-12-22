@@ -7,6 +7,7 @@ import com.reandroid.apk.ApkBundle
 import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
 import java.io.File
 import java.io.IOException
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import moe.shizuku.manager.utils.ApkSigner
 
@@ -32,13 +33,12 @@ data class DeviceProfile(
             val abis = Build.SUPPORTED_ABIS.map { it.replace('-', '_').lowercase() }
             val densityBucket = densityBucketFor(context.resources.displayMetrics.densityDpi)
             val locales = context.resources.configuration.locales
-            val languages =
-                buildSet {
-                    for (i in 0 until locales.size()) {
-                        val lang = locales.get(i).language.lowercase()
-                        if (lang.isNotEmpty()) add(lang)
-                    }
+            val languages = buildSet {
+                for (i in 0 until locales.size()) {
+                    val lang = locales.get(i).language.lowercase()
+                    if (lang.isNotEmpty()) add(lang)
                 }
+            }
             return DeviceProfile(abis = abis, densityBucket = densityBucket, languages = languages)
         }
 
@@ -63,6 +63,7 @@ data class SplitEntry(
 )
 
 object SplitMerger {
+    private val CONFIG_PREFIXES = listOf("split_config.", "config.")
     private val KNOWN_ABIS = setOf("armeabi", "armeabi_v7a", "arm64_v8a", "x86", "x86_64", "mips", "mips64")
     private val KNOWN_DENSITIES = setOf("ldpi", "mdpi", "tvdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi", "nodpi")
     private val SPLIT_METADATA_NAMES =
@@ -88,33 +89,28 @@ object SplitMerger {
                     .toList()
             val presentAbis = raw.mapNotNullTo(HashSet()) { (name, _) -> abiQualifier(name) }
             val preferredAbi = device.abis.firstOrNull { it in presentAbis }
-            val effectiveDevice =
-                if (preferredAbi != null) device.copy(abis = listOf(preferredAbi)) else device
-            val entries =
-                raw.map { (name, size) ->
-                    val baseName = name.substringAfterLast('/')
-                    val isBase = isBaseApk(baseName)
-                    SplitEntry(
-                        name = name,
-                        sizeBytes = size,
-                        isBase = isBase,
-                        matchesDevice = isBase || matchesDevice(baseName, effectiveDevice),
-                    )
-                }
+            val effectiveDevice = if (preferredAbi != null) device.copy(abis = listOf(preferredAbi)) else device
+            val entries = raw.map { (name, size) ->
+                val baseName = name.substringAfterLast('/')
+                val isBase = isBaseApk(baseName)
+                SplitEntry(
+                    name = name,
+                    sizeBytes = size,
+                    isBase = isBase,
+                    matchesDevice = isBase || matchesDevice(baseName, effectiveDevice),
+                )
+            }
             return entries.sortedWith(compareByDescending<SplitEntry> { it.isBase }.thenBy { it.name.lowercase() })
         }
     }
 
-    private fun abiQualifier(fileName: String): String? {
+    private fun abiQualifier(fileName: String): String? = configQualifier(fileName)?.takeIf { it in KNOWN_ABIS }
+
+    /** What a config split is for (`arm64_v8a`, `xhdpi`, `en`), or null for any other APK. */
+    private fun configQualifier(fileName: String): String? {
         val stem = fileName.substringAfterLast('/').removeSuffix(".apk").lowercase()
-        val qualifier =
-            when {
-                stem.startsWith("split_config.") -> stem.removePrefix("split_config.")
-                stem.startsWith("config.") -> stem.removePrefix("config.")
-                else -> return null
-            }
-        val normalized = qualifier.replace('-', '_')
-        return normalized.takeIf { it in KNOWN_ABIS }
+        val prefix = CONFIG_PREFIXES.firstOrNull(stem::startsWith) ?: return null
+        return stem.removePrefix(prefix).replace('-', '_')
     }
 
     fun defaultSelection(splits: List<SplitEntry>, mode: MergeMode): Set<String> =
@@ -130,18 +126,13 @@ object SplitMerger {
 
     /** Matches config split names (`split_config.arm64_v8a.apk`, `split_config.xhdpi.apk`, `split_config.en.apk`). */
     internal fun matchesDevice(fileName: String, device: DeviceProfile): Boolean {
-        val stem = fileName.substringAfterLast('/').removeSuffix(".apk").lowercase()
-        val qualifier =
-            when {
-                stem.startsWith("split_config.") -> stem.removePrefix("split_config.")
-                stem.startsWith("config.") -> stem.removePrefix("config.")
-                else -> return true
-            }
-        val normalized = qualifier.replace('-', '_')
-        if (normalized in KNOWN_ABIS) return normalized in device.abis
-        if (normalized in KNOWN_DENSITIES) return normalized == device.densityBucket || normalized == "nodpi"
-        if (LANG_TOKEN.matches(normalized)) return normalized.substringBefore("_r") in device.languages
-        return true
+        val qualifier = configQualifier(fileName) ?: return true
+        return when {
+            qualifier in KNOWN_ABIS -> qualifier in device.abis
+            qualifier in KNOWN_DENSITIES -> qualifier == device.densityBucket || qualifier == "nodpi"
+            LANG_TOKEN.matches(qualifier) -> qualifier.substringBefore("_r") in device.languages
+            else -> true
+        }
     }
 
     fun merge(
@@ -158,25 +149,7 @@ object SplitMerger {
 
         try {
             onStage(MergeStage.Extracting)
-            val canonicalRoot = splitDir.canonicalFile
-            var extracted = 0
-            ZipFile(archive).use { zip ->
-                val entries = zip.entries()
-                while (entries.hasMoreElements()) {
-                    val entry = entries.nextElement()
-                    if (entry.isDirectory || entry.name !in selectedNames) continue
-                    val targetName = entry.name.substringAfterLast('/')
-                    val dest = File(splitDir, targetName).canonicalFile
-                    if (!dest.path.startsWith(canonicalRoot.path + File.separator)) {
-                        throw IOException("Refusing unsafe zip entry: ${entry.name}")
-                    }
-                    zip.getInputStream(entry).use { input ->
-                        dest.outputStream().use { output -> input.copyTo(output) }
-                    }
-                    extracted++
-                }
-            }
-            if (extracted == 0) throw IOException("No split APKs selected")
+            extractSplits(archive, selectedNames, splitDir)
 
             onStage(MergeStage.Merging)
             ApkBundle().use { bundle ->
@@ -193,6 +166,22 @@ object SplitMerger {
         } finally {
             workDir.deleteRecursively()
         }
+    }
+
+    private fun extractSplits(archive: File, selectedNames: Set<String>, splitDir: File) {
+        ZipFile(archive).use { zip ->
+            val chosen = zip.entries().asSequence().filter { !it.isDirectory && it.name in selectedNames }.toList()
+            if (chosen.isEmpty()) throw IOException("No split APKs selected")
+            chosen.forEach { extractInto(splitDir.canonicalFile, zip, it) }
+        }
+    }
+
+    private fun extractInto(root: File, zip: ZipFile, entry: ZipEntry) {
+        val dest = File(root, entry.name.substringAfterLast('/')).canonicalFile
+        if (!dest.path.startsWith(root.path + File.separator)) {
+            throw IOException("Refusing unsafe zip entry: ${entry.name}")
+        }
+        zip.getInputStream(entry).use { input -> dest.outputStream().use { output -> input.copyTo(output) } }
     }
 
     private fun stripSplitMetadata(manifest: AndroidManifestBlock) {

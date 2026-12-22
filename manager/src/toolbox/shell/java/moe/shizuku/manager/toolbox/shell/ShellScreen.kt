@@ -125,8 +125,8 @@ import moe.shizuku.manager.ui.component.IconMenu
 import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.NameDialog
 import moe.shizuku.manager.ui.component.PillButtonQuiet
-import moe.shizuku.manager.ui.component.WithTooltip
 import moe.shizuku.manager.ui.component.ScreenTopBar
+import moe.shizuku.manager.ui.component.WithTooltip
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.stripHtmlTags
 import moe.shizuku.manager.ui.theme.LocalWatch
@@ -658,7 +658,7 @@ private fun ColumnScope.OutputLog(state: ShellState, listState: LazyListState, m
                         scope.launch {
                             if (state.lines.isNotEmpty()) listState.animateScrollToItem(state.lines.lastIndex)
                         }
-                    },
+                    }
                 ) {
                     Icon(
                         Icons.Rounded.KeyboardDoubleArrowDown,

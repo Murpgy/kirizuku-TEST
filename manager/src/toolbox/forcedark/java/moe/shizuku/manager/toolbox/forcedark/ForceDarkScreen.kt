@@ -6,8 +6,6 @@ import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,7 +19,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -180,7 +177,15 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
         )
 
     val shown =
-        remember(state.apps, state.forced, state.loadedForced, state.query, filter.value, sort.order, sort.keepInPlace) {
+        remember(
+            state.apps,
+            state.forced,
+            state.loadedForced,
+            state.query,
+            filter.value,
+            sort.order,
+            sort.keepInPlace,
+        ) {
             state.shownApps(sort, filter, pm)
         }
 

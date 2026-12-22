@@ -1,7 +1,6 @@
 <resources>
     <string name="tab_install">App installer</string>
     <string name="install_no_file">No package chosen</string>
-    <string name="install_choose">Choose</string>
     <string name="install_add">Add</string>
     <string name="install_cancel">Cancel</string>
     <string name="install_unread">Could not read: %1$s</string>

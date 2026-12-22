@@ -50,8 +50,7 @@ fun WithTooltip(
     placement: TooltipPlacement = TooltipPlacement.Above,
     content: @Composable () -> Unit,
 ) {
-    val position =
-        if (placement == TooltipPlacement.Below) TooltipAnchorPosition.Below else TooltipAnchorPosition.Above
+    val position = if (placement == TooltipPlacement.Below) TooltipAnchorPosition.Below else TooltipAnchorPosition.Above
     Box(modifier = modifier) {
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(position),

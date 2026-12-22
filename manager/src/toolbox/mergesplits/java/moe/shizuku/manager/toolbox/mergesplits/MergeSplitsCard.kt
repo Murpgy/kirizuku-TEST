@@ -1,10 +1,12 @@
 package moe.shizuku.manager.toolbox.mergesplits
 
 import android.content.Context
+import android.net.Uri
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,10 +49,10 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MergeSplitsCard(archive: File, displayName: String) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val device = remember(context) { DeviceProfile.current(context) }
 
@@ -74,32 +77,19 @@ internal fun MergeSplitsCard(archive: File, displayName: String) {
         ) { uri ->
             if (uri == null) return@rememberLauncherForActivityResult
             val chosen = selected
-            val workDir = File(context.cacheDir, "split-merge-${System.currentTimeMillis()}")
-            val mergedFile = File(context.cacheDir, "merged-${System.currentTimeMillis()}.apk")
             stage = MergeStage.Extracting
             scope.launch {
                 val error =
                     try {
-                        withContext(Dispatchers.IO) {
-                            SplitMerger.merge(archive, chosen, mergedFile, workDir) { next ->
-                                stage = next
-                            }
-                            writeToUri(context, uri, mergedFile)
-                        }
-                        null
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        e.message ?: e.javaClass.simpleName
+                        saveMerged(context, archive, chosen, uri) { next -> stage = next }
                     } finally {
-                        mergedFile.delete()
                         stage = null
                     }
                 val message =
                     if (error == null) {
-                        context.getString(R.string.install_merge_done)
+                        resources.getString(R.string.install_merge_done)
                     } else {
-                        context.getString(R.string.install_merge_failed, error)
+                        resources.getString(R.string.install_merge_failed, error)
                     }
                 Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             }
@@ -120,24 +110,17 @@ internal fun MergeSplitsCard(archive: File, displayName: String) {
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = mode == MergeMode.DeviceOnly,
-                    enabled = !busy,
-                    onClick = {
-                        mode = MergeMode.DeviceOnly
-                        selected = SplitMerger.defaultSelection(splits, MergeMode.DeviceOnly)
-                    },
-                    label = { Text(stringResource(R.string.install_merge_mode_device)) },
-                )
-                FilterChip(
-                    selected = mode == MergeMode.Universal,
-                    enabled = !busy,
-                    onClick = {
-                        mode = MergeMode.Universal
-                        selected = SplitMerger.defaultSelection(splits, MergeMode.Universal)
-                    },
-                    label = { Text(stringResource(R.string.install_merge_mode_universal)) },
-                )
+                MergeMode.entries.forEach { choice ->
+                    FilterChip(
+                        selected = mode == choice,
+                        enabled = !busy,
+                        onClick = {
+                            mode = choice
+                            selected = SplitMerger.defaultSelection(splits, choice)
+                        },
+                        label = { Text(stringResource(mergeModeLabel(choice))) },
+                    )
+                }
             }
 
             Row(
@@ -160,63 +143,16 @@ internal fun MergeSplitsCard(archive: File, displayName: String) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     splits.forEach { split ->
                         val checked = split.name in selected
-                        val sizeText = Formatter.formatShortFileSize(context, split.sizeBytes)
-                        val note =
-                            when {
-                                split.isBase -> stringResource(R.string.install_merge_base)
-                                split.matchesDevice -> "$sizeText · ${stringResource(R.string.install_merge_device_match)}"
-                                else -> sizeText
-                            }
-                        Row(
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .clickable(enabled = !busy && !split.isBase) {
-                                        selected = if (checked) selected - split.name else selected + split.name
-                                    }
-                                    .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = checked,
-                                enabled = !busy && !split.isBase,
-                                onCheckedChange = null,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = split.name.substringAfterLast('/'),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = note,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                        SplitRow(split, checked, enabled = !busy && !split.isBase) {
+                            selected = if (checked) selected - split.name else selected + split.name
                         }
                     }
                 }
             }
 
-            if (busy) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LoadingIndicator()
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        stringResource(
-                            when (stage) {
-                                MergeStage.Extracting -> R.string.install_merge_extracting
-                                MergeStage.Merging -> R.string.install_merge_merging
-                                MergeStage.Signing -> R.string.install_merge_signing
-                                null -> R.string.install_merge_merging
-                            }
-                        )
-                    )
-                }
+            val current = stage
+            if (current != null) {
+                MergeProgress(current)
             } else {
                 PillButton(
                     modifier = Modifier.fillMaxWidth(),
@@ -230,7 +166,90 @@ internal fun MergeSplitsCard(archive: File, displayName: String) {
     }
 }
 
-private fun writeToUri(context: Context, uri: android.net.Uri, source: File) {
+@StringRes
+private fun mergeModeLabel(mode: MergeMode): Int =
+    when (mode) {
+        MergeMode.DeviceOnly -> R.string.install_merge_mode_device
+        MergeMode.Universal -> R.string.install_merge_mode_universal
+    }
+
+@Composable
+private fun SplitRow(split: SplitEntry, checked: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+    val sizeText = Formatter.formatShortFileSize(LocalContext.current, split.sizeBytes)
+    val note =
+        when {
+            split.isBase -> stringResource(R.string.install_merge_base)
+            split.matchesDevice -> "$sizeText · ${stringResource(R.string.install_merge_device_match)}"
+            else -> sizeText
+        }
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onToggle).padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, enabled = enabled, onCheckedChange = null)
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = split.name.substringAfterLast('/'),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MergeProgress(stage: MergeStage) {
+    val label =
+        when (stage) {
+            MergeStage.Extracting -> R.string.install_merge_extracting
+            MergeStage.Merging -> R.string.install_merge_merging
+            MergeStage.Signing -> R.string.install_merge_signing
+        }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        LoadingIndicator()
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(stringResource(label))
+    }
+}
+
+/** Merges [chosen] into one APK and writes it to [uri]; answers why it failed, or null. */
+// The APK library throws unchecked exceptions on a broken split; whatever it was is shown to the user.
+@Suppress("TooGenericExceptionCaught")
+private suspend fun saveMerged(
+    context: Context,
+    archive: File,
+    chosen: Set<String>,
+    uri: Uri,
+    onStage: (MergeStage) -> Unit,
+): String? {
+    val stamp = System.currentTimeMillis()
+    val mergedFile = File(context.cacheDir, "merged-$stamp.apk")
+    return try {
+        withContext(Dispatchers.IO) {
+            SplitMerger.merge(archive, chosen, mergedFile, File(context.cacheDir, "split-merge-$stamp"), onStage)
+            writeToUri(context, uri, mergedFile)
+        }
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        e.message ?: e.javaClass.simpleName
+    } finally {
+        mergedFile.delete()
+    }
+}
+
+private fun writeToUri(context: Context, uri: Uri, source: File) {
     val output = context.contentResolver.openOutputStream(uri) ?: error("Could not open output file")
     output.use { out -> source.inputStream().use { input -> input.copyTo(out) } }
 }
