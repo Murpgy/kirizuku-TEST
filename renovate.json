@@ -21,6 +21,7 @@
   "git-submodules": {
     "enabled": true
   },
+  "cloneSubmodules": true,
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": [
@@ -71,6 +72,14 @@
         "**/rust-toolchain.toml"
       ],
       "enabled": false
+    },
+    {
+      "description": "git-refs has no release timestamps, so the cooldown would hold BoringSSL updates forever",
+      "matchDepNames": [
+        "boringssl",
+        "google/boringssl"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
       "description": "Group all non-major updates into one PR",
