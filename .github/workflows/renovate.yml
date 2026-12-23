@@ -32,4 +32,4 @@ jobs:
           renovate-version: latest
         env:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
-          LOG_LEVEL: info
+          LOG_LEVEL: debug
