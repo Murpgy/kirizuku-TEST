@@ -74,8 +74,9 @@
       "enabled": false
     },
     {
-      "description": "git-refs has no release timestamps, so the cooldown would hold BoringSSL updates forever",
+      "description": "git-refs has no release timestamps, so the cooldown would hold these updates forever",
       "matchDepNames": [
+        "api",
         "boringssl",
         "google/boringssl"
       ],
