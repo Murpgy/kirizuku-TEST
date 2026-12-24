@@ -51,8 +51,8 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: Android SDK packages
-        uses: android-actions/setup-android@v3
+      # Runners ship cmdline-tools preinstalled; sdkmanager directly (setup-android@v3
+      # still tries to install the removed legacy 'tools' package and fails on new images).
       - name: Install pinned SDK packages
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
