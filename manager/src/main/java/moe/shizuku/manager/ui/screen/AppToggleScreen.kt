@@ -649,8 +649,11 @@ private fun ToggleRow(state: ToggleListState, pi: PackageInfo) {
                     AppRowLine(pi.packageName) {
                         if (!watch) RowExtras(state, pi, slot, isBlocked)
                     }
-                    if (!watch && mobileOnly != null && mobileOnly.isSupported() && (isBlocked || isMobileOnly)) {
-                        FirewallScopeRow(state, mobileOnly, slot, isMobileOnly)
+                    if (!watch && mobileOnly != null) {
+                        val activeScope = mobileOnly.isSupported() && (isBlocked || isMobileOnly)
+                        if (activeScope) {
+                            FirewallScopeRow(state, mobileOnly, slot, isMobileOnly)
+                        }
                     }
                 }
             },

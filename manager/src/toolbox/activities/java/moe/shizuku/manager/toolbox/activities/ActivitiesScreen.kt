@@ -62,10 +62,10 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.ui.component.ActivityStatusLabels
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
+import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.BarNavigation
 import moe.shizuku.manager.ui.component.BarSearchToggle
 import moe.shizuku.manager.ui.component.BarTitle
-import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.IconAction
 import moe.shizuku.manager.ui.component.ListSearch
@@ -464,7 +464,7 @@ private fun ActivitiesActions(state: ActivitiesState) {
                         R.string.intent_send_broadcast
                     } else {
                         R.string.start
-                    }
+                    },
                 ),
             onClick = state::send,
         )
@@ -520,8 +520,8 @@ private fun ActivitiesLists(state: ActivitiesState, filter: ListFilterState<Pack
                                 query.isNotBlank() -> R.string.apps_no_match
                                 onApps -> R.string.apps_empty
                                 else -> R.string.activities_empty
-                            }
-                        )
+                            },
+                        ),
                     )
             }
         },

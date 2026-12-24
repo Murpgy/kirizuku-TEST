@@ -59,8 +59,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -288,7 +288,10 @@ fun ManageScreen(
 
     val shown =
         remember(state.apps, state.query, sort.order, filter.value, state.launcherless, state.pinned) {
-            filterAndSortApps(state.apps, filter, state.query, sort, state.pinned, pm)
+            filterAndSortApps(
+                state.apps,
+                AppQuery(filter = filter, query = state.query, sort = sort, pinned = state.pinned, pm = pm),
+            )
         }
 
     val opened = open
@@ -320,7 +323,7 @@ fun ManageScreen(
         if (state.selection.active && tab == ManageTab.APPS) {
             ManageSelectionBar(state, shown.map { it.app })
         } else {
-            ManageTopBar(state, sort, filter, tab, opQuery, onOpQueryChange = { opQuery = it }, onBack = onBack)
+            ManageTopBar(state, sort, filter, tab, onOpQueryChange = { opQuery = it }, onBack = onBack)
         }
 
         if (!state.selection.active) {
@@ -435,7 +438,6 @@ private fun ManageTopBar(
     sort: AppSortState,
     filter: ListFilterState<AppCopy>,
     tab: ManageTab,
-    opQuery: String,
     onOpQueryChange: (String) -> Unit,
     onBack: (() -> Unit)?,
 ) {
@@ -459,34 +461,35 @@ private fun ManageTopBar(
     )
 }
 
-private fun filterAndSortApps(
-    apps: List<AppCopy>,
-    filter: ListFilterState<AppCopy>,
-    query: String,
-    sort: AppSortState,
-    pinned: Set<UserPackage>,
-    pm: PackageManager,
-    loadedModes: Map<UserPackage, OpMode>? = null,
-): List<AppCopy> {
-    val byFilter = apps.filter(filter::matches)
-    val trimmed = query.trim()
+private data class AppQuery(
+    val filter: ListFilterState<AppCopy>,
+    val query: String,
+    val sort: AppSortState,
+    val pinned: Set<UserPackage>,
+    val pm: PackageManager,
+    val loadedModes: Map<UserPackage, OpMode>? = null,
+)
+
+private fun filterAndSortApps(apps: List<AppCopy>, q: AppQuery): List<AppCopy> {
+    val byFilter = apps.filter(q.filter::matches)
+    val trimmed = q.query.trim()
     val filtered =
         if (trimmed.isBlank()) {
             byFilter
         } else {
             byFilter.filter {
-                appLabel(pm, it.info).contains(trimmed, ignoreCase = true) ||
+                appLabel(q.pm, it.info).contains(trimmed, ignoreCase = true) ||
                     it.app.packageName.contains(trimmed, ignoreCase = true)
             }
         }
-    val ordered = filtered.sortedForDisplay(sort.order, AppCopy::info) { appLabel(pm, it.info) }
+    val ordered = filtered.sortedForDisplay(q.sort.order, AppCopy::info) { appLabel(q.pm, it.info) }
     val byMode =
-        if (loadedModes != null) {
-            ordered.sortedBy { (loadedModes[it.app] ?: OpMode.DEFAULT) == OpMode.DEFAULT }
+        if (q.loadedModes != null) {
+            ordered.sortedBy { (q.loadedModes[it.app] ?: OpMode.DEFAULT) == OpMode.DEFAULT }
         } else {
             ordered
         }
-    return byMode.sortedBy { it.app !in pinned }
+    return byMode.sortedBy { it.app !in q.pinned }
 }
 
 private fun opIcon(name: String): ImageVector =
@@ -518,17 +521,16 @@ private fun OpsList(
     onOpen: (AppOpChoice) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val configuration = LocalConfiguration.current
+    val resources = LocalResources.current
     val trimmed = query.trim()
     val shown =
-        remember(trimmed, configuration) {
+        remember(trimmed, resources) {
             if (trimmed.isBlank()) {
                 APP_OPS
             } else {
                 APP_OPS.filter { choice ->
-                    context.getString(choice.label).contains(trimmed, ignoreCase = true) ||
-                        context.getString(choice.note).contains(trimmed, ignoreCase = true) ||
+                    resources.getString(choice.label).contains(trimmed, ignoreCase = true) ||
+                        resources.getString(choice.note).contains(trimmed, ignoreCase = true) ||
                         choice.name.contains(trimmed, ignoreCase = true)
                 }
             }
@@ -653,7 +655,17 @@ private fun OpAppsScreen(
 
     val shown =
         remember(state.apps, query, sort.order, filter.value, state.launcherless, state.pinned, loadedModes) {
-            filterAndSortApps(state.apps, filter, query, sort, state.pinned, pm, loadedModes)
+            filterAndSortApps(
+                state.apps,
+                AppQuery(
+                    filter = filter,
+                    query = query,
+                    sort = sort,
+                    pinned = state.pinned,
+                    pm = pm,
+                    loadedModes = loadedModes,
+                ),
+            )
         }
 
     fun setMode(app: UserPackage, mode: OpMode) {
@@ -661,38 +673,27 @@ private fun OpAppsScreen(
         if (prev == mode) return
         val seq = (requestSeq[app] ?: 0) + 1
         requestSeq[app] = seq
-        modes = if (mode == OpMode.DEFAULT) modes - app else modes + (app to mode)
+        modes = withOpMode(modes, app, mode)
         scope.launch {
-            val ok =
-                try {
-                    withContext(Dispatchers.IO) { AppOps.setOp(app, choice.name, mode) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    false
-                }
+            val ok = writeOpSafely(app, choice.name, mode)
             if (!ok && requestSeq[app] == seq) {
-                modes = if (prev == OpMode.DEFAULT) modes - app else modes + (app to prev)
+                modes = withOpMode(modes, app, prev)
                 Toast.makeText(context, R.string.app_action_failed, Toast.LENGTH_SHORT).show()
             }
         }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ScreenTopBar(
-            BarTitle.Text(stringResource(choice.label), choice.name),
-            navigation = BarNavigation.Back(onBack),
-            watchSearch =
-                BarSearchToggle(
-                    open = searchOpen,
-                    onOpenChange = {
-                        searchOpen = it
-                        if (!it) query = ""
-                    },
-                    contentDescription = stringResource(R.string.search_apps),
-                ),
-            filter = { FilterButton(filter) },
-            display = { AppDisplayButton(sort) },
+        OpAppsTopBar(
+            choice = choice,
+            filter = filter,
+            sort = sort,
+            searchOpen = searchOpen,
+            onSearchOpenChange = {
+                searchOpen = it
+                if (!it) query = ""
+            },
+            onBack = onBack,
         )
 
         FilterPills(filter)
@@ -712,75 +713,155 @@ private fun OpAppsScreen(
             )
         }
 
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            val listState = rememberLazyListState()
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomPadding),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(shown, key = { it.app.rowKey() }) { copy ->
-                    val (app, pi) = copy
-                    val removed = pi.applicationInfo == null
-                    val current = modes[app] ?: OpMode.DEFAULT
-                    SelectionCard(selected = false) {
-                        SegmentedListItem(
-                            focusableOnTelevision = false,
-                            leadingContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    PinAppButton(app in state.pinned, onClick = { state.togglePin(app) })
-                                    if (removed) Box(modifier = Modifier.padding(20.dp)) else AppIcon(pi)
-                                }
-                            },
-                            headlineContent = { Text(appLabel(pm, pi)) },
-                            supportingContent = {
-                                Column {
-                                    AppRowLine(app.packageName) {
-                                        AppStatusChips(
-                                            pi,
-                                            hidden = pi.packageName in state.launcherless,
-                                            removed = removed,
-                                        )
-                                    }
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.padding(top = 4.dp),
-                                    ) {
-                                        OpMode.entries.forEach { mode ->
-                                            FilterChip(
-                                                selected = current == mode,
-                                                enabled = running,
-                                                onClick = { setMode(app, mode) },
-                                                label = { Text(opModeLabel(mode)) },
-                                            )
-                                        }
-                                    }
-                                }
-                            },
-                            centerSlots = true,
-                        )
-                    }
-                }
-            }
-
-            if (shown.isEmpty()) {
-                if (loading) {
-                    LoadingMessage()
-                } else {
-                    EmptyMessage(stringResource(emptyManageRes(query, filter.value)))
-                }
-            }
-
-            ScrollToTopButton(
-                listState = listState,
-                bottomPadding = bottomPadding,
-                modifier = Modifier.align(Alignment.BottomEnd),
-            )
-        }
+        OpAppsList(
+            shown = shown,
+            modes = modes,
+            pinned = state.pinned,
+            launcherless = state.launcherless,
+            running = running,
+            loading = loading,
+            emptyRes = emptyManageRes(query, filter.value),
+            bottomPadding = bottomPadding,
+            onTogglePin = { state.togglePin(it) },
+            onSelectMode = ::setMode,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        )
     }
 
     FilterSheet(filter, state.apps)
+}
+
+private fun withOpMode(modes: Map<UserPackage, OpMode>, app: UserPackage, mode: OpMode): Map<UserPackage, OpMode> =
+    if (mode == OpMode.DEFAULT) modes - app else modes + (app to mode)
+
+private suspend fun writeOpSafely(app: UserPackage, opName: String, mode: OpMode): Boolean =
+    try {
+        withContext(Dispatchers.IO) { AppOps.setOp(app, opName, mode) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: IllegalStateException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+
+@Composable
+private fun OpAppsTopBar(
+    choice: AppOpChoice,
+    filter: ListFilterState<AppCopy>,
+    sort: AppSortState,
+    searchOpen: Boolean,
+    onSearchOpenChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    ScreenTopBar(
+        BarTitle.Text(stringResource(choice.label), choice.name),
+        navigation = BarNavigation.Back(onBack),
+        watchSearch =
+            BarSearchToggle(
+                open = searchOpen,
+                onOpenChange = onSearchOpenChange,
+                contentDescription = stringResource(R.string.search_apps),
+            ),
+        filter = { FilterButton(filter) },
+        display = { AppDisplayButton(sort) },
+    )
+}
+
+@Composable
+private fun OpAppsList(
+    shown: List<AppCopy>,
+    modes: Map<UserPackage, OpMode>,
+    pinned: Set<UserPackage>,
+    launcherless: Set<String>,
+    running: Boolean,
+    loading: Boolean,
+    @StringRes emptyRes: Int,
+    bottomPadding: Dp,
+    onTogglePin: (UserPackage) -> Unit,
+    onSelectMode: (UserPackage, OpMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        val listState = rememberLazyListState()
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(shown, key = { it.app.rowKey() }) { copy ->
+                OpAppRow(
+                    copy = copy,
+                    current = modes[copy.app] ?: OpMode.DEFAULT,
+                    pinned = copy.app in pinned,
+                    hidden = copy.app.packageName in launcherless,
+                    running = running,
+                    onTogglePin = { onTogglePin(copy.app) },
+                    onSelectMode = { mode -> onSelectMode(copy.app, mode) },
+                )
+            }
+        }
+
+        if (shown.isEmpty()) {
+            if (loading) LoadingMessage() else EmptyMessage(stringResource(emptyRes))
+        }
+
+        ScrollToTopButton(
+            listState = listState,
+            bottomPadding = bottomPadding,
+            modifier = Modifier.align(Alignment.BottomEnd),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OpAppRow(
+    copy: AppCopy,
+    current: OpMode,
+    pinned: Boolean,
+    hidden: Boolean,
+    running: Boolean,
+    onTogglePin: () -> Unit,
+    onSelectMode: (OpMode) -> Unit,
+) {
+    val pm = LocalContext.current.packageManager
+    val (app, pi) = copy
+    val removed = pi.applicationInfo == null
+    SelectionCard(selected = false) {
+        SegmentedListItem(
+            focusableOnTelevision = false,
+            leadingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PinAppButton(pinned, onClick = onTogglePin)
+                    if (removed) Box(modifier = Modifier.padding(20.dp)) else AppIcon(pi)
+                }
+            },
+            headlineContent = { Text(appLabel(pm, pi)) },
+            supportingContent = {
+                Column {
+                    AppRowLine(app.packageName) {
+                        AppStatusChips(pi, hidden = hidden, removed = removed)
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        OpMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = current == mode,
+                                enabled = running,
+                                onClick = { onSelectMode(mode) },
+                                label = { Text(opModeLabel(mode)) },
+                            )
+                        }
+                    }
+                }
+            },
+            centerSlots = true,
+        )
+    }
 }
 
 @Composable
@@ -947,14 +1028,14 @@ private fun BulkConfirmDialog(
                     stringResource(
                         R.string.manage_bulk_confirm_op,
                         stringResource(request.choice.label),
-                    )
+                    ),
             )
             Text(
                 text =
                     stringResource(
                         R.string.manage_bulk_confirm_mode,
                         opModeLabel(request.mode),
-                    )
+                    ),
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -1093,7 +1174,7 @@ private fun BulkResultDialog(report: BulkReport, onDismiss: () -> Unit) {
                                     R.string.manage_bulk_result_changed
                                 } else {
                                     R.string.manage_bulk_result_failed
-                                }
+                                },
                             ),
                         style = MaterialTheme.typography.labelLarge,
                         color =
@@ -1125,5 +1206,5 @@ private fun opModeLabel(mode: OpMode): String =
             ALLOW -> R.string.allow
             IGNORE -> R.string.app_op_mode_ignore
             DENY -> R.string.deny
-        }
+        },
     )

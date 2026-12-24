@@ -32,13 +32,12 @@ data class DeviceProfile(
             val abis = Build.SUPPORTED_ABIS.map { it.replace('-', '_').lowercase() }
             val densityBucket = densityBucketFor(context.resources.displayMetrics.densityDpi)
             val locales = context.resources.configuration.locales
-            val languages =
-                buildSet {
-                    for (i in 0 until locales.size()) {
-                        val lang = locales.get(i).language.lowercase()
-                        if (lang.isNotEmpty()) add(lang)
-                    }
+            val languages = buildSet {
+                for (i in 0 until locales.size()) {
+                    val lang = locales.get(i).language.lowercase()
+                    if (lang.isNotEmpty()) add(lang)
                 }
+            }
             return DeviceProfile(abis = abis, densityBucket = densityBucket, languages = languages)
         }
 
@@ -88,19 +87,17 @@ object SplitMerger {
                     .toList()
             val presentAbis = raw.mapNotNullTo(HashSet()) { (name, _) -> abiQualifier(name) }
             val preferredAbi = device.abis.firstOrNull { it in presentAbis }
-            val effectiveDevice =
-                if (preferredAbi != null) device.copy(abis = listOf(preferredAbi)) else device
-            val entries =
-                raw.map { (name, size) ->
-                    val baseName = name.substringAfterLast('/')
-                    val isBase = isBaseApk(baseName)
-                    SplitEntry(
-                        name = name,
-                        sizeBytes = size,
-                        isBase = isBase,
-                        matchesDevice = isBase || matchesDevice(baseName, effectiveDevice),
-                    )
-                }
+            val effectiveDevice = if (preferredAbi != null) device.copy(abis = listOf(preferredAbi)) else device
+            val entries = raw.map { (name, size) ->
+                val baseName = name.substringAfterLast('/')
+                val isBase = isBaseApk(baseName)
+                SplitEntry(
+                    name = name,
+                    sizeBytes = size,
+                    isBase = isBase,
+                    matchesDevice = isBase || matchesDevice(baseName, effectiveDevice),
+                )
+            }
             return entries.sortedWith(compareByDescending<SplitEntry> { it.isBase }.thenBy { it.name.lowercase() })
         }
     }
@@ -135,13 +132,16 @@ object SplitMerger {
             when {
                 stem.startsWith("split_config.") -> stem.removePrefix("split_config.")
                 stem.startsWith("config.") -> stem.removePrefix("config.")
-                else -> return true
+                else -> null
             }
-        val normalized = qualifier.replace('-', '_')
-        if (normalized in KNOWN_ABIS) return normalized in device.abis
-        if (normalized in KNOWN_DENSITIES) return normalized == device.densityBucket || normalized == "nodpi"
-        if (LANG_TOKEN.matches(normalized)) return normalized.substringBefore("_r") in device.languages
-        return true
+        val normalized = qualifier?.replace('-', '_')
+        return when {
+            normalized == null -> true
+            normalized in KNOWN_ABIS -> normalized in device.abis
+            normalized in KNOWN_DENSITIES -> normalized == device.densityBucket || normalized == "nodpi"
+            LANG_TOKEN.matches(normalized) -> normalized.substringBefore("_r") in device.languages
+            else -> true
+        }
     }
 
     fun merge(
@@ -158,24 +158,7 @@ object SplitMerger {
 
         try {
             onStage(MergeStage.Extracting)
-            val canonicalRoot = splitDir.canonicalFile
-            var extracted = 0
-            ZipFile(archive).use { zip ->
-                val entries = zip.entries()
-                while (entries.hasMoreElements()) {
-                    val entry = entries.nextElement()
-                    if (entry.isDirectory || entry.name !in selectedNames) continue
-                    val targetName = entry.name.substringAfterLast('/')
-                    val dest = File(splitDir, targetName).canonicalFile
-                    if (!dest.path.startsWith(canonicalRoot.path + File.separator)) {
-                        throw IOException("Refusing unsafe zip entry: ${entry.name}")
-                    }
-                    zip.getInputStream(entry).use { input ->
-                        dest.outputStream().use { output -> input.copyTo(output) }
-                    }
-                    extracted++
-                }
-            }
+            val extracted = extractSelectedSplits(archive, selectedNames, splitDir)
             if (extracted == 0) throw IOException("No split APKs selected")
 
             onStage(MergeStage.Merging)
@@ -193,6 +176,28 @@ object SplitMerger {
         } finally {
             workDir.deleteRecursively()
         }
+    }
+
+    private fun extractSelectedSplits(archive: File, selectedNames: Set<String>, splitDir: File): Int {
+        val canonicalRoot = splitDir.canonicalFile
+        ZipFile(archive).use { zip ->
+            val chosen = zip.entries().asSequence().filter { !it.isDirectory && it.name in selectedNames }.toList()
+            chosen.forEach { entry -> copyZipEntry(zip, entry, splitDir, canonicalRoot) }
+            return chosen.size
+        }
+    }
+
+    private fun copyZipEntry(
+        zip: ZipFile,
+        entry: java.util.zip.ZipEntry,
+        splitDir: File,
+        canonicalRoot: File,
+    ) {
+        val dest = File(splitDir, entry.name.substringAfterLast('/')).canonicalFile
+        require(dest.path.startsWith(canonicalRoot.path + File.separator)) {
+            "Refusing unsafe zip entry: ${entry.name}"
+        }
+        zip.getInputStream(entry).use { input -> dest.outputStream().use { output -> input.copyTo(output) } }
     }
 
     private fun stripSplitMetadata(manifest: AndroidManifestBlock) {

@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -66,13 +67,14 @@ fun MergeSplitsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         withContext(Dispatchers.IO) { copyToCache(context, uri) }
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (e: Exception) {
-                        Toast.makeText(
-                                context,
-                                context.getString(R.string.install_merge_failed, e.message ?: e.javaClass.simpleName),
-                                Toast.LENGTH_LONG,
-                            )
-                            .show()
+                    } catch (e: IOException) {
+                        showMergeError(context, e)
+                        return@launch
+                    } catch (e: IllegalStateException) {
+                        showMergeError(context, e)
+                        return@launch
+                    } catch (e: SecurityException) {
+                        showMergeError(context, e)
                         return@launch
                     }
                 chosen?.file?.delete()
@@ -109,7 +111,7 @@ fun MergeSplitsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         },
                         trailingContent = {
                             PillButton(onClick = { picker.launch(arrayOf("*/*")) }) {
-                                Text(stringResource(R.string.merge_splits_choose))
+                                Text(stringResource(R.string.choose))
                             }
                         },
                         centerSlots = true,
@@ -127,12 +129,19 @@ fun MergeSplitsScreen(bottomPadding: Dp, onBack: () -> Unit) {
     }
 }
 
+private fun showMergeError(context: Context, error: Throwable) {
+    Toast.makeText(
+            context,
+            context.getString(R.string.install_merge_failed, error.message ?: error.javaClass.simpleName),
+            Toast.LENGTH_LONG,
+        )
+        .show()
+}
+
 private fun queryDisplayName(context: Context, uri: Uri): String =
-    context.contentResolver
-        .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-        ?: uri.lastPathSegment
-        ?: "bundle.apks"
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+    } ?: uri.lastPathSegment ?: "bundle.apks"
 
 private fun copyToCache(context: Context, uri: Uri): File {
     val dest = File(context.cacheDir, "split-input-${System.currentTimeMillis()}.apks")

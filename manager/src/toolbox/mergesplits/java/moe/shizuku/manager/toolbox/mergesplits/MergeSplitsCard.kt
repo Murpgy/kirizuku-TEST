@@ -34,10 +34,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
+import java.io.IOException
+import java.security.GeneralSecurityException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,6 +53,7 @@ import moe.shizuku.manager.ui.component.SegmentedCard
 @Composable
 internal fun MergeSplitsCard(archive: File, displayName: String) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val device = remember(context) { DeviceProfile.current(context) }
 
@@ -70,36 +74,26 @@ internal fun MergeSplitsCard(archive: File, displayName: String) {
 
     val saveLauncher =
         rememberLauncherForActivityResult(
-            ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")
+            ActivityResultContracts.CreateDocument("application/vnd.android.package-archive"),
         ) { uri ->
             if (uri == null) return@rememberLauncherForActivityResult
             val chosen = selected
-            val workDir = File(context.cacheDir, "split-merge-${System.currentTimeMillis()}")
-            val mergedFile = File(context.cacheDir, "merged-${System.currentTimeMillis()}.apk")
             stage = MergeStage.Extracting
             scope.launch {
                 val error =
-                    try {
-                        withContext(Dispatchers.IO) {
-                            SplitMerger.merge(archive, chosen, mergedFile, workDir) { next ->
-                                stage = next
-                            }
-                            writeToUri(context, uri, mergedFile)
-                        }
-                        null
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        e.message ?: e.javaClass.simpleName
-                    } finally {
-                        mergedFile.delete()
-                        stage = null
-                    }
+                    runMergeAndSave(
+                        context = context,
+                        archive = archive,
+                        chosen = chosen,
+                        uri = uri,
+                        onStage = { stage = it },
+                    )
+                stage = null
                 val message =
                     if (error == null) {
-                        context.getString(R.string.install_merge_done)
+                        resources.getString(R.string.install_merge_done)
                     } else {
-                        context.getString(R.string.install_merge_failed, error)
+                        resources.getString(R.string.install_merge_failed, error)
                     }
                 Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             }
@@ -157,66 +151,17 @@ internal fun MergeSplitsCard(archive: File, displayName: String) {
             }
 
             if (advancedOpen) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    splits.forEach { split ->
-                        val checked = split.name in selected
-                        val sizeText = Formatter.formatShortFileSize(context, split.sizeBytes)
-                        val note =
-                            when {
-                                split.isBase -> stringResource(R.string.install_merge_base)
-                                split.matchesDevice -> "$sizeText · ${stringResource(R.string.install_merge_device_match)}"
-                                else -> sizeText
-                            }
-                        Row(
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .clickable(enabled = !busy && !split.isBase) {
-                                        selected = if (checked) selected - split.name else selected + split.name
-                                    }
-                                    .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = checked,
-                                enabled = !busy && !split.isBase,
-                                onCheckedChange = null,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = split.name.substringAfterLast('/'),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = note,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
+                SplitSelectionList(
+                    splits = splits,
+                    selected = selected,
+                    busy = busy,
+                    onToggle = { name, checked -> selected = if (checked) selected - name else selected + name },
+                )
             }
 
-            if (busy) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LoadingIndicator()
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        stringResource(
-                            when (stage) {
-                                MergeStage.Extracting -> R.string.install_merge_extracting
-                                MergeStage.Merging -> R.string.install_merge_merging
-                                MergeStage.Signing -> R.string.install_merge_signing
-                                null -> R.string.install_merge_merging
-                            }
-                        )
-                    )
-                }
+            val currentStage = stage
+            if (currentStage != null) {
+                MergeProgressRow(currentStage)
             } else {
                 PillButton(
                     modifier = Modifier.fillMaxWidth(),
@@ -227,6 +172,105 @@ internal fun MergeSplitsCard(archive: File, displayName: String) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SplitSelectionList(
+    splits: List<SplitEntry>,
+    selected: Set<String>,
+    busy: Boolean,
+    onToggle: (String, Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        splits.forEach { split ->
+            val checked = split.name in selected
+            val sizeText = Formatter.formatShortFileSize(context, split.sizeBytes)
+            val note =
+                when {
+                    split.isBase -> stringResource(R.string.install_merge_base)
+                    split.matchesDevice -> "$sizeText · ${stringResource(R.string.install_merge_device_match)}"
+                    else -> sizeText
+                }
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .clickable(enabled = !busy && !split.isBase) { onToggle(split.name, checked) }
+                        .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = checked,
+                    enabled = !busy && !split.isBase,
+                    onCheckedChange = null,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = split.name.substringAfterLast('/'),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MergeProgressRow(stage: MergeStage) {
+    val labelRes =
+        when (stage) {
+            MergeStage.Extracting -> R.string.install_merge_extracting
+            MergeStage.Merging -> R.string.install_merge_merging
+            MergeStage.Signing -> R.string.install_merge_signing
+        }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        LoadingIndicator()
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(stringResource(labelRes))
+    }
+}
+
+private suspend fun runMergeAndSave(
+    context: Context,
+    archive: File,
+    chosen: Set<String>,
+    uri: android.net.Uri,
+    onStage: (MergeStage) -> Unit,
+): String? {
+    val workDir = File(context.cacheDir, "split-merge-${System.currentTimeMillis()}")
+    val mergedFile = File(context.cacheDir, "merged-${System.currentTimeMillis()}.apk")
+    return try {
+        withContext(Dispatchers.IO) {
+            SplitMerger.merge(archive, chosen, mergedFile, workDir, onStage)
+            writeToUri(context, uri, mergedFile)
+        }
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: IOException) {
+        e.message ?: e.javaClass.simpleName
+    } catch (e: IllegalStateException) {
+        e.message ?: e.javaClass.simpleName
+    } catch (e: IllegalArgumentException) {
+        e.message ?: e.javaClass.simpleName
+    } catch (e: SecurityException) {
+        e.message ?: e.javaClass.simpleName
+    } catch (e: GeneralSecurityException) {
+        e.message ?: e.javaClass.simpleName
+    } finally {
+        mergedFile.delete()
     }
 }
 

@@ -713,6 +713,7 @@ Shizuku 会打开无线调试界面，打开系统的“与设备配对”对话
     <string name="dialog_requesting_legacy_message">&lt;b&gt;%1$s&lt;/b&gt; 支持现代 Shizuku，但它正在请求旧版 Shizuku。这可能是因为 Shizuku 没有运行。请在 kirizuku 中检查。&lt;p&gt;旧版 Shizuku 自 2019 年 3 月起已弃用。</string>
     <string name="dialog_requesting_legacy_button_open_shizuku">打开 kirizuku</string>
     <string name="app_ops">应用操作</string>
+    <string name="choose">选择</string>
     <string name="user">用户</string>
     <string name="app_row_user">用户 %1$d</string>
     <string name="user_chip_paused">%1$s · 已暂停</string>
