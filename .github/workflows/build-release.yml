@@ -29,6 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+          path: app
 
       - name: BoringSSL (pinned in flake.lock)
         uses: actions/checkout@v4
@@ -77,6 +78,7 @@ jobs:
           echo "BORINGSSL_SOURCE=$GITHUB_WORKSPACE/boringssl-src" >> "$GITHUB_ENV"
 
       - name: Signing config (optional, from secrets)
+        working-directory: ${{ github.workspace }}/app
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -96,6 +98,7 @@ jobs:
           EOF
 
       - name: Build release APK
+        working-directory: ${{ github.workspace }}/app
         run: ./gradlew :manager:assembleRelease --stacktrace
 
       - name: Upload APK
