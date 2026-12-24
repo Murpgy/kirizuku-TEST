@@ -464,7 +464,7 @@ private fun ActivitiesActions(state: ActivitiesState) {
                         R.string.intent_send_broadcast
                     } else {
                         R.string.start
-                    }
+                    },
                 ),
             onClick = state::send,
         )
@@ -520,8 +520,8 @@ private fun ActivitiesLists(state: ActivitiesState, filter: ListFilterState<Pack
                                 query.isNotBlank() -> R.string.apps_no_match
                                 onApps -> R.string.apps_empty
                                 else -> R.string.activities_empty
-                            }
-                        )
+                            },
+                        ),
                     )
             }
         },
