@@ -1,33 +1,43 @@
 package rikka.shizuku.server
 
-import com.google.gson.annotations.SerializedName
+import org.json.JSONArray
+import org.json.JSONObject
 import rikka.shizuku.protocol.PermissionFlags
 
-/** The server's saved permissions, as Gson reads and writes shizuku.json; the field names are the file's. */
+/** The server's saved permissions, serialized to and from shizuku.json; the field names are the file's. */
 class ShizukuConfig {
 
-    @field:SerializedName("version") var version: Int = LATEST_VERSION
+    var version: Int = LATEST_VERSION
 
-    /** Null only as Gson reads a file without it; [ShizukuConfigManager] fills it in on load. */
-    @field:SerializedName("packages") var packages: MutableList<PackageEntry>? = ArrayList()
+    var packages: MutableList<PackageEntry>? = ArrayList()
 
-    @field:SerializedName("access_paused") var accessPaused: Boolean = false
+    var accessPaused: Boolean = false
 
     /** [UserKind.wire]s; null (a file from before) serves [UserKind.SERVED_BY_DEFAULT]. */
-    @field:SerializedName("served_user_kinds") var servedUserKinds: List<String>? = null
+    var servedUserKinds: List<String>? = null
 
-    class PackageEntry(@field:SerializedName("uid") val uid: Int, @field:SerializedName("flags") var flags: Int) {
+    fun toJson(): JSONObject {
+        val root = JSONObject()
+        root.put("version", version)
+        root.put("access_paused", accessPaused)
+        servedUserKinds?.let { kinds -> root.put("served_user_kinds", JSONArray(kinds)) }
+        val entriesArray = JSONArray()
+        packages.orEmpty().forEach { entriesArray.put(it.toJson()) }
+        root.put("packages", entriesArray)
+        return root
+    }
 
-        /** Null only as Gson reads an entry without it; [ShizukuConfigManager] fills it in on load. */
-        @field:SerializedName("packages") var packages: MutableList<String>? = ArrayList()
+    class PackageEntry(val uid: Int, var flags: Int) {
 
-        @field:SerializedName("timed_deadline_elapsed_ms") var timedDeadlineElapsedMs: Long? = null
+        var packages: MutableList<String>? = ArrayList()
 
-        @field:SerializedName("timed_expires_at_wall_ms") var timedExpiresAtWallMs: Long? = null
+        var timedDeadlineElapsedMs: Long? = null
 
-        @field:SerializedName("timed_boot_id") var timedBootId: String? = null
+        var timedExpiresAtWallMs: Long? = null
 
-        @field:SerializedName("signer_sha256") var signerSha256: String? = null
+        var timedBootId: String? = null
+
+        var signerSha256: String? = null
 
         val isAllowed: Boolean
             get() = PermissionFlags.grantOf(flags) == Allowed
@@ -47,9 +57,67 @@ class ShizukuConfig {
 
         val isTimed: Boolean
             get() = persistedLease != null
+
+        fun toJson(): JSONObject {
+            val obj = JSONObject()
+            obj.put("uid", uid)
+            obj.put("flags", flags)
+            val names = JSONArray()
+            packages.orEmpty().forEach { names.put(it) }
+            obj.put("packages", names)
+            timedDeadlineElapsedMs?.let { obj.put("timed_deadline_elapsed_ms", it) }
+            timedExpiresAtWallMs?.let { obj.put("timed_expires_at_wall_ms", it) }
+            timedBootId?.let { obj.put("timed_boot_id", it) }
+            signerSha256?.let { obj.put("signer_sha256", it) }
+            return obj
+        }
+
+        companion object {
+            fun fromJson(obj: JSONObject): PackageEntry {
+                val entry = PackageEntry(obj.getInt("uid"), obj.optInt("flags", 0))
+                val pkgArray = obj.optJSONArray("packages")
+                entry.packages =
+                    if (pkgArray == null) {
+                        null
+                    } else {
+                        MutableList(pkgArray.length()) { index -> pkgArray.getString(index) }
+                    }
+                if (obj.has("timed_deadline_elapsed_ms") && !obj.isNull("timed_deadline_elapsed_ms")) {
+                    entry.timedDeadlineElapsedMs = obj.getLong("timed_deadline_elapsed_ms")
+                }
+                if (obj.has("timed_expires_at_wall_ms") && !obj.isNull("timed_expires_at_wall_ms")) {
+                    entry.timedExpiresAtWallMs = obj.getLong("timed_expires_at_wall_ms")
+                }
+                if (obj.has("timed_boot_id") && !obj.isNull("timed_boot_id")) {
+                    entry.timedBootId = obj.getString("timed_boot_id")
+                }
+                if (obj.has("signer_sha256") && !obj.isNull("signer_sha256")) {
+                    entry.signerSha256 = obj.getString("signer_sha256")
+                }
+                return entry
+            }
+        }
     }
 
     companion object {
         const val LATEST_VERSION = 2
+
+        fun fromJson(raw: String): ShizukuConfig {
+            val root = JSONObject(raw)
+            val cfg = ShizukuConfig()
+            cfg.version = root.optInt("version", LATEST_VERSION)
+            cfg.accessPaused = root.optBoolean("access_paused", false)
+            val kinds = root.optJSONArray("served_user_kinds")
+            cfg.servedUserKinds =
+                if (kinds == null) null else List(kinds.length()) { index -> kinds.getString(index) }
+            val pkgs = root.optJSONArray("packages")
+            cfg.packages =
+                if (pkgs == null) {
+                    null
+                } else {
+                    MutableList(pkgs.length()) { index -> PackageEntry.fromJson(pkgs.getJSONObject(index)) }
+                }
+            return cfg
+        }
     }
 }
