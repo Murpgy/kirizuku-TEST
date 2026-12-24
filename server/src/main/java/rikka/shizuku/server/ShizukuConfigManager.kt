@@ -8,12 +8,9 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.util.AtomicFile
-import com.google.gson.Gson
-import com.google.gson.GsonBuilder
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
-import java.io.InputStreamReader
 import java.util.concurrent.ConcurrentHashMap
 import kirizuku.log.Listing
 import kirizuku.log.Log
@@ -349,9 +346,6 @@ class ShizukuConfigManager(private val managerPackage: String?) {
     }
 
     private companion object {
-        val GSON_IN: Gson = GsonBuilder().create()
-        val GSON_OUT: Gson = GsonBuilder().setVersion(ShizukuConfig.LATEST_VERSION.toDouble()).create()
-
         const val WRITE_DELAY_MS = 10 * 1000L
 
         const val PERMISSIONS = PackageManager.GET_PERMISSIONS.toLong()
@@ -385,8 +379,10 @@ class ShizukuConfigManager(private val managerPackage: String?) {
                         expectedUid = Process.myUid(),
                     )
                 when (check) {
-                    ConfigFileCheck.Valid ->
-                        GSON_IN.fromJson(InputStreamReader(stream), ShizukuConfig::class.java) ?: ShizukuConfig()
+                    ConfigFileCheck.Valid -> {
+                        val raw = stream.bufferedReader().use { it.readText() }
+                        if (raw.isBlank()) ShizukuConfig() else ShizukuConfig.fromJson(raw)
+                    }
                     ConfigFileCheck.NotRegularFile,
                     is ConfigFileCheck.WrongOwner,
                     is ConfigFileCheck.UnsafePermissions -> {
@@ -416,7 +412,7 @@ class ShizukuConfigManager(private val managerPackage: String?) {
                     }
                 try {
                     Os.fchmod(stream.fd, CONFIG_FILE_MODE)
-                    stream.write(GSON_OUT.toJson(config).toByteArray())
+                    stream.write(config.toJson().toString().toByteArray())
                     ATOMIC_FILE.finishWrite(stream)
                     Os.chmod(CONFIG_FILE.path, CONFIG_FILE_MODE)
                 } catch (
