@@ -81,6 +81,18 @@ object ShizukuReceiverStarter {
     )
 
     private fun start(context: Context, request: Request) {
+        // Wireless debugging held off for a dark screen (AdbScreenWatchService): only a user tap, which needs a
+        // lit screen, or a boot-time start may bring adbd up; unattended retries wait for the screen to come on.
+        if (
+            !request.userInitiated &&
+                request.trigger != StartTrigger.BOOT &&
+                request.trigger != StartTrigger.LOCKED_BOOT &&
+                ShizukuSettings.getAdbScreenOff() &&
+                context.isUserUnlockedCompat() &&
+                context.getSystemService(android.os.PowerManager::class.java)?.isInteractive == false
+        ) {
+            return
+        }
         val record =
             StartRequest(
                 trigger = request.trigger,

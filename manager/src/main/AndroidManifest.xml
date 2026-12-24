@@ -345,6 +345,26 @@
                 android:value="Watches which app is in the foreground so that the settings a listed app objects to are hidden while it is open, and restored when it leaves. The user turns this on by adding an app to a hiding list, and the ongoing notification it posts is where the settings can be restored." />
         </service>
 
+        <!-- Turns wireless debugging off while the screen is off and back on when it turns on, only while the
+             user has the feature switched on. It has to keep running while the user is in another app, which is
+             the whole of its job, and a process the platform may kill between screen events would leave wireless
+             debugging unmanaged. Its notification is also the way back. -->
+        <service
+            android:name=".service.AdbScreenWatchService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Turns wireless debugging off while the screen is off and back on when the screen turns on, only while the user has the feature switched on. The user turns this on with the Wireless ADB screen-off switch, and the ongoing notification it posts is where they can stop it." />
+        </service>
+
+        <!-- Receives the screen watch's screen-off alarm; exported=false because only the watch schedules it. -->
+        <receiver
+            android:name=".receiver.AdbScreenOffReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
         <!-- One tile per whole-feature switch. They call the same code the screens do, so a
              switch here cannot mean something else than the switch inside the app; the ones
              that need the server say Unavailable when it is not there rather than guessing.

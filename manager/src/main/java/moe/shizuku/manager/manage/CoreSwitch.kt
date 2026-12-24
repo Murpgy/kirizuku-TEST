@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -55,7 +56,8 @@ enum class CoreSwitch(
         "adb_wifi_enabled",
     ),
     HIDING(R.string.hiding, Icons.Outlined.VisibilityOff),
-    WATCHDOG(R.string.watchdog, Icons.Outlined.MonitorHeart);
+    WATCHDOG(R.string.watchdog, Icons.Outlined.MonitorHeart),
+    ADB_SCREEN_OFF(R.string.lab_switch_adb_screen_off, Icons.Outlined.WifiOff);
 
     /** Android 17 will not read redacted settings back, and the shell needs a running server. */
     @Volatile private var redactedWrite: Boolean? = null
@@ -68,6 +70,7 @@ enum class CoreSwitch(
             HIDING -> HidingLists.isActive()
 
             WATCHDOG -> ShizukuSettings.getWatchdog()
+            ADB_SCREEN_OFF -> ShizukuSettings.getAdbScreenOff()
 
             DEVELOPER_OPTIONS -> readPlatformSwitch(EnvironmentUtils.isDeveloperOptionsSwitchOn())
             USB_DEBUGGING -> readPlatformSwitch(EnvironmentUtils.isAdbEnabled())
@@ -95,6 +98,11 @@ enum class CoreSwitch(
 
             WATCHDOG -> {
                 ShizukuSettings.setWatchdog(context, on)
+                on
+            }
+
+            ADB_SCREEN_OFF -> {
+                ShizukuSettings.setAdbScreenOff(context, on)
                 on
             }
 

@@ -9,6 +9,7 @@ import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.receiver.UserUnlockedStarter
 import moe.shizuku.manager.receiver.WatchdogAlarmReceiver
+import moe.shizuku.manager.service.AdbScreenWatchService
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.service.WatchdogService
 import moe.shizuku.manager.toolbox.ToolboxSlices
@@ -75,6 +76,9 @@ class ShizukuApplication : Application() {
         // started from the background - which is what the start it does is for. A process woken
         // before the first unlock cannot start it yet; UserUnlockedStarter does it at the unlock.
         HidingWatchService.startIfArmed(context, PROCESS_START)
+        // The screen watch comes back the same way: a process that died while wireless debugging was being
+        // held off for a dark screen starts it again instead of leaving the toggle unmanaged.
+        AdbScreenWatchService.startIfArmed(context)
         // The same process start, unlock and boot paths that bring the hiding watch back bring the slices' back too.
         ToolboxSlices.ALL.forEach { it.start(context, PROCESS_START) }
     }

@@ -868,6 +868,10 @@
     <string name="lab_state_unavailable">Unavailable</string>
 
     <string name="lab_switch_service">Shizuku service</string>
+    <string name="lab_switch_adb_screen_off">Wireless ADB off when screen off</string>
+    <string name="adb_screen_watch_channel">Wireless ADB screen watch</string>
+    <string name="adb_screen_watch_title">Wireless ADB screen watch</string>
+    <string name="adb_screen_watch_text">Wireless debugging turns off while the screen is off and back on when it turns on</string>
 
     <string name="debug_switch_off_title">Turn off %1$s?</string>
     <string name="debug_switch_off_stops_shizuku">This is the only debugging switch keeping Shizuku running, so Shizuku will stop.</string>

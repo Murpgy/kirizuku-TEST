@@ -12,6 +12,7 @@ import moe.shizuku.manager.control.decodeAllowlist
 import moe.shizuku.manager.control.encodeAllowlist
 import moe.shizuku.manager.receiver.BootCompleteReceiver
 import moe.shizuku.manager.receiver.WatchdogAlarmReceiver
+import moe.shizuku.manager.service.AdbScreenWatchService
 import moe.shizuku.manager.service.WatchdogService
 import moe.shizuku.manager.start.DeveloperOptionsPreference
 import moe.shizuku.manager.utils.EmptySharedPreferencesImpl
@@ -40,6 +41,7 @@ object ShizukuSettings {
         const val KEY_AUTO_DISABLE_USB_DEBUGGING_AFTER_START = "auto_disable_usb_debugging_after_start"
         const val KEY_AUTO_DISABLE_WIRELESS_DEBUGGING = "auto_disable_wireless_debugging"
         const val KEY_AUTO_DISABLE_WIRELESS_DEBUGGING_AFTER_START = "auto_disable_wireless_debugging_after_start"
+        const val KEY_ADB_SCREEN_OFF = "adb_screen_off"
         const val KEY_RINGER_LOCK = "ringer_lock"
         const val KEY_RINGER_LOCK_MODE = "ringer_lock_mode"
         const val KEY_LIGHT_THEME = "light_theme"
@@ -209,6 +211,14 @@ object ShizukuSettings {
 
     fun getAutoDisableWirelessDebuggingAfterStart(): Boolean =
         bool(Keys.KEY_AUTO_DISABLE_WIRELESS_DEBUGGING_AFTER_START, false)
+
+    fun getAdbScreenOff(): Boolean = bool(Keys.KEY_ADB_SCREEN_OFF, false)
+
+    /** The watch reads the preference first, so it is stored before the service is told. */
+    fun setAdbScreenOff(context: Context, enable: Boolean) {
+        put(Keys.KEY_ADB_SCREEN_OFF, enable)
+        AdbScreenWatchService.refresh(context)
+    }
 
     fun getRingerLock(): Boolean = bool(Keys.KEY_RINGER_LOCK, false)
 
