@@ -91,11 +91,11 @@ jobs:
           EOF
 
       # Upstream ships no Gradle wrapper (the nix dev shell provides pkgs.gradle_9);
-      # AGP 9.5.3 in settings.gradle needs the Gradle 9.5 line.
-      - name: Gradle 9.5
+      # AGP 9.5.3 in settings.gradle needs the Gradle 9.6 line (AGP 9.5.3 minimum).
+      - name: Gradle 9.6
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.5.0'
+          gradle-version: '9.6.0'
 
       - name: Build release APK
         run: gradle :manager:assembleRelease --stacktrace
