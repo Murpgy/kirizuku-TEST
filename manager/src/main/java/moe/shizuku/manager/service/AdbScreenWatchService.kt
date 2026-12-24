@@ -168,14 +168,14 @@ class AdbScreenWatchService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         getSystemService(AlarmManager::class.java)?.cancel(disablePendingIntent(this))
-        runCatching { unregisterReceiver(screenReceiver) }
+        val _ = runCatching { unregisterReceiver(screenReceiver) }
         scope.cancel()
         // Stopped by hand while wireless debugging was held off: put it back the way it was found.
         if (wirelessOffByUs.getAndSet(false)) {
             val app = applicationContext
             thread(name = "adb-screen-on") {
-                runCatching { app.writeGlobalSetting(ADB_WIFI_KEY, 1) }
-                runCatching { ShizukuReceiverStarter.start(app, trigger = StartTrigger.SWITCH) }
+                val _ = runCatching { app.writeGlobalSetting(ADB_WIFI_KEY, 1) }
+                val _ = runCatching { ShizukuReceiverStarter.start(app, trigger = StartTrigger.SWITCH) }
             }
         }
         super.onDestroy()
@@ -186,10 +186,10 @@ class AdbScreenWatchService : Service() {
     private fun enableWireless() {
         scope.launch {
             if (!ShizukuSettings.getAdbScreenOff()) return@launch
-            runCatching { applicationContext.writeGlobalSetting(ADB_WIFI_KEY, 1) }
+            val _ = runCatching { applicationContext.writeGlobalSetting(ADB_WIFI_KEY, 1) }
             wirelessOffByUs.set(false)
             // Wireless debugging just came up; the normal start decides whether the server needs (re)starting.
-            runCatching { ShizukuReceiverStarter.start(applicationContext, trigger = StartTrigger.SWITCH) }
+            val _ = runCatching { ShizukuReceiverStarter.start(applicationContext, trigger = StartTrigger.SWITCH) }
         }
     }
 
