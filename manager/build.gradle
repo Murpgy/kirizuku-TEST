@@ -414,10 +414,8 @@ dependencies {
     implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1"
     debugImplementation "androidx.compose.ui:ui-tooling"
 
-    implementation "androidx.biometric:biometric:1.4.0"
     implementation "androidx.browser:browser:1.10.0"
     implementation "androidx.core:core-ktx:1.20.0"
-    implementation "androidx.fragment:fragment-ktx:1.9.2"
     implementation "androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1"
     implementation "androidx.lifecycle:lifecycle-livedata-ktx:2.11.1"
     implementation "androidx.work:work-runtime-ktx:2.12.0"

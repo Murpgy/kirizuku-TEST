@@ -6,7 +6,6 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.provider.Settings
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
 import moe.shizuku.manager.control.AllowedAutomationCaller
 import moe.shizuku.manager.control.decodeAllowlist
@@ -374,11 +373,12 @@ object ShizukuSettings {
 
     fun getLegacyPairing(): Boolean = bool(Keys.KEY_LEGACY_PAIRING, false)
 
-    @AppCompatDelegate.NightMode
+    const val NIGHT_MODE_FOLLOW_SYSTEM = -1
+    const val NIGHT_MODE_NO = 1
+    const val NIGHT_MODE_YES = 2
+
     fun getNightMode(): Int {
-        val default =
-            if (EnvironmentUtils.isWatch()) AppCompatDelegate.MODE_NIGHT_YES
-            else AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+        val default = if (EnvironmentUtils.isWatch()) NIGHT_MODE_YES else NIGHT_MODE_FOLLOW_SYSTEM
         return preferences.getInt(Keys.KEY_NIGHT_MODE, default)
     }
 

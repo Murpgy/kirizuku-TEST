@@ -18,7 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.app.AppActivity
-import moe.shizuku.manager.home.AdbPairDialogFragment
+import moe.shizuku.manager.home.showAdbPairDialog
 import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.PairingEvent
@@ -144,18 +144,8 @@ class AdbPairingTutorialActivity : AppActivity() {
     }
 
     private fun showPairDialog() {
-        if (isFinishing || supportFragmentManager.isStateSaved) return
-
-        // After a configuration change the fragment manager restores the dialog, and the
-        // callback held by the old instance is gone. Reuse that instance instead of showing
-        // a second dialog on top of it, and attach the callback again so closing it still
-        // finishes the activity.
-        val restored = supportFragmentManager.findFragmentByTag(PAIR_DIALOG_TAG) as? AdbPairDialogFragment
-        val dialog = restored ?: AdbPairDialogFragment()
-        dialog.dismissAction = { finish() }
-        if (restored == null) {
-            dialog.show(supportFragmentManager, PAIR_DIALOG_TAG)
-        }
+        if (isFinishing) return
+        showAdbPairDialog(this) { finish() }
     }
 
     private fun doStartPairingService() {

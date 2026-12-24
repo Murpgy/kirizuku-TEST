@@ -2,6 +2,7 @@ package moe.shizuku.manager.toolbox.install
 
 import android.content.Intent
 import android.os.Bundle
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -38,7 +38,7 @@ internal sealed interface PackageOpenState {
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-class PackageOpenActivity : FragmentActivity() {
+class PackageOpenActivity : ComponentActivity() {
 
     private var open by mutableStateOf<PackageOpenState>(PackageOpenState.Loading)
 

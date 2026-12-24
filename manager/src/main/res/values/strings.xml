@@ -728,7 +728,6 @@
     <string name="dialog_requesting_legacy_button_open_shizuku">Open kirizuku</string>
 
     <string name="app_ops">App ops</string>
-    <string name="choose">Choose</string>
     <string name="user">User</string>
     <string name="app_row_user">user %1$d</string>
     <string name="user_chip_paused">%1$s · paused</string>

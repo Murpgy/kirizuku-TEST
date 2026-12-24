@@ -5,12 +5,11 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.os.Process
+import android.app.AlertDialog
 import android.text.method.LinkMovementMethod
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.first
@@ -78,7 +77,7 @@ class RequestPermissionActivity : AppActivity() {
         icon?.setTint(theme.resolveColor(android.R.attr.colorAccent))
 
         val dialog =
-            MaterialAlertDialogBuilder(this)
+            AlertDialog.Builder(this)
                 .setIcon(icon)
                 .setTitle("Shizuku: ${getString(R.string.app_management_dialog_adb_is_limited_title)}")
                 .setMessage(
@@ -157,7 +156,7 @@ class RequestPermissionActivity : AppActivity() {
             }
 
         dialog =
-            MaterialAlertDialogBuilder(this)
+            AlertDialog.Builder(this)
                 .setView(binding.root)
                 .setCancelable(false)
                 .setOnDismissListener { finish() }

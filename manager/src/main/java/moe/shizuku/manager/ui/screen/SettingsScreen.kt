@@ -10,7 +10,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -928,8 +927,8 @@ private fun AppearanceSection(
                 Icons.Outlined.DarkMode,
                 R.string.settings_theme,
                 when (nightMode) {
-                    AppCompatDelegate.MODE_NIGHT_NO -> stringResource(R.string.settings_theme_light)
-                    AppCompatDelegate.MODE_NIGHT_YES -> stringResource(R.string.settings_theme_dark)
+                    ShizukuSettings.NIGHT_MODE_NO -> stringResource(R.string.settings_theme_light)
+                    ShizukuSettings.NIGHT_MODE_YES -> stringResource(R.string.settings_theme_dark)
                     else -> stringResource(R.string.settings_theme_system)
                 },
             ) {
@@ -1298,9 +1297,7 @@ private fun RestoreDialog(state: SettingsState, open: SettingsDialog.Restore) {
                         .show()
 
                     val newNightMode = ShizukuSettings.getNightMode()
-                    AppCompatDelegate.setDefaultNightMode(newNightMode)
                     ThemeState.refresh()
-                    // A night mode change recreates the activity itself.
                     if (oldNightMode == newNightMode) context.findActivity()?.recreate()
                 }
             },
@@ -1316,17 +1313,16 @@ private fun ThemeDialog(state: SettingsState) {
             title = stringResource(R.string.settings_theme),
             options =
                 listOf(
-                    AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM.toString() to
+                    ShizukuSettings.NIGHT_MODE_FOLLOW_SYSTEM.toString() to
                         stringResource(R.string.settings_theme_system),
-                    AppCompatDelegate.MODE_NIGHT_NO.toString() to stringResource(R.string.settings_theme_light),
-                    AppCompatDelegate.MODE_NIGHT_YES.toString() to stringResource(R.string.settings_theme_dark),
+                    ShizukuSettings.NIGHT_MODE_NO.toString() to stringResource(R.string.settings_theme_light),
+                    ShizukuSettings.NIGHT_MODE_YES.toString() to stringResource(R.string.settings_theme_dark),
                 ),
             selected = nightMode.toString(),
             onDismiss = { dialog = null },
             onSelect = {
-                val value = it.toIntOrNull() ?: AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                val value = it.toIntOrNull() ?: ShizukuSettings.NIGHT_MODE_FOLLOW_SYSTEM
                 ShizukuSettings.getPreferences().edit { putInt(ShizukuSettings.Keys.KEY_NIGHT_MODE, value) }
-                AppCompatDelegate.setDefaultNightMode(value)
                 nightMode = value
                 ThemeState.refresh()
                 dialog = null

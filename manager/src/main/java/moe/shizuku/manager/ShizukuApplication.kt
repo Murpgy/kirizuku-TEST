@@ -2,7 +2,6 @@ package moe.shizuku.manager
 
 import android.app.Application
 import android.content.Context
-import androidx.appcompat.app.AppCompatDelegate
 import moe.shizuku.manager.ktx.isUserUnlockedCompat
 import moe.shizuku.manager.log.AppEvent
 import moe.shizuku.manager.log.Crash
@@ -49,7 +48,6 @@ class ShizukuApplication : Application() {
         // The preference is the source of truth, so re-apply it to the boot receiver here: the
         // component can be left disabled with start on boot switched on.
         ShizukuSettings.updateBootReceiver(context)
-        AppCompatDelegate.setDefaultNightMode(ShizukuSettings.getNightMode())
 
         // Not before the first unlock: the watchdog is not direct-boot aware, so a process that woke
         // earlier cannot see the service (the platform answers "not found"). UserUnlockedStarter

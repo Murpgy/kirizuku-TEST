@@ -49,7 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
-import androidx.fragment.app.FragmentActivity
+import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.CoroutineScope
@@ -255,7 +255,7 @@ private class AppsState(
 
     fun grantWithLifetime(pi: PackageInfo, lifetime: GrantLifetime) {
         pendingGrant = null
-        val host = context as? FragmentActivity ?: return
+        val host = context as? ComponentActivity ?: return
         val uid = pi.applicationInfo!!.uid
         scope.launch {
             if (!GrantAuthenticator.authenticate(host)) return@launch
@@ -278,7 +278,7 @@ private class AppsState(
     /** Offers Undo, since a batch is a lot of permission to change by accident; a refused batch gets none. */
     fun applyBatch(grant: Boolean, apps: List<PackageInfo>) {
         scope.launch {
-            val host = context as? FragmentActivity ?: return@launch
+            val host = context as? ComponentActivity ?: return@launch
             if (grant && !GrantAuthenticator.authenticate(host)) return@launch
             val limited = withContext(Dispatchers.IO) { setGrants(apps, grant) }
             if (limited) permissionLimited = true

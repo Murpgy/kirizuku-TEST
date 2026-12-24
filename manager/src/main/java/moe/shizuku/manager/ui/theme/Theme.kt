@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.os.Build
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ColorScheme
@@ -124,8 +123,8 @@ fun ShizukuTheme(content: @Composable () -> Unit) {
 
     val darkTheme =
         when (ShizukuSettings.getNightMode()) {
-            AppCompatDelegate.MODE_NIGHT_NO -> false
-            AppCompatDelegate.MODE_NIGHT_YES -> true
+            ShizukuSettings.NIGHT_MODE_NO -> false
+            ShizukuSettings.NIGHT_MODE_YES -> true
             else -> isSystemInDarkTheme()
         }
     val blackness = readBlackness(prefs, darkTheme)
