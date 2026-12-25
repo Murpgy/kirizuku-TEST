@@ -150,9 +150,10 @@ class AdbScreenWatchService : Service() {
 
         fun cancelDisableAlarm(context: Context) {
             val app = context.applicationContext
-            runCatching {
-                app.getSystemService(AlarmManager::class.java)?.cancel(disablePendingIntent(app))
-            }
+            val _ =
+                runCatching {
+                    app.getSystemService(AlarmManager::class.java)?.cancel(disablePendingIntent(app))
+                }
         }
 
         private fun canSetExact(manager: AlarmManager) =
