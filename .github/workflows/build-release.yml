@@ -62,6 +62,18 @@ jobs:
           components: rust-src
           cache: true
 
+      # Belt and braces: a restored rustup cache can leave the pinned toolchain
+      # half-installed, after which Corrosion falls back to stable without targets.
+      - name: Ensure pinned Rust toolchain and Android targets
+        run: |
+          rustup toolchain install nightly-2026-12-08 --profile minimal --component rust-src \
+            --target aarch64-linux-android --target armv7-linux-androideabi \
+            --target i686-linux-android --target x86_64-linux-android
+          rustup default nightly-2026-12-08
+          rustup override set nightly-2026-12-08
+          rustup target list --installed --toolchain nightly-2026-12-08
+          rustc --version --verbose | head -4
+
       - name: Install Corrosion CMake package
         run: |
           cmake -S "$RUNNER_TEMP/corrosion-src" -B "$RUNNER_TEMP/corrosion-build" \
