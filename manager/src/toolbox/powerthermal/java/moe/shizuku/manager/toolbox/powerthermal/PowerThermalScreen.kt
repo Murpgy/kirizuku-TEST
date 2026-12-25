@@ -12,8 +12,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BatteryChargingFull
-import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -319,14 +319,14 @@ private fun SegmentedColumnScope.SwitchRow(
 private fun SaverOptions(state: PowerThermalState) {
     SegmentedColumn {
         SwitchRow(
-            Icons.Outlined.MyLocation,
+            Icons.Filled.MyLocation,
             R.string.power_saver_gps_only,
             stringResource(R.string.power_saver_gps_only_summary),
             state.gpsOnlyLocation,
             state::setGpsOnlyLocation,
         )
         SwitchRow(
-            Icons.Outlined.BatteryChargingFull,
+            Icons.Filled.BatteryChargingFull,
             R.string.power_saver_sticky,
             stringResource(R.string.power_saver_sticky_summary),
             state.stickySaver,
