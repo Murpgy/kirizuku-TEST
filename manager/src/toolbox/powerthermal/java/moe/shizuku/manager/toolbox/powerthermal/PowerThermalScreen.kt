@@ -323,14 +323,14 @@ private fun SaverOptions(state: PowerThermalState) {
             R.string.power_saver_gps_only,
             stringResource(R.string.power_saver_gps_only_summary),
             state.gpsOnlyLocation,
-            state::setGpsOnlyLocation,
+            state::applyGpsOnlyLocation,
         )
         SwitchRow(
             Icons.Rounded.BatterySaver,
             R.string.power_saver_sticky,
             stringResource(R.string.power_saver_sticky_summary),
             state.stickySaver,
-            state::setStickySaver,
+            state::applyStickySaver,
         )
     }
 }

@@ -51,12 +51,12 @@ internal class PowerThermalState(private val scope: CoroutineScope) {
     var stickySaver by mutableStateOf(ShizukuSettings.getSaverSticky())
         private set
 
-    fun setGpsOnlyLocation(on: Boolean) {
+    fun applyGpsOnlyLocation(on: Boolean) {
         ShizukuSettings.setSaverGpsOnlyLocation(on)
         gpsOnlyLocation = on
     }
 
-    fun setStickySaver(on: Boolean) {
+    fun applyStickySaver(on: Boolean) {
         ShizukuSettings.setSaverSticky(on)
         stickySaver = on
     }
