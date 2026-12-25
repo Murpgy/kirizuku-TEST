@@ -16,6 +16,7 @@ import moe.shizuku.manager.ktx.isUserUnlockedCompat
 import moe.shizuku.manager.ktx.registerNotExportedReceiver
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.UnlockEvent
+import moe.shizuku.manager.service.AdbScreenWatchService
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.service.LockedBootStartService
 import moe.shizuku.manager.service.WatchdogService
@@ -65,6 +66,7 @@ object UserUnlockedStarter {
     private fun wantsTheUnlock(): Boolean =
         ShizukuSettings.startsOnBoot() ||
             ShizukuSettings.getWatchdog() ||
+            ShizukuSettings.getAdbScreenOff() ||
             HidingWatchService.isArmed() ||
             ToolboxSlices.ALL.any { it.wantsTheUnlock() }
 
@@ -106,6 +108,7 @@ object UserUnlockedStarter {
         // The hiding watch could not be started before the unlock either (see
         // [HidingWatchService.startIfArmed]), and this process will not run its start-up again.
         HidingWatchService.startIfArmed(context, USER_UNLOCKED)
+        AdbScreenWatchService.startIfArmed(context)
 
         // Nor can the slices' (the sound lock's has to be running before the first lock).
         ToolboxSlices.ALL.forEach { it.start(context, USER_UNLOCKED) }

@@ -6,11 +6,14 @@ import android.content.pm.PackageManager
 import android.os.Looper
 import android.provider.Settings
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.service.AdbScreenWatchService
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.SettingsWrite
 import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.runShellCommand
 import rikka.shizuku.Shizuku
+
+private const val ADB_WIFI_ENABLED_KEY = "adb_wifi_enabled"
 
 fun Context.hasWriteSecureSettings(): Boolean =
     checkSelfPermission(WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
@@ -40,6 +43,8 @@ fun Context.writeGlobalLongSetting(key: String, value: Long): Boolean =
  * the main thread: a stuck server would be an ANR.
  */
 private fun Context.writeGlobal(key: String, value: String, direct: () -> Unit): Boolean {
+    // Held off for a dark screen: no writer may bring wireless debugging back while the screen is off.
+    if (key == ADB_WIFI_ENABLED_KEY && value == "1" && AdbScreenWatchService.holding(this)) return false
     val directWritten = runCatching { direct() }.isSuccess
     val redacted = EnvironmentUtils.isDebugSwitchReadRedacted(key)
     return when {

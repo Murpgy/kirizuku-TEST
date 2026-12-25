@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -16,7 +17,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +28,9 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.ktx.isUserUnlockedCompat
 import moe.shizuku.manager.ktx.registerNotExportedReceiver
+import moe.shizuku.manager.log.Log
+import moe.shizuku.manager.log.SettingsWrite
+import moe.shizuku.manager.log.SettingsWriteWhat
 import moe.shizuku.manager.log.StartTrigger
 import moe.shizuku.manager.receiver.AdbScreenOffReceiver
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
@@ -48,25 +51,27 @@ import moe.shizuku.manager.utils.tryStartForegroundSpecialUse
  * device is suspended — and back on at the next screen-on, nudging the normal start path to restart the server.
  *
  * Everything here is manager-side: turning wireless debugging off stops `adbd` and the server with it, so the
- * watch has to live in a process that survives that, which is this app. The start funnel
- * ([ShizukuReceiverStarter]) additionally refuses unattended starts while the screen is off and this preference
- * is on, so the watchdog cannot immediately undo the watch.
+ * watch has to live in a process that survives that, which is this app. Held-off state is persisted, so a process
+ * death between screen-off and screen-on is reconciled on the next start instead of forgotten. The central
+ * settings-write guard and the start funnel additionally refuse to bring wireless debugging back while the
+ * screen is off, so the watchdog cannot immediately undo the watch.
  */
 class AdbScreenWatchService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "adb_screen_watch"
         private const val NOTIFICATION_ID = 1455
+        private const val CONTENT_REQUEST_CODE = 5
+        private const val STOP_REQUEST_CODE = 6
         private const val ADB_WIFI_KEY = "adb_wifi_enabled"
+
+        const val ACTION_STOP = "moe.shizuku.manager.action.ADB_SCREEN_WATCH_STOP"
 
         /** Settle delay after the screen comes on, matching the accessibility keep-alive's. */
         private const val SCREEN_ON_DELAY_MS = 1_500L
 
         /** How long the screen stays off before wireless debugging is turned off. */
         private const val SCREEN_OFF_DELAY_MS = 600_000L
-
-        /** Wireless debugging was turned off by this watch and not yet back on. */
-        private val wirelessOffByUs = AtomicBoolean(false)
 
         /** Starts or stops the watch to match the preference. */
         fun refresh(context: Context) {
@@ -75,7 +80,9 @@ class AdbScreenWatchService : Service() {
                 val _ = runCatching { context.stopService(intent) }
                 return
             }
-            val _ = runCatching { ContextCompat.startForegroundService(context, intent) }
+            val _ =
+                runCatching { ContextCompat.startForegroundService(context, intent) }
+                    .onFailure { Log.event(SettingsWrite(SettingsWriteWhat.FAILED, "adb_screen_watch")) }
         }
 
         /** A process that died while the preference was on starts the watch again rather than leaving the toggle unmanaged. */
@@ -85,23 +92,75 @@ class AdbScreenWatchService : Service() {
         }
 
         /**
-         * The screen-off alarm fired: turn wireless debugging off if the screen really is still off. Runs in the
-         * manager process, so it works even if this service's own process was frozen between scheduling and firing.
+         * Wireless debugging is being held off for a dark screen: the preference is on, the device is unlocked,
+         * and the screen is off. The watchdog treats a held-off death as expected, and no settings write brings
+         * wireless debugging back while this holds.
+         */
+        fun holding(context: Context): Boolean {
+            if (!ShizukuSettings.getAdbScreenOff() || !context.isUserUnlockedCompat()) return false
+            val powerManager = context.applicationContext.getSystemService(PowerManager::class.java) ?: return false
+            return !powerManager.isInteractive
+        }
+
+        /**
+         * The screen-off alarm fired: turn wireless debugging off if the screen really is still off. Blocking;
+         * callers run it off the main thread. The stored screen-off moment is the generation check: a screen-on
+         * since the alarm was scheduled clears it, and this then does nothing.
          */
         fun disableWirelessNow(context: Context) {
             val app = context.applicationContext
+            if (!ShizukuSettings.getAdbScreenOff()) return
             val powerManager = app.getSystemService(PowerManager::class.java) ?: return
-            if (powerManager.isInteractive || !ShizukuSettings.getAdbScreenOff()) return
-            thread(name = "adb-screen-off") {
-                if (runCatching { app.writeGlobalSetting(ADB_WIFI_KEY, 0) }.getOrDefault(false)) {
-                    wirelessOffByUs.set(true)
-                }
+            if (powerManager.isInteractive || ShizukuSettings.getAdbScreenOffAt() <= 0L) return
+            // The server's death from this is ours, not a crash: without the mark the watchdog would report it.
+            WatchdogGuard.expectDeath()
+            val written = runCatching { app.writeGlobalSetting(ADB_WIFI_KEY, 0) }.getOrDefault(false)
+            if (written) {
+                ShizukuSettings.setAdbScreenOffHeld(true)
+            } else {
+                // Nothing else will retry tonight: the one-shot alarm is consumed and the screen is already off.
+                scheduleDisableAlarm(app, SystemClock.elapsedRealtime() + SCREEN_OFF_DELAY_MS)
             }
         }
 
+        /** Arms the screen-off alarm for an elapsed-realtime moment, exact when the app may schedule exact alarms. */
+        fun scheduleDisableAlarm(context: Context, atElapsedMs: Long) {
+            val app = context.applicationContext
+            val alarmManager = app.getSystemService(AlarmManager::class.java) ?: return
+            val triggerAt = maxOf(atElapsedMs, SystemClock.elapsedRealtime() + 1_000L)
+            val pending = disablePendingIntent(app)
+            val _ =
+                runCatching {
+                        if (canSetExact(alarmManager)) {
+                            alarmManager.setExactAndAllowWhileIdle(
+                                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                                triggerAt,
+                                pending,
+                            )
+                        } else {
+                            alarmManager.setAndAllowWhileIdle(
+                                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                                triggerAt,
+                                pending,
+                            )
+                        }
+                    }
+                    .onFailure { Log.event(SettingsWrite(SettingsWriteWhat.FAILED, "adb_screen_off_alarm")) }
+        }
+
+        fun cancelDisableAlarm(context: Context) {
+            val app = context.applicationContext
+            runCatching {
+                app.getSystemService(AlarmManager::class.java)?.cancel(disablePendingIntent(app))
+            }
+        }
+
+        private fun canSetExact(manager: AlarmManager) =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
+
         private fun disablePendingIntent(context: Context): PendingIntent =
             PendingIntent.getBroadcast(
-                context,
+                context.applicationContext,
                 0,
                 Intent(context, AdbScreenOffReceiver::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -119,16 +178,14 @@ class AdbScreenWatchService : Service() {
                 when (intent.action) {
                     Intent.ACTION_SCREEN_OFF -> {
                         handler.removeCallbacks(enableRunnable)
-                        val alarmManager = getSystemService(AlarmManager::class.java) ?: return
-                        alarmManager.setAndAllowWhileIdle(
-                            AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                            SystemClock.elapsedRealtime() + SCREEN_OFF_DELAY_MS,
-                            disablePendingIntent(context),
-                        )
+                        val offAt = SystemClock.elapsedRealtime()
+                        ShizukuSettings.setAdbScreenOffAt(offAt)
+                        scheduleDisableAlarm(context, offAt + SCREEN_OFF_DELAY_MS)
                     }
                     Intent.ACTION_SCREEN_ON,
                     Intent.ACTION_USER_PRESENT -> {
-                        getSystemService(AlarmManager::class.java)?.cancel(disablePendingIntent(context))
+                        ShizukuSettings.setAdbScreenOffAt(0L)
+                        cancelDisableAlarm(context)
                         handler.removeCallbacks(enableRunnable)
                         handler.postDelayed(enableRunnable, SCREEN_ON_DELAY_MS)
                     }
@@ -146,7 +203,7 @@ class AdbScreenWatchService : Service() {
         )
         if (
             !tryStartForegroundSpecialUse(NOTIFICATION_ID, notification()) {
-                // Nothing failed that a later start would not retry; give up rather than linger headless.
+                Log.event(SettingsWrite(SettingsWriteWhat.FAILED, "adb_screen_watch"))
             }
         ) {
             stopSelf()
@@ -160,22 +217,57 @@ class AdbScreenWatchService : Service() {
                 addAction(Intent.ACTION_USER_PRESENT)
             },
         )
+        reconcile()
+    }
+
+    /**
+     * Screen events missed while this process was dead never re-fire, so the persisted state says what to do:
+     * held off with the screen on means bring wireless debugging back; inside the delay with the screen off
+     * means arm the alarm for what is left of it.
+     */
+    private fun reconcile() {
+        if (!ShizukuSettings.getAdbScreenOff()) return
+        val powerManager = getSystemService(PowerManager::class.java) ?: return
+        when {
+            ShizukuSettings.getAdbScreenOffHeld() -> {
+                if (powerManager.isInteractive) handler.postDelayed(enableRunnable, SCREEN_ON_DELAY_MS)
+            }
+            !powerManager.isInteractive -> {
+                val offAt = ShizukuSettings.getAdbScreenOffAt()
+                val at =
+                    if (offAt > 0L) offAt + SCREEN_OFF_DELAY_MS
+                    else SystemClock.elapsedRealtime() + SCREEN_OFF_DELAY_MS
+                scheduleDisableAlarm(this, at)
+            }
+        }
     }
 
     /** Sticky: the watch is the only thing that knows wireless debugging is being held off. */
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        getSystemService(AlarmManager::class.java)?.cancel(disablePendingIntent(this))
+        cancelDisableAlarm(this)
         val _ = runCatching { unregisterReceiver(screenReceiver) }
         scope.cancel()
         // Stopped by hand while wireless debugging was held off: put it back the way it was found.
-        if (wirelessOffByUs.getAndSet(false)) {
+        if (ShizukuSettings.getAdbScreenOffHeld()) {
             val app = applicationContext
             thread(name = "adb-screen-on") {
-                val _ = runCatching { app.writeGlobalSetting(ADB_WIFI_KEY, 1) }
-                val _ = runCatching { ShizukuReceiverStarter.start(app, trigger = StartTrigger.SWITCH) }
+                val written = runCatching { app.writeGlobalSetting(ADB_WIFI_KEY, 1) }.getOrDefault(false)
+                if (written) {
+                    ShizukuSettings.setAdbScreenOffHeld(false)
+                    if (!ShizukuSettings.getManuallyStopped()) {
+                        val _ =
+                            runCatching { ShizukuReceiverStarter.start(app, trigger = StartTrigger.SWITCH) }
+                    }
+                }
             }
         }
         super.onDestroy()
@@ -186,19 +278,34 @@ class AdbScreenWatchService : Service() {
     private fun enableWireless() {
         scope.launch {
             if (!ShizukuSettings.getAdbScreenOff()) return@launch
-            val _ = runCatching { applicationContext.writeGlobalSetting(ADB_WIFI_KEY, 1) }
-            wirelessOffByUs.set(false)
-            // Wireless debugging just came up; the normal start decides whether the server needs (re)starting.
-            val _ = runCatching { ShizukuReceiverStarter.start(applicationContext, trigger = StartTrigger.SWITCH) }
+            // Only put back what the watch itself turned off; a wireless-off the user chose stays chosen.
+            if (!ShizukuSettings.getAdbScreenOffHeld()) return@launch
+            val written =
+                runCatching { applicationContext.writeGlobalSetting(ADB_WIFI_KEY, 1) }.getOrDefault(false)
+            if (!written) return@launch
+            ShizukuSettings.setAdbScreenOffHeld(false)
+            if (!ShizukuSettings.getManuallyStopped()) {
+                val _ =
+                    runCatching { ShizukuReceiverStarter.start(applicationContext, trigger = StartTrigger.SWITCH) }
+            }
         }
     }
 
-    private fun notification(): Notification =
-        NotificationCompat.Builder(this, CHANNEL_ID)
+    private fun notification(): Notification {
+        val stopIntent =
+            PendingIntent.getService(
+                this,
+                STOP_REQUEST_CODE,
+                Intent(this, AdbScreenWatchService::class.java).setAction(ACTION_STOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_system_icon)
-            .setContentIntent(pendingActivity(5, Intent(this, MainActivity::class.java)))
+            .setContentIntent(pendingActivity(CONTENT_REQUEST_CODE, Intent(this, MainActivity::class.java)))
             .setContentTitle(getString(R.string.adb_screen_watch_title))
             .setContentText(getString(R.string.adb_screen_watch_text))
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.adb_screen_watch_stop), stopIntent)
             .setOngoing(true)
             .build()
+    }
 }

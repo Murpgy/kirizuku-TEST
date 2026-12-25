@@ -3,6 +3,7 @@ package moe.shizuku.manager.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import kotlin.concurrent.thread
 import moe.shizuku.manager.service.AdbScreenWatchService
 
 /**
@@ -12,6 +13,13 @@ import moe.shizuku.manager.service.AdbScreenWatchService
  */
 class AdbScreenOffReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        AdbScreenWatchService.disableWirelessNow(context)
+        val pendingResult = goAsync()
+        thread(name = "adb-screen-off") {
+            try {
+                AdbScreenWatchService.disableWirelessNow(context)
+            } finally {
+                pendingResult.finish()
+            }
+        }
     }
 }

@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -270,6 +271,12 @@ private class SettingsState(private val context: Context, val scope: CoroutineSc
     var autoDisableUsbAfterStart by mutableStateOf(ShizukuSettings.getAutoDisableUsbDebuggingAfterStart())
     var autoDisableWireless by mutableStateOf(ShizukuSettings.getAutoDisableWirelessDebugging())
     var autoDisableWirelessAfterStart by mutableStateOf(ShizukuSettings.getAutoDisableWirelessDebuggingAfterStart())
+    var adbScreenOff by mutableStateOf(ShizukuSettings.getAdbScreenOff())
+
+    fun setAdbScreenOff(enable: Boolean) {
+        ShizukuSettings.setAdbScreenOff(context, enable)
+        adbScreenOff = enable
+    }
     var startMethod by mutableStateOf(ShizukuSettings.getStartMethod())
     var waitForWifi by mutableStateOf(ShizukuSettings.getWaitForWifi())
     val overLoopback
@@ -738,6 +745,18 @@ private fun SegmentedColumnScope.WirelessDebuggingRows(state: SettingsState) {
                 writeBoolean(ShizukuSettings.Keys.KEY_AUTO_DISABLE_WIRELESS_DEBUGGING_AFTER_START, it)
                 autoDisableWirelessAfterStart = it
             }
+        }
+        SwitchItem(
+            Icons.Outlined.WifiOff,
+            R.string.lab_switch_adb_screen_off,
+            stringResource(
+                if (writeSecureSettings) R.string.settings_adb_screen_off_summary
+                else R.string.settings_needs_write_secure_settings
+            ),
+            adbScreenOff,
+            enabled = adbScreenOff || writeSecureSettings,
+        ) {
+            setAdbScreenOff(it)
         }
     }
 }

@@ -97,6 +97,13 @@ class WatchdogService : Service() {
 
                         ShizukuSettings.getManuallyStopped() -> record.decision = NOTHING_STOPPED_ON_PURPOSE
 
+                        // Wireless debugging is held off for a dark screen; the screen watch brings it back.
+                        AdbScreenWatchService.holding(this@WatchdogService) -> {
+                            record.decision = WAIT_FOR_HIDING
+                            record.retryArmed = true
+                            pendingRestart = true
+                        }
+
                         // The hide took the transport away; a start would write the toggle back on. The watch asks
                         // itself.
                         HidingWatchService.holding() -> {
@@ -280,6 +287,8 @@ class WatchdogService : Service() {
             breaker.open -> Skip(SKIP_BREAKER_OPEN)
 
             HidingWatchService.holding() -> Skip(SKIP_HIDING, armsRetry = true)
+
+            AdbScreenWatchService.holding(applicationContext) -> Skip(SKIP_HIDING, armsRetry = true)
 
             // Forcing a start cancels the queued work, which would kill a Loopback start that needs minutes, or put a
             // second starter over the boot receiver's.

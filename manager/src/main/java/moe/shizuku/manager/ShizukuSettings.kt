@@ -42,6 +42,8 @@ object ShizukuSettings {
         const val KEY_AUTO_DISABLE_WIRELESS_DEBUGGING = "auto_disable_wireless_debugging"
         const val KEY_AUTO_DISABLE_WIRELESS_DEBUGGING_AFTER_START = "auto_disable_wireless_debugging_after_start"
         const val KEY_ADB_SCREEN_OFF = "adb_screen_off"
+        const val KEY_ADB_SCREEN_OFF_HELD = "adb_screen_off_held"
+        const val KEY_ADB_SCREEN_OFF_AT = "adb_screen_off_at"
         const val KEY_RINGER_LOCK = "ringer_lock"
         const val KEY_RINGER_LOCK_MODE = "ringer_lock_mode"
         const val KEY_LIGHT_THEME = "light_theme"
@@ -220,6 +222,16 @@ object ShizukuSettings {
         AdbScreenWatchService.refresh(context)
     }
 
+    fun getAdbScreenOffHeld(): Boolean = bool(Keys.KEY_ADB_SCREEN_OFF_HELD, false)
+
+    fun setAdbScreenOffHeld(held: Boolean) = put(Keys.KEY_ADB_SCREEN_OFF_HELD, held)
+
+    /** Elapsed-realtime moment the current screen-off began; 0 when the screen is on (or unknown). */
+    fun getAdbScreenOffAt(): Long =
+        preferences.getString(Keys.KEY_ADB_SCREEN_OFF_AT, null)?.toLongOrNull() ?: 0L
+
+    fun setAdbScreenOffAt(elapsedMs: Long) = put(Keys.KEY_ADB_SCREEN_OFF_AT, elapsedMs.toString())
+
     fun getRingerLock(): Boolean = bool(Keys.KEY_RINGER_LOCK, false)
 
     fun setRingerLock(enable: Boolean) = put(Keys.KEY_RINGER_LOCK, enable)
@@ -282,7 +294,7 @@ object ShizukuSettings {
 
     /** The boot receiver puts the ADB settings back after a reboot too, so either setting needs it. */
     fun updateBootReceiver(context: Context) {
-        val needed = getStartOnBoot() || getAdbWithoutDeveloperOptions()
+        val needed = getStartOnBoot() || getAdbWithoutDeveloperOptions() || getAdbScreenOff()
         context.packageManager.setComponentEnabledSetting(
             ComponentName(context.packageName, BootCompleteReceiver::class.java.name),
             if (needed) PackageManager.COMPONENT_ENABLED_STATE_ENABLED

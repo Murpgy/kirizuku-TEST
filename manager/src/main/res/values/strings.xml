@@ -869,6 +869,8 @@
 
     <string name="lab_switch_service">Shizuku service</string>
     <string name="lab_switch_adb_screen_off">Wireless ADB off when screen off</string>
+    <string name="settings_adb_screen_off_summary">Wireless debugging runs only while the screen is on; the server restarts itself at unlock</string>
+    <string name="adb_screen_watch_stop">Turn off watch</string>
     <string name="adb_screen_watch_channel">Wireless ADB screen watch</string>
     <string name="adb_screen_watch_title">Wireless ADB screen watch</string>
     <string name="adb_screen_watch_text">Wireless debugging turns off while the screen is off and back on when it turns on</string>

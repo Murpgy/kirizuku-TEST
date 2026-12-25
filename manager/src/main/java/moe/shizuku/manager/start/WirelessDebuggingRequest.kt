@@ -23,6 +23,7 @@ import moe.shizuku.manager.log.ErrorClass
 import moe.shizuku.manager.log.HotspotRefusal
 import moe.shizuku.manager.log.Log
 import moe.shizuku.manager.log.Start
+import moe.shizuku.manager.service.AdbScreenWatchService
 
 /**
  * Keeps wireless debugging on without Wi-Fi. The framework starts adbd's TLS server when `adb_wifi_enabled` changes,
@@ -122,7 +123,7 @@ object WirelessDebuggingRequest {
                 }
             onHotspotSettled()
 
-            val asked = ask(cr, start, displaced)
+            val asked = ask(context, start, displaced)
             watch?.cancel()
 
             if (asked && displaced.get()) {
@@ -136,12 +137,13 @@ object WirelessDebuggingRequest {
         }
 
     /** False when the setting cannot be written. Reads first: SettingsProvider ignores a same-value write (#79). */
-    private suspend fun ask(cr: ContentResolver, start: Start, displaced: AtomicBoolean): Boolean {
+    private suspend fun ask(context: Context, start: Start, displaced: AtomicBoolean): Boolean {
+        val cr = context.contentResolver
         fun pass(): Boolean {
             start.wirelessPasses++
             if (isEnabled(cr)) return true
             start.wirelessWrites++
-            return writeOnce(cr, start)
+            return writeOnce(context, start)
         }
 
         if (!pass()) return false
@@ -175,12 +177,12 @@ object WirelessDebuggingRequest {
             val now = ClientWifi.isConnected(context)
             if (now && !connected) {
                 start.wifiWaitAsks = (start.wifiWaitAsks ?: 0) + 1
-                writeValue(cr, 0, start)
+                writeValue(context, 0, start)
                 try {
                     delay(BOUNCE_MS)
                 } finally {
                     // Cancellation can land in the delay.
-                    writeValue(cr, 1, start)
+                    writeValue(context, 1, start)
                 }
                 onNetworkChanged()
             }
@@ -223,12 +225,18 @@ object WirelessDebuggingRequest {
         ClientWifi.restoreAfterHotspot(context)
     }
 
-    private fun writeOnce(cr: ContentResolver, start: Start): Boolean = writeValue(cr, 1, start)
+    private fun writeOnce(context: Context, start: Start): Boolean = writeValue(context, 1, start)
 
-    private fun writeValue(cr: ContentResolver, value: Int, start: Start): Boolean =
-        runCatching { Settings.Global.putInt(cr, KEY_WIFI_ENABLED, value) }
+    private fun writeValue(context: Context, value: Int, start: Start): Boolean {
+        // Held off for a dark screen: refuse here too, since this writer bypasses the settings-write funnel.
+        if (value == 1 && AdbScreenWatchService.holding(context)) {
+            start.wirelessWriteFailed = true
+            return false
+        }
+        return runCatching { Settings.Global.putInt(context.contentResolver, KEY_WIFI_ENABLED, value) }
             .onFailure { start.wirelessWriteFailed = true }
             .isSuccess
+    }
 
     private fun isEnabled(cr: ContentResolver): Boolean =
         runCatching { Settings.Global.getInt(cr, KEY_WIFI_ENABLED, 0) == 1 }.getOrDefault(false)

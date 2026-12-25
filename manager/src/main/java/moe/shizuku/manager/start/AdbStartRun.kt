@@ -41,6 +41,7 @@ import moe.shizuku.manager.log.StartFailure
 import moe.shizuku.manager.log.StartTrigger
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter.WorkerState
+import moe.shizuku.manager.service.AdbScreenWatchService
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.service.WatchdogGuard
 import moe.shizuku.manager.settings.BugReportDialogActivity
@@ -105,6 +106,10 @@ class AdbStartRun(
                 // Every path below writes a hidden debugging toggle back on; the watch asks for a start once nothing
                 // is hidden.
                 if (HidingWatchService.holding()) {
+                    record.outcome = DEFERRED_FOR_HIDING
+                    Outcome.SUCCESS
+                } else if (AdbScreenWatchService.holding(applicationContext)) {
+                    // Held off for a dark screen; the screen watch asks again once the screen is on.
                     record.outcome = DEFERRED_FOR_HIDING
                     Outcome.SUCCESS
                 } else {
