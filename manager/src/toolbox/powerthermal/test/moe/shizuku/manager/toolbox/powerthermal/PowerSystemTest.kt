@@ -13,7 +13,7 @@ class PowerSystemTest {
     fun `a mode runs its commands in order, one each`() {
         val shell = RecordingShell(failing = setOf("cmd power set-fixed-performance-mode-enabled true"))
         PowerSystem.applyMode(shell, PowerMode.FIXED)
-        assertEquals(PowerMode.FIXED.commands, shell.commands)
+        assertEquals(PowerMode.FIXED.commands(), shell.commands)
     }
 
     @Test

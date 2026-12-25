@@ -11,6 +11,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +40,7 @@ import moe.shizuku.manager.ui.component.ScrollingList
 import moe.shizuku.manager.ui.component.SectionTitle
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedColumn
+import moe.shizuku.manager.ui.component.SegmentedColumnScope
 import moe.shizuku.manager.ui.component.SegmentedListItem
 
 private const val UNKNOWN = "—"
@@ -71,6 +76,8 @@ fun PowerThermalScreen(onBack: () -> Unit) {
             item { ReadNote(state.read) }
             item { SectionTitle(stringResource(R.string.power_mode_title)) }
             item { Modes(telemetry?.activeMode, enabled = telemetry != null && !state.busy, state::applyMode) }
+            item { SectionTitle(stringResource(R.string.power_saver_options_title)) }
+            item { SaverOptions(state) }
             state.notice?.let { notice -> item { NoticeNote(notice) } }
             if (telemetry != null) {
                 item { VerdictCard(telemetry.throttle) }
@@ -284,5 +291,46 @@ private fun Sconfig(state: PowerThermalState, telemetry: Telemetry) {
         PillButton(onClick = state::applySconfig, enabled = valid && !state.busy) {
             Text(stringResource(R.string.apply))
         }
+    }
+}
+
+
+@Composable
+private fun SegmentedColumnScope.SwitchRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    @StringRes title: Int,
+    summary: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    item {
+        SegmentedListItem(
+            centerSlots = true,
+            leadingContent = { Icon(icon, contentDescription = null) },
+            headlineContent = { Text(stringResource(title)) },
+            supportingContent = { Text(summary) },
+            switchState = checked,
+            onSwitchChange = onChange,
+        )
+    }
+}
+
+@Composable
+private fun SaverOptions(state: PowerThermalState) {
+    SegmentedColumn {
+        SwitchRow(
+            Icons.Outlined.MyLocation,
+            R.string.power_saver_gps_only,
+            stringResource(R.string.power_saver_gps_only_summary),
+            state.gpsOnlyLocation,
+            state::setGpsOnlyLocation,
+        )
+        SwitchRow(
+            Icons.Outlined.BatteryChargingFull,
+            R.string.power_saver_sticky,
+            stringResource(R.string.power_saver_sticky_summary),
+            state.stickySaver,
+            state::setStickySaver,
+        )
     }
 }

@@ -3,44 +3,54 @@ package moe.shizuku.manager.toolbox.powerthermal
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** power.sh's four modes; [commands] are its `apply_mode`, command for command and in its order. */
-internal enum class PowerMode(val commands: List<String>) {
-    SAVER(
-        listOf(
-            "cmd power set-fixed-performance-mode-enabled false",
-            "cmd power set-mode 1",
-            "settings put system POWER_PERFORMANCE_MODE_OPEN 0",
-            "settings put system speed_mode 0",
-            "settings put secure speed_mode_enable 0",
-        )
-    ),
-    BALANCED(
-        listOf(
-            "cmd power set-fixed-performance-mode-enabled false",
-            "cmd power set-mode 0",
-            "settings put system POWER_PERFORMANCE_MODE_OPEN 0",
-            "settings put system speed_mode 0",
-            "settings put secure speed_mode_enable 0",
-        )
-    ),
-    PERFORMANCE(
-        listOf(
-            "cmd power set-mode 0",
-            "cmd power set-fixed-performance-mode-enabled false",
-            "settings put system POWER_PERFORMANCE_MODE_OPEN 1",
-            "settings put system speed_mode 1",
-            "settings put secure speed_mode_enable 1",
-        )
-    ),
-    FIXED(
-        listOf(
-            "cmd power set-mode 0",
-            "cmd power set-fixed-performance-mode-enabled true",
-            "settings put system POWER_PERFORMANCE_MODE_OPEN 1",
-            "settings put system speed_mode 1",
-            "settings put secure speed_mode_enable 1",
-        )
-    ),
+/**
+ * power.sh's four modes; [commands] are its `apply_mode`, command for command and in its order, plus the opt-in
+ * Battery saver additions (sticky while charging, GPS-only location) at the points they belong to.
+ */
+internal enum class PowerMode {
+    SAVER,
+    BALANCED,
+    PERFORMANCE,
+    FIXED;
+
+    fun commands(gpsOnlyLocation: Boolean = false, stickySaver: Boolean = false): List<String> =
+        when (this) {
+            SAVER -> saverCommands(gpsOnlyLocation, stickySaver)
+            BALANCED ->
+                listOf(
+                    "cmd power set-fixed-performance-mode-enabled false",
+                    "cmd power set-mode 0",
+                    "settings put system POWER_PERFORMANCE_MODE_OPEN 0",
+                    "settings put system speed_mode 0",
+                    "settings put secure speed_mode_enable 0",
+                )
+            PERFORMANCE ->
+                listOf(
+                    "cmd power set-mode 0",
+                    "cmd power set-fixed-performance-mode-enabled false",
+                    "settings put system POWER_PERFORMANCE_MODE_OPEN 1",
+                    "settings put system speed_mode 1",
+                    "settings put secure speed_mode_enable 1",
+                )
+            FIXED ->
+                listOf(
+                    "cmd power set-mode 0",
+                    "cmd power set-fixed-performance-mode-enabled true",
+                    "settings put system POWER_PERFORMANCE_MODE_OPEN 1",
+                    "settings put system speed_mode 1",
+                    "settings put secure speed_mode_enable 1",
+                )
+        }
+}
+
+private fun saverCommands(gpsOnlyLocation: Boolean, stickySaver: Boolean): List<String> = buildList {
+    add("cmd power set-fixed-performance-mode-enabled false")
+    add("settings put global low_power_sticky ${if (stickySaver) 1 else 0}")
+    add("cmd power set-mode 1")
+    if (gpsOnlyLocation) add("settings put secure location_mode 1")
+    add("settings put system POWER_PERFORMANCE_MODE_OPEN 0")
+    add("settings put system speed_mode 0")
+    add("settings put secure speed_mode_enable 0")
 }
 
 /** Fixed performance wins over low power, which wins over the MIUI performance flag: core.ts's precedence. */

@@ -45,8 +45,13 @@ internal object PowerSystem {
         }
 
     /** Each command on its own, ignoring failures as power.sh does; the read-back after says what took. */
-    fun applyMode(shell: Shell, mode: PowerMode) {
-        mode.commands.forEach { shell.ok(it) }
+    fun applyMode(
+        shell: Shell,
+        mode: PowerMode,
+        gpsOnlyLocation: Boolean = false,
+        stickySaver: Boolean = false,
+    ) {
+        mode.commands(gpsOnlyLocation, stickySaver).forEach { shell.ok(it) }
     }
 
     fun writeSconfig(shell: Shell, value: Int): Boolean = shell.ok(sconfigWriteCommand(value))

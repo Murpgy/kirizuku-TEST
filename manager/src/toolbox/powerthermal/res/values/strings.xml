@@ -39,4 +39,9 @@
     <string name="power_sconfig_applied">sconfig written.</string>
     <string name="power_sconfig_not_confirmed">Written, but sconfig reads back as %1$s.</string>
     <string name="power_sconfig_failed">The write was refused.</string>
+    <string name="power_saver_options_title">Battery saver options</string>
+    <string name="power_saver_gps_only">GPS-only location in Battery saver</string>
+    <string name="power_saver_gps_only_summary">When Battery saver is applied, also set location to GPS only (location_mode 1). Off leaves location untouched; turning it back off does not restore the previous mode.</string>
+    <string name="power_saver_sticky">Keep Battery saver while charging</string>
+    <string name="power_saver_sticky_summary">When Battery saver is applied, keep it on while plugged in instead of turning off at plug-in</string>
 </resources>

@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.utils.ShizukuShell
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
@@ -44,6 +45,22 @@ internal class PowerThermalState(private val scope: CoroutineScope) {
 
     var sconfigField by mutableStateOf("")
 
+    var gpsOnlyLocation by mutableStateOf(ShizukuSettings.getSaverGpsOnlyLocation())
+        private set
+
+    var stickySaver by mutableStateOf(ShizukuSettings.getSaverSticky())
+        private set
+
+    fun setGpsOnlyLocation(on: Boolean) {
+        ShizukuSettings.setSaverGpsOnlyLocation(on)
+        gpsOnlyLocation = on
+    }
+
+    fun setStickySaver(on: Boolean) {
+        ShizukuSettings.setSaverSticky(on)
+        stickySaver = on
+    }
+
     val telemetry: Telemetry?
         get() = (read as? TelemetryRead.Known)?.telemetry
 
@@ -53,7 +70,7 @@ internal class PowerThermalState(private val scope: CoroutineScope) {
     }
 
     fun applyMode(mode: PowerMode) = act { shellUp ->
-        if (shellUp) PowerSystem.applyMode(ShizukuShell, mode)
+        if (shellUp) PowerSystem.applyMode(ShizukuShell, mode, gpsOnlyLocation, stickySaver)
         val after = readTelemetry()
         after to PowerNotice.Mode(modeOutcome(mode, (after as? TelemetryRead.Known)?.telemetry))
     }

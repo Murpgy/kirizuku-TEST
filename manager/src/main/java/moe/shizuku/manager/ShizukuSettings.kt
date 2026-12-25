@@ -44,6 +44,8 @@ object ShizukuSettings {
         const val KEY_ADB_SCREEN_OFF = "adb_screen_off"
         const val KEY_ADB_SCREEN_OFF_HELD = "adb_screen_off_held"
         const val KEY_ADB_SCREEN_OFF_AT = "adb_screen_off_at"
+        const val KEY_SAVER_GPS_ONLY_LOCATION = "saver_gps_only_location"
+        const val KEY_SAVER_STICKY = "saver_sticky"
         const val KEY_RINGER_LOCK = "ringer_lock"
         const val KEY_RINGER_LOCK_MODE = "ringer_lock_mode"
         const val KEY_LIGHT_THEME = "light_theme"
@@ -231,6 +233,14 @@ object ShizukuSettings {
         preferences.getString(Keys.KEY_ADB_SCREEN_OFF_AT, null)?.toLongOrNull() ?: 0L
 
     fun setAdbScreenOffAt(elapsedMs: Long) = put(Keys.KEY_ADB_SCREEN_OFF_AT, elapsedMs.toString())
+
+    fun getSaverGpsOnlyLocation(): Boolean = bool(Keys.KEY_SAVER_GPS_ONLY_LOCATION, false)
+
+    fun setSaverGpsOnlyLocation(enable: Boolean) = put(Keys.KEY_SAVER_GPS_ONLY_LOCATION, enable)
+
+    fun getSaverSticky(): Boolean = bool(Keys.KEY_SAVER_STICKY, false)
+
+    fun setSaverSticky(enable: Boolean) = put(Keys.KEY_SAVER_STICKY, enable)
 
     fun getRingerLock(): Boolean = bool(Keys.KEY_RINGER_LOCK, false)
 

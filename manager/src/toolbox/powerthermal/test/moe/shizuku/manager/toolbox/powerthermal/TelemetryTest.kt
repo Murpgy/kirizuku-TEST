@@ -153,12 +153,13 @@ class TelemetryTest {
         assertEquals(
             listOf(
                 "cmd power set-fixed-performance-mode-enabled false",
+                "settings put global low_power_sticky 0",
                 "cmd power set-mode 1",
                 "settings put system POWER_PERFORMANCE_MODE_OPEN 0",
                 "settings put system speed_mode 0",
                 "settings put secure speed_mode_enable 0",
             ),
-            PowerMode.SAVER.commands,
+            PowerMode.SAVER.commands(),
         )
         assertEquals(
             listOf(
@@ -168,7 +169,7 @@ class TelemetryTest {
                 "settings put system speed_mode 0",
                 "settings put secure speed_mode_enable 0",
             ),
-            PowerMode.BALANCED.commands,
+            PowerMode.BALANCED.commands(),
         )
         assertEquals(
             listOf(
@@ -178,7 +179,7 @@ class TelemetryTest {
                 "settings put system speed_mode 1",
                 "settings put secure speed_mode_enable 1",
             ),
-            PowerMode.PERFORMANCE.commands,
+            PowerMode.PERFORMANCE.commands(),
         )
         assertEquals(
             listOf(
@@ -188,7 +189,28 @@ class TelemetryTest {
                 "settings put system speed_mode 1",
                 "settings put secure speed_mode_enable 1",
             ),
-            PowerMode.FIXED.commands,
+            PowerMode.FIXED.commands(),
+        )
+    }
+
+    @Test
+    fun `saver options add sticky and gps-only commands`() {
+        assertEquals(
+            listOf(
+                "cmd power set-fixed-performance-mode-enabled false",
+                "settings put global low_power_sticky 1",
+                "cmd power set-mode 1",
+                "settings put secure location_mode 1",
+                "settings put system POWER_PERFORMANCE_MODE_OPEN 0",
+                "settings put system speed_mode 0",
+                "settings put secure speed_mode_enable 0",
+            ),
+            PowerMode.SAVER.commands(gpsOnlyLocation = true, stickySaver = true),
+        )
+        assertEquals(false, PowerMode.SAVER.commands().any { it.contains("location_mode") })
+        assertEquals(
+            "settings put global low_power_sticky 0",
+            PowerMode.SAVER.commands(stickySaver = false)[1],
         )
     }
 

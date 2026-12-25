@@ -48,6 +48,8 @@ class ShizukuSettingsTest {
                 "adb_screen_off",
                 "adb_screen_off_held",
                 "adb_screen_off_at",
+                "saver_gps_only_location",
+                "saver_sticky",
                 "ringer_lock",
                 "ringer_lock_mode",
                 "light_theme",
