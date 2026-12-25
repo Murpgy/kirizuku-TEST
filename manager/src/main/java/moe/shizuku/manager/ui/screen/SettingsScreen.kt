@@ -273,7 +273,7 @@ private class SettingsState(private val context: Context, val scope: CoroutineSc
     var autoDisableWirelessAfterStart by mutableStateOf(ShizukuSettings.getAutoDisableWirelessDebuggingAfterStart())
     var adbScreenOff by mutableStateOf(ShizukuSettings.getAdbScreenOff())
 
-    fun setAdbScreenOff(enable: Boolean) {
+    fun applyAdbScreenOff(enable: Boolean) {
         ShizukuSettings.setAdbScreenOff(context, enable)
         adbScreenOff = enable
     }
@@ -756,7 +756,7 @@ private fun SegmentedColumnScope.WirelessDebuggingRows(state: SettingsState) {
             adbScreenOff,
             enabled = adbScreenOff || writeSecureSettings,
         ) {
-            setAdbScreenOff(it)
+            applyAdbScreenOff(it)
         }
     }
 }
